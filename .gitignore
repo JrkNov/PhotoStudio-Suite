@@ -1,0 +1,10 @@
+build*/
+*.deb
+*.tar.gz
+*.o
+*.p
+*.so
+*.a
+*~
+.DS_Store
+Záloha/
