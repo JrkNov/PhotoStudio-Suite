@@ -1,7 +1,7 @@
 # PhotoStudio Suite — Přehled projektu a architektury
 
 **Kořenový adresář:** `~/Dokumenty/Debian/vala/`  
-**Aktuální verze systémového balíčku:** `photostudio-suite 3.3.17` (`photostudio-suite_3.3.17_amd64.deb`)  
+**Aktuální verze systémového balíčku:** `photostudio-suite 3.3.18` (`photostudio-suite_3.3.18_amd64.deb`)  
 **Technologie:** Vala, C11, GTK4, Libadwaita, OpenCL (GPU) + OpenMP (CPU fallback), GExiv2, LibRaw, Lensfun, JSON-GLib, SQLite3, libshumate  
 
 ---
@@ -24,7 +24,7 @@
 2. **`PhotoLeader/`** (`cz.jirka.photoleader`, verze `3.2.5+`) — Katalog fotografií, alba, klíčová slova, import, dávkové přejmenování, mapa GPS, přímé tlačítko **`Develop Selected in PhotoLab`**, vlastní Libadwaita dialog **`Open Selected Photo(s) With...`**, ovládání v detailním zobrazení pravým tlačítkem myši (`1x RMB` = Clipping `O`, `2x RMB` = Reset zobrazení `X`).
 3. **`PhotoSort/`** (`cz.jirka.photosort`, verze `2.9.0`) — Rychlé třídění, porovnávání a hodnocení RAW+JPEG párů.
 4. **`PhotoView/`** (`cz.jirka.photoview`, verze `3.1.5+`) — Rychlý prohlížeč obrázků a RAWů s EXIF panelem (`D`), klávesové zkratky (`Esc` ukončí aplikaci, `E` otevře aktuální fotku v PhotoLabu), dialogy pro otevření souboru/složky startují v aktuální složce.
-5. **`PhotoPrint/`** (`cz.jirka.photoprint`, verze `2.9.0`) — Tiskové studio s rozvržením stránek a náhledem tisku.
+5. **`PhotoPrint/`** (`cz.jirka.photoprint`, verze `2.9.0`) — Tiskový modul s rozvržením stránek a náhledem tisku (sjednocený název `PhotoPrint` i jednotná squircle ikona všech 5 aplikací sady).
 
 ---
 
@@ -41,4 +41,4 @@
 
 ## 3. Doporučený úvod do nového chatovacího vlákna
 
-> Pokračujeme ve vývoji a ladění sady **PhotoStudio Suite** (`~/Dokumenty/Debian/vala/`, podrobnosti viz `PROJECT_CONTEXT.md`), kde je uloženo pět nativních GTK4 / Libadwaita / C + OpenCL aplikací (`PhotoLab`, `PhotoLeader`, `PhotoPrint`, `PhotoSort`, `PhotoView`) a sestavovací skript `build-suite.sh` (aktuálně verze `3.3.17`). Mám dotaz nebo postřeh z testování, který chci doladit.
+> Pokračujeme ve vývoji a ladění sady **PhotoStudio Suite** (`~/Dokumenty/Debian/vala/`, podrobnosti viz `PROJECT_CONTEXT.md`), kde je uloženo pět nativních GTK4 / Libadwaita / C + OpenCL aplikací (`PhotoLab`, `PhotoLeader`, `PhotoPrint`, `PhotoSort`, `PhotoView`) a sestavovací skript `build-suite.sh` (aktuálně verze `3.3.18`). Mám dotaz nebo postřeh z testování, který chci doladit.
