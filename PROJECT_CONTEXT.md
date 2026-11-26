@@ -1,7 +1,7 @@
 # PhotoStudio Suite — Přehled projektu a architektury
 
 **Kořenový adresář:** `~/Dokumenty/Debian/vala/`  
-**Aktuální verze systémového balíčku:** `photostudio-suite 3.3.30` (`photostudio-suite_3.3.30_amd64.deb`)  
+**Aktuální verze systémového balíčku:** `photostudio-suite 3.3.31` (`photostudio-suite_3.3.31_amd64.deb`)  
 **Technologie:** Vala, C11, GTK4, Libadwaita, OpenCL (GPU) + OpenMP (CPU fallback), GExiv2, LibRaw, Lensfun, JSON-GLib, SQLite3, libshumate  
 
 ---
@@ -41,4 +41,4 @@
 
 ## 3. Doporučený úvod do nového chatovacího vlákna
 
-> Pokračujeme ve vývoji a ladění sady **PhotoStudio Suite** (`~/Dokumenty/Debian/vala/`, podrobnosti viz `PROJECT_CONTEXT.md`), kde je uloženo pět nativních GTK4 / Libadwaita / C + OpenCL aplikací (`PhotoLab`, `PhotoLeader`, `PhotoPrint`, `PhotoSort`, `PhotoView`) a sestavovací skript `build-suite.sh` (aktuálně verze `3.3.30`). Mám dotaz nebo postřeh z testování, který chci doladit.
+> Pokračujeme ve vývoji a ladění sady **PhotoStudio Suite** (`~/Dokumenty/Debian/vala/`, podrobnosti viz `PROJECT_CONTEXT.md`), kde je uloženo pět nativních GTK4 / Libadwaita / C + OpenCL aplikací (`PhotoLab`, `PhotoLeader`, `PhotoPrint`, `PhotoSort`, `PhotoView`) a sestavovací skript `build-suite.sh` (aktuálně verze `3.3.31`). Mám dotaz nebo postřeh z testování, který chci doladit.
