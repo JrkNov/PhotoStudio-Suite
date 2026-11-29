@@ -1,44 +1,43 @@
-# PhotoStudio Suite — Přehled projektu a architektury
+# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.3.126)
 
-**Kořenový adresář:** `~/Dokumenty/Debian/vala/`  
-**Aktuální verze systémového balíčku:** `photostudio-suite 3.3.82` (`photostudio-suite_3.3.82_amd64.deb`)  
-**Technologie:** Vala, C11, GTK4, Libadwaita, OpenCL (GPU) + OpenMP (CPU fallback), GExiv2, LibRaw, Lensfun, JSON-GLib, SQLite3, libshumate  
+## 1. Prostředí a adresářová struktura
+- **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate.
+- **Kořenový pracovní adresář:** `~/Dokumenty/Debian/vala/`
+  - `PhotoLab/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, AgX, Y'CbCr Guided Filter denoise, Tone Curve, Channel Mixer, Local Contrast, Color Balance, drawn/parametric masks, `.photolab.json` + `.xmp` sidecar sync).
+  - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, multi-výběr složek Ctrl/Shift+Klik, kombinovaný `+ AND` filtr štítků, OpenStreetMap s HUD náhledem a výběrem oblasti, Detail & Loupe + `Details (D)`, denní rotující zálohy DB).
+  - `PhotoSort/` — rychlé třídění RAW+JPEG (`0–5★`, Loupe `Z`, Clipping `O`).
+  - `PhotoPrint/` — tiskové rozvržení více fotografií na stránku s živým výpočtem DPI.
+  - `PhotoView/` — rychlý prohlížeč obrázků a RAWů s postranním panelem `Details (D)`, `Z` lupou, `O` přepaly a Slideshow / Ken Burns.
+  - `build-suite.sh` — skript sestavující release verze všech 5 aplikací a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
+  - `Záloha/` — archivní `.tar.gz` balíčky zdrojových kódů (`PhotoStudio-Suite-<VERZE>-src-YYYY-MM-DD.tar.gz`).
 
----
+## 2. Aktuální verze a nedávné klíčové úpravy (do 3.3.126)
+- **Aktuální nainstalovaná verze:** `3.3.126` (`photostudio-suite_3.3.126_amd64.deb`).
+- **PhotoLeader:**
+  - Rekurzivní počty fotek v dropdownu `Tag Filter` (`DISTINCT photo_id` přes celý podstrom štítků) a `sync_tag_scope_counts ()`.
+  - Systémové bubliny (`tooltip`) při najetí myší na odznaky štítku nebo GPS pinu na kartách v mřížce.
+  - Výběr více složek v levém panelu pomocí `Ctrl+Klik` a `Shift+Klik`.
+  - Vysouvací pravý panel `Details (D)` v `DetailViewPage` (EXIF, GPS, nadmořská výška `Altitude: ... m a.s.l.` na novém řádku pod GPS, přiřazené štítky) + mazání snímku tlačítkem koše / `Delete`.
+  - Nadmořská výška `Altitude: ... m a.s.l.` na novém řádku pod GPS také v pravém inspektoru `Grid View` i v `PhotoView`.
+  - Neblokující dávkový zápis štítků (`Idle.add`) s živým progress barem ve spodní stavové liště (při štítkování, přejmenování, přesunu i mazání štítků).
+  - Bezpečný zápis XMP metadat: cílené mazání jen `Xmp.dc.subject`, `Xmp.lr.hierarchicalSubject`, `Xmp.xmp.Rating` (zachovává Ultra HDR, Motion Photos i historii jiných editorů) a zachování původní nadmořské výšky GPS (`try_get_gps_altitude`).
+  - Kontextové menu na miniatuře i sekce `File Operations`: `Rename File... (F2)`, `Batch Rename Selected...`, `Move Selected to Folder...` (s ochranou proti přepsání kolizních souborů: `Auto-Rename (_2, _3...)` / `Skip` / `Overwrite`).
+  - Zachování výběru a odrolování na přejmenovaný snímek (`pending_select_photo_id`) nebo následující snímek po `Delete` (`pending_select_index`), plus ochrana `FileMonitoru` proti dvojímu přenačtení po vlastním zápisu.
+  - Kompletně aktualizovaná vestavěná nápověda (`F1` / `help_dialog.vala`).
+- **PhotoLab:**
+  - Reset výběru profilu (`Preset: Custom / Current`) při přechodu na jiný snímek v `Darkroom`.
 
-## 1. Aplikace v sadě (Git repozitáře)
-
-1. **`PhotoLab/`** (`cz.jirka.photolab`, verze `0.9.255+`) — Nedestruktivní vyvolání RAWů a editor fotografií
-   * `src/main.vala` — Hlavní okno (`PhotoLabWindow`), přepínání Lighttable / Darkroom, podpora otevření složky i jednotlivého souboru.
-   * `src/models.vala` — `LabItem`, ukládání/načítání `.xmp` sidecarů, správa více instancí vrstev (`extra_layers`), `resolve_effective_orientation ()` (sjednocení EXIF + XMP orientace a zrcadlení).
-   * `src/lighttable_view.vala` — Mřížka miniatur, asynchronní worker vlákno pro skenování složek a generování miniatur s živým ukazatelem průběhu v horní liště (`Scanning` / `Thumbnails`), Copy/Paste Style, Selective Paste, filtry.
-   * `src/darkroom_view.vala` — Náhled na plátně, lupa (100% / 200%) se zachováním úrovně přiblížení a pozice výřezu při listování mezi snímky, porovnání Před/Po, kapátko White Balance s podporou kliknutí i tažení žlutého výběrového obdélníku (`7×7` průměrování), sjednocené pořadí modulů (`1. Exposure`, `2. AgX Tone Mapping`, `3. White Balance`, `4. Color Balance`, `5. Lens Corrections`, `6. Local Contrast`, `7. Denoise`, `8. Sharpening`), extra vrstvy s lokálními maskami (`Gradient`, `Circle / Ellipse`, `Brush` se skrytím žlutého ukazatele štětce při zoomu, `Closed Path`, `Parametric Jz/hz`), ořez, rotace a perspektiva.
-   * `src/copy_modules_dialog.vala` — Dialog pro výběrové kopírování modulů a masek (`CopyModulesDialog` a `StyleClipboard`) včetně korektního přenosu `extra_layers`.
-   * `src/user_presets.vala` — Správa uživatelských presetů a ukládání/aplikace vybraných modulů.
-   * `src/export_dialog.vala` — Dávkový i jednotlivý export (`JPEG`, `PNG`, `TIFF`, `WebP`), přenos všech EXIF/XMP/IPTC metadat a `Keywords` (`Xmp.dc.subject`, `Xmp.lr.hierarchicalSubject`, `Iptc.Application2.Keywords`) včetně sRGB ICC profilu.
-   * `src/engine/photolab_engine.h` & `photolab_engine.c` — C jádro zpracování obrazu: WB, O(N) perceptuální gama Y'CbCr Guided Filter s předvyhlazeným vodítkem hran (Luma, Chroma, Shadow Blotches), Lensfun korekce objektivu, Exposure, AgX tone mapping, Local Contrast, Color Balance, Sharpen, geometrie a ořez.
-   * `src/engine/pl_masks.c` — Výpočet kreslených, parametrických (Jz/hz) a kombinovaných masek včetně rozostření.
-   * `src/engine/pl_opencl.c` — GPU akcelerace přes OpenCL (s automatickým bezpečným přepnutím na CPU OpenMP, pokud GPU není dostupná).
-   * `tests/stress_engine.c` — Automatický zátěžový a vícevláknový test C/OpenCL enginu.
-
-2. **`PhotoLeader/`** (`cz.jirka.photoleader`, verze `3.2.5+`) — Katalog fotografií, alba, klíčová slova, import, dávkové přejmenování, mapa GPS, přímé tlačítko **`Develop Selected in PhotoLab`**, vlastní Libadwaita dialog **`Open Selected Photo(s) With...`**, ovládání v detailním zobrazení pravým tlačítkem myši (`1x RMB` = Clipping `O`, `2x RMB` = Reset zobrazení `X`).
-3. **`PhotoSort/`** (`cz.jirka.photosort`, verze `2.9.0`) — Rychlé třídění, porovnávání a hodnocení RAW+JPEG párů.
-4. **`PhotoView/`** (`cz.jirka.photoview`, verze `3.1.5+`) — Rychlý prohlížeč obrázků a RAWů s EXIF panelem (`D`), klávesové zkratky (`Esc` ukončí aplikaci, `E` otevře aktuální fotku v PhotoLabu), dialogy pro otevření souboru/složky startují v aktuální složce.
-5. **`PhotoPrint/`** (`cz.jirka.photoprint`, verze `2.9.0`) — Tiskový modul s rozvržením stránek a náhledem tisku (sjednocený název `PhotoPrint` i sjednocené plnoformátové ikony ve stylu Oxylite / Oxygen 3D všech 5 aplikací sady).
-
----
-
-## 2. Verzování, sestavení, Git a záloha
-
-* **Pravidlo verzování (SemVer `MAJOR.MINOR.PATCH`):**
-  * `MAJOR` (`3`.x.x) — zásadní přestavba sady nebo nová generace knihoven.
-  * `MINOR` (3.`3`.x) — výraznější nová funkce nebo modul.
-  * `PATCH` (3.3.`14`) — dílčí vylepšení, opravy chyb a ladění ergonomie (každé nové číslo zaručí čistou aktualizaci přes `apt install`).
-* **Sestavovací skript:** `~/Dokumenty/Debian/vala/build-suite.sh` (`-Dc_args="-O3"`).
-* **Poznámka k Gitu:** Složky jednotlivých aplikací (`PhotoLab`, `PhotoLeader`, `PhotoView`…) mají vlastní `.git` repozitáře — při ukládání změn je nutné nejdříve provést `git -C <Aplikace> add/commit` a následně aktualizovat hlavní repozitář v `~/Dokumenty/Debian/vala/`.
-
----
-
-## 3. Doporučený úvod do nového chatovacího vlákna
-
-> Pokračujeme ve vývoji a ladění sady **PhotoStudio Suite** (`~/Dokumenty/Debian/vala/`, podrobnosti viz `PROJECT_CONTEXT.md`), kde je uloženo pět nativních GTK4 / Libadwaita / C + OpenCL aplikací (`PhotoLab`, `PhotoLeader`, `PhotoPrint`, `PhotoSort`, `PhotoView`) a sestavovací skript `build-suite.sh` (aktuálně verze `3.3.82`). Mám dotaz nebo postřeh z testování, který chci doladit.
+## 3. Povinný pracovní postup (Workflow) při každé změně
+1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké kroky).
+2. **Git:** Každý upravený podprojekt má vlastní git repozitář (`git -C PhotoLeader add ... && git -C PhotoLeader commit -m "..."`) a následně se aktualizuje i hlavní repozitář v `~/Dokumenty/Debian/vala` (`git add ... PROJECT_CONTEXT.md && git commit -m "..."`).
+3. **Záloha zdrojáků před buildem:**
+   ```bash
+   tar --exclude='*/build*' --exclude='*.deb' --exclude='./Záloha' --exclude='*/.git' --exclude='./.git' \
+       -czf "Záloha/PhotoStudio-Suite-<VERZE>-src-\$(date +%Y-%m-%d).tar.gz" \
+       PhotoLab PhotoLeader PhotoPrint PhotoSort PhotoView build-suite.sh PROJECT_CONTEXT.md
+   ```
+4. **Sestavení a instalace `.deb` balíčku:**
+   ```bash
+   ./build-suite.sh <VERZE> && sudo apt install -y ./photostudio-suite_<VERZE>_amd64.deb
+   ```
+5. **Komunikace:** Odpovídat česky, věcně, bez zbytečné omáčky, vždy ověřit přesné řádky v kódu před úpravou a chránit stávající data uživatele.
