@@ -1,9 +1,10 @@
-# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.3.174)
+# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.4.0)
 
 ## 1. Prostředí a adresářová struktura
 - **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate.
 - **Kořenový pracovní adresář:** `~/Dokumenty/Debian/vala/`
-  - `PhotoLab/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, AgX, Y'CbCr Guided Filter denoise, Tone Curve, Channel Mixer, Local Contrast, Color Balance, drawn/parametric masks, `.photolab.json` + `.xmp` sidecar sync).
+  - `PhotoLab/` (v3.4.0: obsahuje nový modul `0. AI Sensor Denoise` sdílející OpenCL/ONNX profily z `PhotoDenoise`)
+  - `PhotoLab_orig/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, AgX, Y'CbCr Guided Filter denoise, Tone Curve, Channel Mixer, Local Contrast, Color Balance, drawn/parametric masks, `.photolab.json` + `.xmp` sidecar sync).
   - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, multi-výběr složek Ctrl/Shift+Klik, kombinovaný `+ AND` filtr štítků, OpenStreetMap s HUD náhledem a výběrem oblasti, Detail & Loupe + `Details (D)`, denní rotující zálohy DB).
   - `PhotoSort/` — rychlé třídění RAW+JPEG (`0–5★`, Loupe `Z`, Clipping `O`).
   - `PhotoPrint/` — tiskové rozvržení více fotografií na stránku s živým výpočtem DPI.
@@ -12,8 +13,8 @@
   - `build-suite.sh` — skript sestavující release verze všech 5 aplikací a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
   - `Záloha/` — archivní `.tar.gz` balíčky zdrojových kódů (`PhotoStudio-Suite-<VERZE>-src-YYYY-MM-DD.tar.gz`).
 
-## 2. Aktuální verze a nedávné klíčové úpravy (do 3.3.174)
-- **Aktuální nainstalovaná verze:** `3.3.174` (`photostudio-suite_3.3.174_amd64.deb`).
+## 2. Aktuální verze a nedávné klíčové úpravy (do 3.4.0)
+- **Aktuální nainstalovaná verze:** `3.4.0` (`photostudio-suite_3.4.0_amd64.deb`).
 - **PhotoLeader:**
   - Rekurzivní počty fotek v dropdownu `Tag Filter` (`DISTINCT photo_id` přes celý podstrom štítků) a `sync_tag_scope_counts ()`.
   - Systémové bubliny (`tooltip`) při najetí myší na odznaky štítku nebo GPS pinu na kartách v mřížce.
