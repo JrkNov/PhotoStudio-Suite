@@ -1,4 +1,4 @@
-# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.3.126)
+# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.3.174)
 
 ## 1. Prostředí a adresářová struktura
 - **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate.
@@ -7,12 +7,13 @@
   - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, multi-výběr složek Ctrl/Shift+Klik, kombinovaný `+ AND` filtr štítků, OpenStreetMap s HUD náhledem a výběrem oblasti, Detail & Loupe + `Details (D)`, denní rotující zálohy DB).
   - `PhotoSort/` — rychlé třídění RAW+JPEG (`0–5★`, Loupe `Z`, Clipping `O`).
   - `PhotoPrint/` — tiskové rozvržení více fotografií na stránku s živým výpočtem DPI.
+  - `PhotoDenoise/` — AI kalibrátor snímačů (`.pdcal` + kompaktní percepční `.onnx` se Scharr detekcí hran) a dávkový RAW → 16-bit Bayer DNG odšumovač (Vala + C/ONNX Runtime).
   - `PhotoView/` — rychlý prohlížeč obrázků a RAWů s postranním panelem `Details (D)`, `Z` lupou, `O` přepaly a Slideshow / Ken Burns.
   - `build-suite.sh` — skript sestavující release verze všech 5 aplikací a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
   - `Záloha/` — archivní `.tar.gz` balíčky zdrojových kódů (`PhotoStudio-Suite-<VERZE>-src-YYYY-MM-DD.tar.gz`).
 
-## 2. Aktuální verze a nedávné klíčové úpravy (do 3.3.126)
-- **Aktuální nainstalovaná verze:** `3.3.126` (`photostudio-suite_3.3.126_amd64.deb`).
+## 2. Aktuální verze a nedávné klíčové úpravy (do 3.3.174)
+- **Aktuální nainstalovaná verze:** `3.3.174` (`photostudio-suite_3.3.174_amd64.deb`).
 - **PhotoLeader:**
   - Rekurzivní počty fotek v dropdownu `Tag Filter` (`DISTINCT photo_id` přes celý podstrom štítků) a `sync_tag_scope_counts ()`.
   - Systémové bubliny (`tooltip`) při najetí myší na odznaky štítku nebo GPS pinu na kartách v mřížce.
@@ -34,7 +35,7 @@
    ```bash
    tar --exclude='*/build*' --exclude='*.deb' --exclude='./Záloha' --exclude='*/.git' --exclude='./.git' \
        -czf "Záloha/PhotoStudio-Suite-<VERZE>-src-\$(date +%Y-%m-%d).tar.gz" \
-       PhotoLab PhotoLeader PhotoPrint PhotoSort PhotoView build-suite.sh PROJECT_CONTEXT.md
+       PhotoLab PhotoLeader PhotoPrint PhotoSort PhotoView PhotoDenoise build-suite.sh PROJECT_CONTEXT.md
    ```
 4. **Sestavení a instalace `.deb` balíčku:**
    ```bash
