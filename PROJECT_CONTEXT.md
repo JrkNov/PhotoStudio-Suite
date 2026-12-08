@@ -1,37 +1,33 @@
-# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.4.6)
+# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.5.0)
 
 ## 1. Prostředí a adresářová struktura
-- **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate.
+- **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate, ONNX Runtime.
 - **Kořenový pracovní adresář:** `~/Dokumenty/Debian/vala/`
-  - `PhotoLab/` (v3.4.6: obsahuje nový modul `0. AI Sensor Denoise` sdílející OpenCL/ONNX profily z `PhotoDenoise`)
-  - `PhotoLab_orig/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, AgX, Y'CbCr Guided Filter denoise, Tone Curve, Channel Mixer, Local Contrast, Color Balance, drawn/parametric masks, `.photolab.json` + `.xmp` sidecar sync).
-  - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, multi-výběr složek Ctrl/Shift+Klik, kombinovaný `+ AND` filtr štítků, OpenStreetMap s HUD náhledem a výběrem oblasti, Detail & Loupe + `Details (D)`, denní rotující zálohy DB).
+  - `PhotoLab/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, modul `0. AI Sensor Denoise` s posuvníky `Strength (%)` a `Detail & Edges (%)`, AgX, Guided Filter denoise, Tone Curve, Channel Mixer, Local Contrast, Color Balance, drawn/parametric masks, `.photolab.json` + `.xmp` sidecar sync).
+  - `PhotoLab_orig/` — původní referenční záloha PhotoLab.
+  - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, multi-výběr složek, kombinovaný `+ AND` filtr štítků, OpenStreetMap, Detail & Loupe + `Details (D)`, denní rotující zálohy DB).
   - `PhotoSort/` — rychlé třídění RAW+JPEG (`0–5★`, Loupe `Z`, Clipping `O`).
   - `PhotoPrint/` — tiskové rozvržení více fotografií na stránku s živým výpočtem DPI.
-  - `PhotoDenoise/` — AI kalibrátor snímačů (`.pdcal` + kompaktní percepční `.onnx` se Scharr detekcí hran) a dávkový RAW → 16-bit Bayer DNG odšumovač (Vala + C/ONNX Runtime).
+  - `PhotoDenoise/` — AI kalibrátor snímačů (`.pdcal` + 5-kanálový Bayer `.onnx` model s `Upsample+Conv2d` bez `ConvTranspose2d`, sub-pixelové zarovnání kalibračních párů s ochranou proti odlišným scénám `NCC >= 0.88`) a dávkový RAW → 16-bit Bayer DNG odšumovač (Vala + C/ONNX Runtime).
   - `PhotoView/` — rychlý prohlížeč obrázků a RAWů s postranním panelem `Details (D)`, `Z` lupou, `O` přepaly a Slideshow / Ken Burns.
-  - `build-suite.sh` — skript sestavující release verze všech 5 aplikací a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
+  - `build-suite.sh` — skript sestavující release verze všech 6 aplikací a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
   - `Záloha/` — archivní `.tar.gz` balíčky zdrojových kódů (`PhotoStudio-Suite-<VERZE>-src-YYYY-MM-DD.tar.gz`).
+  - Externí záloha: `/backup4tb/PhotoStudio-Suite_backup/` (`source/`, `packages/`, `sensor_profiles/`).
 
-## 2. Aktuální verze a nedávné klíčové úpravy (do 3.4.6)
-- **Aktuální nainstalovaná verze:** `3.4.6` (`photostudio-suite_3.4.6_amd64.deb`).
-- **PhotoLeader:**
-  - Rekurzivní počty fotek v dropdownu `Tag Filter` (`DISTINCT photo_id` přes celý podstrom štítků) a `sync_tag_scope_counts ()`.
-  - Systémové bubliny (`tooltip`) při najetí myší na odznaky štítku nebo GPS pinu na kartách v mřížce.
-  - Výběr více složek v levém panelu pomocí `Ctrl+Klik` a `Shift+Klik`.
-  - Vysouvací pravý panel `Details (D)` v `DetailViewPage` (EXIF, GPS, nadmořská výška `Altitude: ... m a.s.l.` na novém řádku pod GPS, přiřazené štítky) + mazání snímku tlačítkem koše / `Delete`.
-  - Nadmořská výška `Altitude: ... m a.s.l.` na novém řádku pod GPS také v pravém inspektoru `Grid View` i v `PhotoView`.
-  - Neblokující dávkový zápis štítků (`Idle.add`) s živým progress barem ve spodní stavové liště (při štítkování, přejmenování, přesunu i mazání štítků).
-  - Bezpečný zápis XMP metadat: cílené mazání jen `Xmp.dc.subject`, `Xmp.lr.hierarchicalSubject`, `Xmp.xmp.Rating` (zachovává Ultra HDR, Motion Photos i historii jiných editorů) a zachování původní nadmořské výšky GPS (`try_get_gps_altitude`).
-  - Kontextové menu na miniatuře i sekce `File Operations`: `Rename File... (F2)`, `Batch Rename Selected...`, `Move Selected to Folder...` (s ochranou proti přepsání kolizních souborů: `Auto-Rename (_2, _3...)` / `Skip` / `Overwrite`).
-  - Zachování výběru a odrolování na přejmenovaný snímek (`pending_select_photo_id`) nebo následující snímek po `Delete` (`pending_select_index`), plus ochrana `FileMonitoru` proti dvojímu přenačtení po vlastním zápisu.
-  - Kompletně aktualizovaná vestavěná nápověda (`F1` / `help_dialog.vala`).
-- **PhotoLab:**
-  - Reset výběru profilu (`Preset: Custom / Current`) při přechodu na jiný snímek v `Darkroom`.
+## 2. Aktuální verze a nedávné klíčové úpravy (do 3.5.0)
+- **Aktuální nainstalovaná verze:** `3.5.0` (`photostudio-suite_3.5.0_amd64.deb`).
+- **Sdílené profily snímačů:** `~/.config/photostudio/sensor_profiles/` (`<Kamera>.pdcal` + `<Kamera>.onnx`, čtou oba programy `PhotoDenoise` i `PhotoLab`).
+- **PhotoDenoise & PhotoLab (AI Bayer Denoise v2):**
+  - 5-kanálový Bayer ONNX model (`R, G1, G2, B` + 2D `sigma_map` podle ISO a kalibrace snímače), inference přes `ONNX Runtime` (`ORT_ENABLE_BASIC`).
+  - Trenér `PhotoDenoise/tools/train_sensor_onnx.py` (instaluje se i do `/usr/share/photodenoise/train_sensor_onnx.py`, Python venv `~/.local/share/photodenoise/venv/bin/python3`): automatické expoziční vyrovnání a FFT zarovnání párů + ochrana proti odlišným scénám, `BayerSensorUNet` s `Upsample(bilinear)+Conv2d`, víceúrovňová Sobelova ochrana hran `FullRangeBayerLoss`.
+  - Dva posuvníky v `PhotoDenoise` i `PhotoLab`: `Denoise Strength (%)` (výchozí `55 %`) a `Detail & Edge Preservation (%)` (výchozí `65 %`, uloženo na `DenoiseItem` pro náhled i dávkový export).
+  - Oddělené zpracování luminance a chrominance, sub-pixelová 1×1 RAW bilineární interpolace bez 2×2 kostičkování na hranách.
+  - Neutrální šedý rámeček výběru ve filmstripu, čistý životní cyklus časovačů a odpojování signálů karet.
+  - Bezpečné XMP chování: `PhotoDenoise` zdrojové `.xmp` nemění ani nevytváří (pouze čte `Rating`), při exportu DNG přenáší kompletní EXIF (včetně `Exif.GPSInfo.*`) a XMP ze zdrojového RAWu i `.xmp` sidecarů (včetně `Xmp.exif.GPS*`).
 
 ## 3. Povinný pracovní postup (Workflow) při každé změně
-1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké kroky).
-2. **Git:** Každý upravený podprojekt má vlastní git repozitář (`git -C PhotoLeader add ... && git -C PhotoLeader commit -m "..."`) a následně se aktualizuje i hlavní repozitář v `~/Dokumenty/Debian/vala` (`git add ... PROJECT_CONTEXT.md && git commit -m "..."`).
+1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké kroky). Nikdy nespojovat `sudo` s `&` na jednom řádku.
+2. **Git:** Každý upravený podprojekt má vlastní git repozitář (`git -C PhotoDenoise add -A && git -C PhotoDenoise commit -m "..."`) a následně se aktualizuje i hlavní repozitář v `~/Dokumenty/Debian/vala` (`git add ... PROJECT_CONTEXT.md && git commit -m "..."`).
 3. **Záloha zdrojáků před buildem:**
    ```bash
    tar --exclude='*/build*' --exclude='*.deb' --exclude='./Záloha' --exclude='*/.git' --exclude='./.git' \
@@ -40,6 +36,6 @@
    ```
 4. **Sestavení a instalace `.deb` balíčku:**
    ```bash
-   ./build-suite.sh <VERZE> && sudo apt install -y ./photostudio-suite_<VERZE>_amd64.deb
+   ./build-suite.sh <VERZE> && sudo apt install --reinstall ./photostudio-suite_<VERZE>_amd64.deb
    ```
 5. **Komunikace:** Odpovídat česky, věcně, bez zbytečné omáčky, vždy ověřit přesné řádky v kódu před úpravou a chránit stávající data uživatele.
