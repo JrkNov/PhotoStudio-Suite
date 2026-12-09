@@ -35,7 +35,8 @@ cp "$BASE_DIR/PhotoPrint/build-release/photoprint" "$BASE_DIR/suite-pkg/usr/bin/
 cp "$BASE_DIR/PhotoView/build-release/photoview" "$BASE_DIR/suite-pkg/usr/bin/photoview"
 cp "$BASE_DIR/PhotoLab/build-release/photolab" "$BASE_DIR/suite-pkg/usr/bin/photolab"
 cp "$BASE_DIR/PhotoDenoise/build-release/photodenoise" "$BASE_DIR/suite-pkg/usr/bin/photodenoise"
-cp "$BASE_DIR/PhotoDenoise/tools/train_sensor_onnx.py" "$BASE_DIR/suite-pkg/usr/share/photodenoise/"
+cp "$BASE_DIR/PhotoDenoise/tools/train_sensor_onnx.py" "$BASE_DIR/PhotoDenoise/tools/onnx_gpu_worker.py" "$BASE_DIR/suite-pkg/usr/share/photodenoise/"
+chmod 755 "$BASE_DIR/suite-pkg/usr/share/photodenoise/"*.py
 chmod 755 "$BASE_DIR/suite-pkg/usr/bin/"*
 
 cp "$BASE_DIR/PhotoLeader/data/cz.jirka.photoleader.svg" "$BASE_DIR/suite-pkg/usr/share/icons/hicolor/scalable/apps/"
