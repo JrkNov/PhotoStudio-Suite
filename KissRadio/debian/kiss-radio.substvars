@@ -1,3 +1,0 @@
-shlibs:Depends=libadwaita-1-0 (>= 1.4~beta), libc6 (>= 2.34), libglib2.0-0t64 (>= 2.44.0), libgstreamer1.0-0 (>= 1.0.0), libgtk-4-1 (>= 4.7.2)
-misc:Depends=
-misc:Pre-Depends=
