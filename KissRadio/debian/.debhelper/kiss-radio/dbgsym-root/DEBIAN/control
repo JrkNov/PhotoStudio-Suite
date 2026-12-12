@@ -1,0 +1,12 @@
+Package: kiss-radio-dbgsym
+Source: kiss-radio
+Version: 1.3.1-1
+Auto-Built-Package: debug-symbols
+Architecture: amd64
+Maintainer: Jirka <jirka@localhost>
+Installed-Size: 142
+Depends: kiss-radio (= 1.3.1-1)
+Section: debug
+Priority: optional
+Description: debug symbols for kiss-radio
+Build-Ids: 1539b69edecf8ef38ac48e3f3496cad613ef0044

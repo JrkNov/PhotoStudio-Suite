@@ -1,0 +1,28 @@
+Format: 1.8
+Date: Sat, 12 Dec 2026 20:05:00 +0100
+Source: kiss-radio
+Binary: kiss-radio kiss-radio-dbgsym
+Architecture: amd64
+Version: 1.2.0-1
+Distribution: trixie
+Urgency: medium
+Maintainer: Jirka <jirka@localhost>
+Changed-By: Jirka <jirka@localhost>
+Description:
+ kiss-radio - Jednoduchý GTK4 přehrávač Rádia Kiss
+Changes:
+ kiss-radio (1.2.0-1) trixie; urgency=medium
+ .
+   * Přidána MPRIS integrace pro ovládání z horní lišty GNOME.
+Checksums-Sha1:
+ 551bba8edd756cfb2c107dcbbf67b8a35d64563b 81600 kiss-radio-dbgsym_1.2.0-1_amd64.deb
+ 04fdba9db2b5d634aee78920021da966151911e6 15698 kiss-radio_1.2.0-1_amd64.buildinfo
+ 88eaed22b5ba0b5a3a517eceb1c5e7a57bbc312c 22692 kiss-radio_1.2.0-1_amd64.deb
+Checksums-Sha256:
+ 60f3b4da3d0751d419bb2261ab85dbb20566b0019e8ce633e0acc3e6d9bb0178 81600 kiss-radio-dbgsym_1.2.0-1_amd64.deb
+ 6e17d78da4a4c948e40f3c1b079201edf8689ba36991ca8c73e11334b17649fd 15698 kiss-radio_1.2.0-1_amd64.buildinfo
+ 2d77a07cfb586acc5cd749e670c54fabdb5b04b691c3fa4cb786d288ecfd780b 22692 kiss-radio_1.2.0-1_amd64.deb
+Files:
+ 25f92ee067fbd89bece2292c3e721ec0 81600 debug optional kiss-radio-dbgsym_1.2.0-1_amd64.deb
+ 97135647f78264943ba0de5fad0ba5bb 15698 sound optional kiss-radio_1.2.0-1_amd64.buildinfo
+ 32f0be2c2fda1c04dc517d5f8ae8e7e1 22692 sound optional kiss-radio_1.2.0-1_amd64.deb
