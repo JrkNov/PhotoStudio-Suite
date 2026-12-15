@@ -290,3 +290,173 @@ PhotoPrint je specializovaný nástroj sady PhotoStudio Suite pro přípravu a p
 ================================================================================
 KONEC PŘÍRUČKY — PhotoStudio Suite 3.8.8
 ================================================================================
+• Clean Missing Files from Catalog: Odstraní z katalogu neplatné záznamy souborů smazaných mimo PhotoLeader.
+
+################################################################################
+ČÁST II: PHOTODENOISE — NEURONOVÉ ODŠUMOVÁNÍ RAW SNÍMAČE A KALIBRACE
+################################################################################
+
+1. Architektura a výpočetní režimy GPU / CPU
+--------------------------------------------------------------------------------
+• PhotoDenoise provádí před-demozaikovací odšumování přímo nad 14bit/16bit Bayerovými daty RAW snímače před barevnou interpolací. Odstraňuje barevné fleky, čtecí šum i řádkové/sloupcové pruhování (banding), aniž by rozmazal jemnou kresbu peří, srsti nebo listí.
+• Výpočetní režimy (Menu -> Compute Backend):
+  - GPU (CUDA / Accelerated): Využívá NVIDIA CUDA akceleraci (ONNX Runtime CUDAExecutionProvider pro odšumování a PyTorch CUDA pro trénování profilů) a v horní liště zobrazuje živé vytížení GPU a VRAM přes nvidia-smi.
+  - CPU (OpenMP – Universal): Funguje na libovolném procesoru a na systémech s grafikou AMD nebo Intel — automaticky běží přes vícejádrový OpenMP CPU backend.
+• Sdílené profily snímačů: Natrénované profily (Model_Fotoaparatu.onnx + Model_Fotoaparatu.pdcal) se ukládají do ~/.config/photostudio/sensor_profiles/ a automaticky se sdílejí s aplikací PhotoLab.
+
+2. Dávková fronta, výběr snímků a filtrování (Batch Queue)
+--------------------------------------------------------------------------------
+• Otevření složky (Ctrl+O): Prohledá adresář s RAW soubory (.ARW, .CR2, .CR3, .NEF, .RAF, .ORF, .RW2, .DNG, .PEF, .SRW).
+• Dva filtry v horní liště:
+  - Stav profilu: All Photos / Calibrated / Uncalibrated.
+  - Hodnocení: All Ratings / Unrated (0) / 1+ ★ až 5 ★ / Rejected (✕).
+• Výběr snímků pro dávkový export: Karty v mřížce označíte kliknutím, Ctrl+Klik, Shift+Klik, Ctrl+A nebo tlačítky Select All / Deselect All — tlačítko vpravo nahoře ukazuje aktuální počet Export to DNG (N).
+• Hodnocení a otevření: Klávesy 0–5 (hvězdičky), R (Rejected), dvojklik nebo Enter otevře snímek v Denoise Inspector.
+
+3. Inspektor odšumování a dělená lupa (Denoise Inspector)
+--------------------------------------------------------------------------------
+• Ovládací prvky neuronového odšumování:
+  - Denoise Strength (%): Síla potlačení šumu (0 % až 100 %, výchozí 55 %; tlačítko Reset Strength (55%)).
+  - Detail & Edge Preservation (%): Ochrana jemných detailů a ostrých hran (0 % až 100 %, výchozí 65 %; tlačítko Reset Details (65%)).
+• Interaktivní dělicí čára a lupa:
+  - Zapněte Split Line a táhněte svislou bílou dělicí čáru přímo po plátně pro porovnání Before (Raw) vlevo a After (Denoised) vpravo, nebo přepněte Before (\).
+  - Klávesa Z nebo prostřední klik cykluje lupu: Fit -> 100 % -> 200 % -> 400 % -> Fit. Kolečko myši nebo + / - přibližuje na pozici kurzoru (25 % až 800 %), tažením posouváte výřez, X nebo pravý dvojklik resetuje na Fit, dvojklik levým (nebo Esc) vrací do Batch Queue.
+
+4. Kalibrace snímače a trénování AI profilu (Sensor Calibration)
+--------------------------------------------------------------------------------
+• Krok 1 — Pořízení kalibračních RAW snímků do jedné složky:
+  - Tmavé snímky (Dark Frames — 5× na každé ISO): Nasaďte krytku objektivu v tmavé místnosti, manuální režim (M), 1/1000 s a vyfoťte 5 RAW snímků pro každé ISO (např. ISO 100, 800, 1600, 3200, 6400, 12800).
+  - Sériové záběry scén (5 scén × 5 snímků): Stativ, manuální režim (časem závěrky udržujte stejnou expozici napříč citlivostmi) na 5 detailních scénách — pro každou scénu 5 snímků na ISO 100 (čistá reference) a 5 snímků na každé vyšší ISO (800–12800).
+• Krok 2 — Příprava AI prostředí a spuštění tréninku:
+  - Jednorázově klikněte na Setup AI Env (nainstaluje PyTorch + ONNX do ~/.local/share/photodenoise/venv).
+  - Klikněte na Select Calibration Folder… a vyberte složku se všemi kalibračními RAWy (analyzátor automaticky oddělí Dark Frames od skupin scén), nechte zaškrtnuté Train Custom Perceptual AI Profile (.onnx, ~3.5 MB) a klikněte na Start Sensor Calibration (35 epoch). Uložené profily se zobrazí v Saved Camera Profiles (tlačítko Delete Profile je odstraní).
+
+5. Dávkový export do lineárního DNG a zkratky (PhotoDenoise)
+--------------------------------------------------------------------------------
+• Export do 16bit lineárního DNG: Tlačítko Export to DNG (N) v mřížce nebo Export Current DNG v inspektoru převede vybrané RAWy do nekomprimovaných 16bitových lineárních souborů .dng pro PhotoLab, Darktable nebo Lightroom.
+• Nastavení výstupu: Podsložka (výchozí denoised), předpona, přípona (výchozí _denoised), volitelné číslování (_001) a pravidlo přepisu. Všechna EXIF, GPS, hvězdičky i XMP štítky (včetně .xmp sidecarů) se automaticky zachovají.
+• Zkratky a nastavení: Ctrl+O (Otevřít složku), Ctrl+A (Vybrat vše), Enter / Dvojklik (Inspektor), Esc / Dvojklik levým (Zpět do fronty), Šipky vlevo/vpravo (Předchozí/další), 0–5 (Hodnocení), R (Reject), \ (Before), F (Filmstrip), Z / Prostřední klik (Lupa), X / Pravý dvojklik (Fit), F1 (Nápověda). Konfigurace: ~/.config/photodenoise/settings.ini.
+
+################################################################################
+ČÁST III: PHOTOLAB — NEDESTRUKTIVNÍ VYVOLÁNÍ RAW, AGX A LOKÁLNÍ MASKY
+################################################################################
+
+1. Architektura a přesné pořadí zpracování (Pipeline)
+--------------------------------------------------------------------------------
+• Nedestruktivní JSON sidecary: Původní soubory fotoaparátu (RAW, JPEG, PNG) se nikdy nemění. Všechny úpravy, masky, ořezy, natočení i přidané vrstvy (+) se automaticky ukládají do .photolab.json vedle zdrojového souboru (např. IMG_0123.CR3.photolab.json). Tlačítko Reset All (Darkroom) nebo Reset Selected Edits (Lighttable) sidecar smaže.
+• Přesné pořadí modulů v enginu:
+  0. 0. AI Sensor Denoise (neuronový profil snímače na RAW Bayer datech před demozaikováním: Off / Export Only (Recommended) / Active in Preview).
+  1. RAW Demosaicing (LibRaw) do lineárního širokogamutového RGB prostoru.
+  2. 3. White Balance (lineární násobitele kanálů).
+  3. 8. Denoise (víceúrovňová waveletová dekompozice v prostoru Anscombe Y'CbCr s GPU/CPU akcelerací — aplikuje se před zesílením expozice).
+  4. 10. Lens Correction (Lensfun) (zkreslení, chromatická aberace TCA, vinětace).
+  5. 1. Exposure + přidané vrstvy Exposure (+).
+  6. 2. AgX Tone Mapping (filmová komprese HDR do SDR).
+  7. 7. Local Contrast + přidané vrstvy Local Contrast (+).
+  8. 4. Color Balance + přidané vrstvy Color Balance (+).
+  9. 9. Sharpen + přidané vrstvy Sharpen (+).
+  10. 5. Crop & 6. Rotate & Perspective (otočení, perspektiva a finální ořez).
+
+2. Doporučený pracovní postup při vyvolání RAW v 6 krocích
+--------------------------------------------------------------------------------
+• Krok 1 — Výběr a kontrola ostrosti (Lighttable): Otevřete složku (Ctrl+O), ohodnoťte snímky (1–5), zamítněte nepovedené (R) a nejlepší otevřete dvojklikem nebo klávesou Enter. Klávesou Z nebo prostředním klikem zkontrolujte ostrost při 100 % a 400 %.
+• Krok 2 — Optika a kompozice: Ověřte aktivní korekci objektivu (10. Lens Correction), srovnejte horizont v 6. Rotate & Perspective a nastavte ořez v 5. Crop.
+• Krok 3 — Vyvážení bílé a základní tón: V 3. White Balance klikněte na Pick Neutral (Click / Drag Area) a klikněte nebo táhněte žlutý obdélník přes neutrální šedou/bílou plochu. V 2. AgX Tone Mapping klikněte na Auto Range (Black / White EV) a doladíte jas v 1. Exposure se zapnutou kontrolou přepalů (O).
+• Krok 4 — Odstranění šumu při vysokém ISO: Zapněte 0. AI Sensor Denoise (Export Only (Recommended) zachová bleskovou odezvu náhledu; Active in Preview vykreslí neuronové odšumování přímo na plátno) a při 100 % doladíte 8. Denoise (Luma Denoise a Chroma Denoise).
+• Krok 5 — Barvy, hloubka a lokální masky: Doladíte atmosféru v 4. Color Balance a mikrokontrast v 7. Local Contrast. Tlačítkem + v hlavičce modulů přidáváte nezávislé lokální vrstvy s kreslenou nebo parametrickou maskou.
+• Krok 6 — Doostření a export: Nastavte 9. Sharpen a exportujte přes Export (Darkroom) nebo Export… (Lighttable).
+
+3. Lighttable, filtrování a hromadné přenášení stylů
+--------------------------------------------------------------------------------
+• Filtrování: Současné filtrování podle stavu úprav (All Photos / Edited Only / Unedited Only), formátu (All Formats / RAW Only / JPEG Only) a hodnocení (All Ratings / Unrated (0) / 1+ ★ až 5 ★ / Rejected (✕)).
+• Přenos stylů a presety:
+  - Copy Style from Selected / Paste Style to Selected (tlačítka v pravém panelu Lighttable): Přenese kompletní úpravy na jeden nebo více označených snímků.
+  - Selective Paste Modules… (tlačítko v Lighttable, nebo Ctrl+Shift+C / Ctrl+Shift+V v Darkroom): Výběrové kopírování konkrétních modulů, masek, ořezu i až 8 přidaných vrstev.
+  - Vestavěné a vlastní presety: Lišta presetů v horní části panelu modulů v Darkroom (Neutral Camera Base, Canon Portrait Skin, Crisp Wildlife, Soft Print AgX, Warm Golden Hour, B&W High Contrast) + tlačítko + pro uložení vlastních presetů do ~/.config/photolab/presets/.
+
+4. Plátno Darkroom, lupa a orientace
+--------------------------------------------------------------------------------
+• Lupa a posun: Klávesa Z nebo prostřední klik cykluje přiblížení Fit -> 100 % -> 400 % -> Fit. Kolečko myši nebo + / - krokuje zoom (25 % až 800 %) pod kurzor. Tažením levým tlačítkem (nebo šipkami při přiblížení) posouváte výřez; X nebo pravý dvojklik resetuje na Fit; dvojklik levým (když není aktivní ořez ani maska) nebo Back to Lighttable vrací do Lighttable.
+• Před/Po, přepaly a filmstrip: \ nebo B přepíná Před/Po; O nebo jednoduchý pravý klik na plátno zvýrazní přepaly červeně a podexpozice modře; F zobrazí/skryje filmstrip; D skryje/zobrazí pravý panel modulů.
+
+5. Tonální moduly: Exposure, AgX a Local Contrast
+--------------------------------------------------------------------------------
+• 1. Exposure: Exposure (EV) v rozsahu -4.0 až +4.0 EV, obnova světel (Highlights), projasnění stínů (Shadows -1.0 až +1.0) a černý bod (Black Point -0.05 až +0.05). Podporuje přidané vrstvy (+).
+• 2. AgX Tone Mapping: Filmová HDR-to-SDR křivka s tlačítkem Auto Range (Black / White EV) a posuvníky Contrast (výchozí 1.06), Highlights Roll-off, White Relative EV (1.0 až 6.5), Black Relative EV (-12.0 až -2.0) a Saturation Punch.
+• 7. Local Contrast: Prostorový mikrokontrast a textura (Clarity / Amount a Radius). Podporuje přidané vrstvy (+) s maskami.
+
+6. Barevné moduly: White Balance a Color Balance
+--------------------------------------------------------------------------------
+• 3. White Balance: Barevná teplota Temperature (K) (1400 K až 12000 K), odstín Tint (-2.5 až +2.5), kapátko Pick Neutral (Click / Drag Area) a tlačítko resetu v hlavičce modulu (↶).
+• 4. Color Balance: Vibrance, Saturation, Shadows Warmth a Highlights Warmth. Podporuje přidané vrstvy (+) s kreslenou nebo parametrickou maskou.
+
+7. Optika, odšumování, doostření, ořez a perspektiva
+--------------------------------------------------------------------------------
+• 0. AI Sensor Denoise: Neuronové odšumování RAW dat podle profilu snímače (Off / Export Only (Recommended) / Active in Preview) s parametry Strength (%) a Detail & Edges (%).
+• 8. Denoise a 9. Sharpen: 8. Denoise nabízí Luma Denoise a Chroma Denoise (+ vrstvy); 9. Sharpen nabízí mikro-poloměrové doostření bez haló efektů (Amount, Radius, Threshold, + vrstvy).
+• 5. Crop, 6. Rotate & Perspective a 10. Lens Correction:
+  - 5. Crop: Přímé tažení rohů/hran na plátně, poměry stran (Free Aspect, 3 : 2 (Photo), 4 : 3, 16 : 9 (Widescreen), 1 : 1 (Square)), tlačítko Flip a živý ukazatel výstupních pixelů/megapixelů.
+  - 6. Rotate & Perspective: Zarovnávací mřížka s posuvníky Rotation (deg), Vertical Keystone a Horizontal Keystone.
+  - 10. Lens Correction (Lensfun): Automatická korekce zkreslení, barevné vady TCA a vinětace.
+
+8. Lokální masky a interaktivní 360° barevný kruh (Hue Ring)
+--------------------------------------------------------------------------------
+• Režimy masky (dostupné u tónových, barevných, kontrastních, odšumovacích i doostřovacích modulů a u přidaných vrstev +):
+  - Gradient, Circle / Ellipse, Brush (Paint) (Shift + kolečko = poloměr štětce, Ctrl + kolečko = tvrdost okraje; tlačítka Undo Stroke / Clear Brush), Closed Path (tlačítka Undo Point / Clear Path) a Parametric Only (Jz / hz) (celoplošná parametrická maska na celou fotku bez kreslení tvaru).
+• Kombinování a 360° barevný kruh:
+  - U tvarových masek lze zapnout Parametric Jz/hz a zvolit Intersect, Union nebo Subtract.
+  - Luminance (Jz) Range: Jz Min, Jz Max a Jz Feather.
+  - Interaktivní 360° Hue Ring: Po zapnutí Hue (hz) Filter lze kliknout nebo plynule táhnout myší pořád dokola po 360° prstenci (včetně spojitého přechodu přes červenou 350° -> 0° -> 10°); kolečkem myši nad kruhem plynule měníte šířku pásma (Hue Width).
+  - Přepínač rubínového překryvu (👁), invertování (Inv), Mask Blur a Mask Opacity.
+
+9. Exportní profily a klávesové zkratky (PhotoLab)
+--------------------------------------------------------------------------------
+• Exportní dialog (Ctrl+E v Darkroom / tlačítko Export… v Lighttable): Až 10 uložených exportních profilů (složka/podsložka, předpona/přípona, formát JPEG nebo PNG, kvalita JPEG / komprese PNG, maximální rozměr a převzorkování Lanczos3) se sloučením všech EXIF, GPS a XMP metadat.
+• Zkratky: Ctrl+O (Otevřít složku), Ctrl+E (Export v Darkroom), Enter / Dvojklik (Darkroom), Dvojklik levým (Zpět do Lighttable), Space / Page Down a BackSpace / Page Up (Další/předchozí snímek), 0–5 (Hodnocení), R (Reject), Ctrl+Shift+C / Ctrl+Shift+V (Výběrové kopírování/vložení modulů v Darkroom), Z / Prostřední klik (Lupa), X / Pravý dvojklik (Fit), \ nebo B (Před/Po), O / Pravý klik (Přepaly), F (Filmstrip), D (Pravý panel modulů), F1 (Nápověda).
+
+################################################################################
+ČÁST IV: PHOTOPRINT — ROZVRŽENÍ ARCHU, NÁHLED A PŘESNÝ TISK FOTOGRAFIÍ
+################################################################################
+
+1. Přehled a tříkrokový tiskový postup
+--------------------------------------------------------------------------------
+PhotoPrint je specializovaný nástroj sady PhotoStudio Suite pro přípravu a přesný tisk fotografií (jeden snímek na arch papíru, podpora JPEG a PNG):
+1. Select Photos: Otevřete složku (nebo pošlete vybrané snímky přímo z PhotoLeader tlačítkem Print Selected via PhotoPrint), zaškrtněte snímky k tisku, zkontrolujte Theoretical DPI a nastavte formát papíru, orientaci a popisky.
+2. Detail & Loupe: Zkontrolujte ostrost detailů, přepaly Clipping Alerts (O) a klávesou M nebo 0 přepínejte zařazení snímku do tiskové fronty.
+3. Print Preview: Klikněte na PRINT PREVIEW, prohlédněte si archy WYSIWYG, případně vyřaďte nechtěný arch (Del / K) a spusťte tisk tlačítkem PRINT NOW (P).
+
+2. Selection Assistant, EXIF a Theoretical DPI
+--------------------------------------------------------------------------------
+• Otevření složky a označení snímků: Tlačítko složky vlevo nahoře (nebo Menu -> Open Folder...) prohledá .jpg, .jpeg, .png. Po miniaturách se pohybujete šipkami; zaškrtnutím políčka (nebo klávesou M / 0) zařadíte snímek do tisku.
+• Selection Assistant v levém panelu:
+  - Landscape (+ Square) / Portrait (+ Square): Jedním kliknutím vybere všechny odpovídající snímky a automaticky přepne Paper Orientation.
+  - Select All / Clear Selection: Označí nebo zruší výběr všech snímků ve složce.
+• Živá náhledová karta a Theoretical DPI: Po kliknutí na miniaturu zobrazí velký náhled, rozlišení, datum pořízení, EXIF údaje a přesné Theoretical DPI pro zvolený formát papíru.
+
+3. Detail, lupa kolečkem a kontrola přepalů
+--------------------------------------------------------------------------------
+• Dvojklikem na miniaturu (nebo Enter) otevřete plné rozlišení:
+  - Wheel Loupe (Z) / Prostřední klik: Při vypnuté funkci Wheel Loupe (Z) kolečko myši listuje mezi fotkami; při zapnutí kolečko plynule přibližuje od 1.0× do 10.0× pod kurzor (a zachovává zvětšení/posun při přepnutí na sousední snímek).
+  - Tažení myší a Reset View (X): Tažením posouváte výřez; X nebo pravý dvojklik resetuje přiblížení i přepaly.
+  - Clipping Alerts (O) / Jednoduchý pravý klik: Zvýrazní přepaly (>= 250) červeně a podexpozice (<= 5) modře.
+  - Marked for Print (M / 0) a Esc: Přepnutí tisku přímo v detailu; Esc vrací do Select Photos.
+
+4. Rozvržení stránky, popisky a interaktivní Print Preview
+--------------------------------------------------------------------------------
+• Formát papíru (Paper Format): 10 × 15 cm Paper, 13 × 18 cm Paper nebo A4 Paper (21 × 29.7 cm).
+• Orientace (Paper Orientation): Landscape nebo Portrait (automaticky nastaveno při použití Selection Assistant).
+• Styl rozvržení (Layout Style):
+  - Fill & Crop (Borderless): Přesné 100% (1:1) bezokrajové pokrytí bez umělého zmenšení; Print Preview poloprůhledným ztmavením ukazuje ořezávané okraje mimo plochu papíru.
+  - Fit Entire Photo (White Borders): Přizpůsobí celý snímek na arch beze ztráty ořezu.
+• Popisky (Print Overlays): Print Date & Time (formáty European DD. MM. YYYY, American MM/DD/YYYY nebo International ISO v horním menu), Print EXIF Metadata (ohnisko, čas, clona, ISO) a Custom Watermark (vlastní text, např. © George 2026).
+• Print Preview: Listujte archy kolečkem myši, šipkami nebo Mezerníkem / Backspace, vyřaďte arch klávesou Del / K a spusťte tisk klávesou P (PRINT NOW).
+
+5. Praktické příklady a klávesové zkratky (PhotoPrint)
+--------------------------------------------------------------------------------
+• Příklad 1 — Bezokrajové fotografie 10×15 cm nebo A4 na šířku: Zvolte 10 × 15 cm Paper nebo A4 Paper (21 × 29.7 cm), Layout Style nastavte na Fill & Crop (Borderless), klikněte na Landscape (+ Square), otevřete PRINT PREVIEW, stiskněte P a v ovladači tiskárny zvolte bezokrajový papír.
+• Příklad 2 — Plný snímek s datem a EXIF popisem: Zvolte Fit Entire Photo (White Borders), zaškrtněte Print Date & Time a Print EXIF Metadata, klikněte na PRINT PREVIEW a PRINT NOW (P).
+• Zkratky: Enter / Dvojklik (Detail & Loupe), Šipky (Pohyb po mřížce nebo archu), M nebo 0 (Marked for Print), Esc (Návrat do Select Photos), Z / Prostřední klik (Wheel Loupe 1.0×–10.0×), O / Pravý klik (Clipping Alerts), X / Pravý dvojklik (Reset View), Mezerník / Page Down / Kolečko dolů (Další arch), Backspace / Page Up / Kolečko nahoru (Předchozí arch), Del / K (Vyřadit arch), P (PRINT NOW), F11 (Celá obrazovka), F1 (Nápověda). Konfigurace: ~/.config/photoprint/settings.json, mezipaměť miniatur: ~/.cache/photoprint/.
+
+================================================================================
+KONEC PŘÍRUČKY — PhotoStudio Suite 3.8.9
+================================================================================
