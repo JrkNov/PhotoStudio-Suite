@@ -1,41 +1,38 @@
-# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.5.0)
+# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.8.12)
 
 ## 1. Prostředí a adresářová struktura
 - **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate, ONNX Runtime.
 - **Kořenový pracovní adresář:** `~/Dokumenty/Debian/vala/`
-  - `PhotoLab/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, modul `0. AI Sensor Denoise` s posuvníky `Strength (%)` a `Detail & Edges (%)`, AgX, Guided Filter denoise, Tone Curve, Channel Mixer, Local Contrast, Color Balance, drawn/parametric masks, `.photolab.json` + `.xmp` sidecar sync).
-  - `PhotoLab_orig/` — původní referenční záloha PhotoLab.
-  - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, multi-výběr složek, kombinovaný `+ AND` filtr štítků, OpenStreetMap, Detail & Loupe + `Details (D)`, denní rotující zálohy DB).
-  - `PhotoSort/` — rychlé třídění RAW+JPEG (`0–5★`, Loupe `Z`, Clipping `O`).
-  - `PhotoPrint/` — tiskové rozvržení více fotografií na stránku s živým výpočtem DPI.
-  - `PhotoDenoise/` — AI kalibrátor snímačů (`.pdcal` + 5-kanálový Bayer `.onnx` model s `Upsample+Conv2d` bez `ConvTranspose2d`, sub-pixelové zarovnání kalibračních párů s ochranou proti odlišným scénám `NCC >= 0.88`) a dávkový RAW → 16-bit Bayer DNG odšumovač (Vala + C/ONNX Runtime).
-  - `PhotoView/` — rychlý prohlížeč obrázků a RAWů s postranním panelem `Details (D)`, `Z` lupou, `O` přepaly a Slideshow / Ken Burns.
-  - `build-suite.sh` — skript sestavující release verze všech 6 aplikací a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
-  - `Záloha/` — archivní `.tar.gz` balíčky zdrojových kódů (`PhotoStudio-Suite-<VERZE>-src-YYYY-MM-DD.tar.gz`).
-  - Externí záloha: `/backup4tb/PhotoStudio-Suite_backup/` (`source/`, `packages/`, `sensor_profiles/`).
+  - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, virtuální alba, hierarchické štítky bez diakritiky `Ctrl+T`, OpenStreetMap + `Select Map Area` + `Measure Distance`, minimální šířka levého panelu 330px, Detail & Loupe `Z`, Slideshow `S`, denní rotující zálohy DB).
+  - `PhotoSort/` — rychlé třídění (culling) a hodnocení RAW i JPEG snímků ve složce (hvězdičky, výběr/vyřazení, lupa).
+  - `PhotoPrint/` — příprava a tisk fotografií (10×15, 13×18, A4, `Fill & Crop (Borderless)` / `Fit Entire Photo`, živý výpočet `Theoretical DPI`, `Selection Assistant`, `Wheel Loupe (Z)`, `Clipping Alerts (O)`, interaktivní `Print Preview`).
+  - `PhotoView/` — rychlý prohlížeč fotografií (RAW i JPEG, lupa, EXIF, celá obrazovka).
+  - `PhotoLab/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, modul `0. AI Sensor Denoise` sdílející jádro s `PhotoDenoise`, `1. Exposure`, `2. AgX Tone Mapping`, `3. White Balance`, `4. Color Balance`, `5. Crop`, `6. Rotate & Perspective`, `7. Local Contrast`, `8. Denoise` wavelet Y'CbCr, `9. Sharpen`, `10. Lens Correction` Lensfun, až 8 přidaných vrstev `+`, tvarové i parametrické masky `Jz` a 360° `hz` kruh, vestavěné i uživatelské presety včetně `Canon Portrait Skin` a `Soft Print AgX`, `.photolab.json` sidecary, MMB / `Z` 4-krokový zoom `Fit -> 100% -> 200% -> 400% -> Fit`).
+  - `PhotoDenoise/` — AI kalibrátor snímačů (`.pdcal` + 6-kanálový Bayer `.onnx` model, `onnx_gpu_worker.py` na CUDA / OpenMP CPU) a dávkový RAW → 16-bit lineární Bayer DNG odšumovač (`Strength %` a `Detail & Edges %`).
+  - `build-suite.sh` — skript sestavující release verze všech 6 aplikací (`PhotoLeader`, `PhotoSort`, `PhotoPrint`, `PhotoView`, `PhotoLab`, `PhotoDenoise`) a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
+  - Česká uživatelská příručka: `~/Dokumenty/Debian/vala/PhotoStudio-Suite_help_CZ.txt` (kopie v `~/Stažené/` a `/backup4tb/PhotoStudio-Suite/`).
+  - Sdílené profily snímačů: `~/.config/photostudio/sensor_profiles/` (`<Kamera>.pdcal` + `<Kamera>.onnx`).
+  - Externí záloha: `/backup4tb/PhotoStudio-Suite/` (`PhotoStudio-Suite_<VERZE>_src.tar.gz`, `photostudio-suite_<VERZE>_amd64.deb`, `sensor_profiles/`).
 
-## 2. Aktuální verze a nedávné klíčové úpravy (do 3.5.0)
-- **Aktuální nainstalovaná verze:** `3.5.0` (`photostudio-suite_3.5.0_amd64.deb`).
-- **Sdílené profily snímačů:** `~/.config/photostudio/sensor_profiles/` (`<Kamera>.pdcal` + `<Kamera>.onnx`, čtou oba programy `PhotoDenoise` i `PhotoLab`).
-- **PhotoDenoise & PhotoLab (AI Bayer Denoise v2):**
-  - 5-kanálový Bayer ONNX model (`R, G1, G2, B` + 2D `sigma_map` podle ISO a kalibrace snímače), inference přes `ONNX Runtime` (`ORT_ENABLE_BASIC`).
-  - Trenér `PhotoDenoise/tools/train_sensor_onnx.py` (instaluje se i do `/usr/share/photodenoise/train_sensor_onnx.py`, Python venv `~/.local/share/photodenoise/venv/bin/python3`): automatické expoziční vyrovnání a FFT zarovnání párů + ochrana proti odlišným scénám, `BayerSensorUNet` s `Upsample(bilinear)+Conv2d`, víceúrovňová Sobelova ochrana hran `FullRangeBayerLoss`.
-  - Dva posuvníky v `PhotoDenoise` i `PhotoLab`: `Denoise Strength (%)` (výchozí `55 %`) a `Detail & Edge Preservation (%)` (výchozí `65 %`, uloženo na `DenoiseItem` pro náhled i dávkový export).
-  - Oddělené zpracování luminance a chrominance, sub-pixelová 1×1 RAW bilineární interpolace bez 2×2 kostičkování na hranách.
-  - Neutrální šedý rámeček výběru ve filmstripu, čistý životní cyklus časovačů a odpojování signálů karet.
-  - Bezpečné XMP chování: `PhotoDenoise` zdrojové `.xmp` nemění ani nevytváří (pouze čte `Rating`), při exportu DNG přenáší kompletní EXIF (včetně `Exif.GPSInfo.*`) a XMP ze zdrojového RAWu i `.xmp` sidecarů (včetně `Xmp.exif.GPS*`).
+## 2. Aktuální verze a stav
+- **Aktuální nainstalovaná a zálohovaná verze:** `3.8.12` (`photostudio-suite_3.8.12_amd64.deb`).
+- **Jádra AI Denoise:** `PhotoLab/src/engine/pl_onnx.c` a `PhotoDenoise/src/engine/pd_onnx.c` jsou ve verzi `3.8.12` matematicky i výpočetně 100% shodné.
 
 ## 3. Povinný pracovní postup (Workflow) při každé změně
-1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké kroky). Nikdy nespojovat `sudo` s `&` na jednom řádku.
-2. **Git:** Každý upravený podprojekt má vlastní git repozitář (`git -C PhotoDenoise add -A && git -C PhotoDenoise commit -m "..."`) a následně se aktualizuje i hlavní repozitář v `~/Dokumenty/Debian/vala` (`git add ... PROJECT_CONTEXT.md && git commit -m "..."`).
-3. **Záloha zdrojáků před buildem:**
-   ```bash
-   tar --exclude='*/build*' --exclude='*.deb' --exclude='./Záloha' --exclude='*/.git' --exclude='./.git' \
-       -czf "Záloha/PhotoStudio-Suite-<VERZE>-src-\$(date +%Y-%m-%d).tar.gz" \
-       PhotoLab PhotoLeader PhotoPrint PhotoSort PhotoView PhotoDenoise build-suite.sh PROJECT_CONTEXT.md
-   ```
-4. **Sestavení a instalace `.deb` balíčku:**
-   ```bash
-   ./build-suite.sh <VERZE> && sudo apt install --reinstall ./photostudio-suite_<VERZE>_amd64.deb
-   ```
-5. **Komunikace:** Odpovídat česky, věcně, bez zbytečné omáčky, vždy ověřit přesné řádky v kódu před úpravou a chránit stávající data uživatele.
+1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké bloky do ~30 řádků). Nikdy nespojovat `sudo` s `&&` na jednom řádku (příkaz se `sudo` posílat vždy samostatně kvůli zadání hesla).
+2. **Ověření kódu před úpravou:** Vždy si nejdříve vypsat přesné řádky ze zdrojového souboru (`grep` / `sed`), nikdy nehádat názvy proměnných nebo JSON klíčů.
+3. **Rychlé testování před releasem:** Nejprve přeložit změněnou aplikaci (`ninja -C ~/Dokumenty/Debian/vala/<App>/build`) a otestovat binárku z `build/`.
+4. **Release, instalace `.deb`, Git a záloha na `/backup4tb`:**
+   - Sestavení balíku:
+     ```bash
+     rm -rf ~/Dokumenty/Debian/vala/*/build-release && ~/Dokumenty/Debian/vala/build-suite.sh <VERZE>
+     ```
+   - Instalace balíku (samostatný příkaz):
+     ```bash
+     sudo dpkg -i ~/Dokumenty/Debian/vala/photostudio-suite_<VERZE>_amd64.deb
+     ```
+   - Git commit ve všech 6 podrepozitářích i kořeni + záloha na `/backup4tb/PhotoStudio-Suite/`:
+     ```bash
+     for d in PhotoLeader PhotoSort PhotoPrint PhotoView PhotoLab PhotoDenoise .; do (cd ~/Dokumenty/Debian/vala/\$d && git add -A && git commit -m "Release <VERZE>: ..." || true); done && mkdir -p /backup4tb/PhotoStudio-Suite/sensor_profiles && tar --exclude='build*' --exclude='suite-pkg' --exclude='*.deb' -czf /backup4tb/PhotoStudio-Suite/PhotoStudio-Suite_<VERZE>_src.tar.gz -C ~/Dokumenty/Debian/vala . && cp ~/Dokumenty/Debian/vala/photostudio-suite_<VERZE>_amd64.deb /backup4tb/PhotoStudio-Suite/ && cp -f ~/.config/photostudio/sensor_profiles/* /backup4tb/PhotoStudio-Suite/sensor_profiles/ 2>/dev/null || true
+     ```
+5. **Komunikace:** Odpovídat česky, věcně, prakticky a bez zbytečné omáčky.
