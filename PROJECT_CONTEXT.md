@@ -42,3 +42,18 @@
 - **Okamžité posuvníky Strength (%) a Detail & Edges (%):** Strength prolíná originál (`rgba_orig`) a 100% AI odšuměný buffer v reálném čase; Detail & Edges přepočítává Bayer AI detail se znovupoužitím `rgba_orig` (2x rychlejší).
 - **Oprava Before (\) a stabilní horní lišta:** `Before (\)` nyní zobrazuje skutečný 1:1 neodšuměný originál (`rgba_orig`); indikace `GPU: %` přesunuta vlevo s pevnou šířkou, aby neposkakovaly hvězdičky hodnocení.
 - **Oprava `onnx_gpu_worker.py`:** Bezpečné čtení celých dávek tenzorů z POSIX roury (`read_exact`).
+
+### Architektura AI Sensor Denoise & Detail Reconstruction (`pd_onnx.c`, `pl_onnx.c`, `onnx_gpu_worker.py`)
+Obě aplikace (`PhotoDenoise` i `PhotoLab`) sdílejí totožný C/Python engine pracující přímo nad surovými 16-bitovými daty snímače (Bayer RGGB) ještě před demosaickingem:
+1. **Perzistentní CUDA GPU Worker (`onnx_gpu_worker.py`):**
+   - Spouštěný přes POSIX roury (`fork` + `execl`), komunikuje binárním protokolem s bezpečným čtením celých tenzorů (`read_exact`).
+   - Využívá úspornou alokaci VRAM (`arena_extend_strategy: kSameAsRequested`, `cudnn_conv_algo_search: HEURISTIC`, dávka `max_batch = 6` dlaždic 256×256) a automatické dělení dávky při nedostatku VRAM (`run_safe`), aby nedocházelo k pádu na CPU.
+   - Při ukončení aplikace destruktor (`cleanup_gpu_worker`) korektně ukončí worker (`cmd = 0`) a okamžitě uvolní VRAM.
+2. **Skládání dlaždic a barevný zámek:**
+   - 256×256 dlaždice s krokem `192 px` se prolínají pomocí Hann okna (plynulé doznění `0.001f` na okrajích) a každý sousední pixel je normalizován vlastní váhou `wsum`, což zcela eliminuje viditelný rastr dlaždic i na extrémním ISO (20000+).
+   - Lineární barevný zámek (`offs` ±4 px včetně diagonál) a vyrovnání sudých/lichých zelených řádků (`G1/G2 Green-Equilibration`) zabraňují barevným posunům ve stínech.
+3. **Víceúrovňová Green-Guided obnova detailů (`Detail & Edges (%)`):**
+   - Počítá se v logaritmickém prostoru (`log1p`) výhradně nad vyčištěným výstupem sítě (`ai_clean`), nikdy nad původním zašuměným signálem (`y_orig`).
+   - Kombinuje jemnou škálu (`d_fine`, krok ±2 px) a střední škálu (`d_med`, krok ±4 px); u červeného a modrého kanálu přimíchává 45 % vysokých frekvencí ze zeleného kanálu (`G` má dvojnásobné rozlišení a nižší šum).
+   - **ISO-adaptivní práh (`.pdcal`):** Využívá kalibrační parametry snímače (`read_noise_base`, `read_noise_iso_slope`, `shot_noise_slope`) a lokální kontrast (`l_max - l_min`) — v hladkém pozadí zůstává zesílení nulové, na skutečných hranách propustí jemnou strukturu.
+   - **De-ringing omezení:** Výsledný jas pixelu je ohraničen lokálním okolím (`l_min - margin` až `l_max + margin`), což zabraňuje vzniku bílých/tmavých lemů (halo) na kontrastních hranách.
