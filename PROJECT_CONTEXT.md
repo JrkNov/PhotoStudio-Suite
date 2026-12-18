@@ -57,3 +57,14 @@ Obě aplikace (`PhotoDenoise` i `PhotoLab`) sdílejí totožný C/Python engine 
    - Kombinuje jemnou škálu (`d_fine`, krok ±2 px) a střední škálu (`d_med`, krok ±4 px); u červeného a modrého kanálu přimíchává 45 % vysokých frekvencí ze zeleného kanálu (`G` má dvojnásobné rozlišení a nižší šum).
    - **ISO-adaptivní práh (`.pdcal`):** Využívá kalibrační parametry snímače (`read_noise_base`, `read_noise_iso_slope`, `shot_noise_slope`) a lokální kontrast (`l_max - l_min`) — v hladkém pozadí zůstává zesílení nulové, na skutečných hranách propustí jemnou strukturu.
    - **De-ringing omezení:** Výsledný jas pixelu je ohraničen lokálním okolím (`l_min - margin` až `l_max + margin`), což zabraňuje vzniku bílých/tmavých lemů (halo) na kontrastních hranách.
+
+### Hardwarové požadavky a doporučení pro provoz
+| Aplikace | Kritická komponenta | Doporučené minimum | Ideální pro plynulou práci (24–45 Mpx RAW) | Technický důvod |
+| :--- | :--- | :--- | :--- | :--- |
+| **PhotoDenoise** | **NVIDIA GPU (VRAM)** | 4 GB VRAM (CUDA) | **8 GB+ VRAM** + 16 GB RAM | ONNX U-Net běží přes `CUDAExecutionProvider` (`max_batch = 6`); bez CUDA spadne na CPU, kde výpočet trvá minuty místo sekund. |
+| **PhotoLab** | **RAM + CPU (OpenMP) + GPU** | 16 GB RAM, 6 jader | **32 GB RAM**, 8+ jader, GPU 6+ GB VRAM | Drží v paměti 32-bit float buffery (`full_buf`, `rgba_orig`, `hq_buf`, `screen_buf` – cca 1,2–1,8 GB na snímek) a paralelně počítá OpenMP pipeline. |
+| **PhotoLeader** | **NVMe SSD + RAM** | SSD, 8 GB RAM | **NVMe SSD**, 16+ GB RAM | SQLite databáze katalogu, generování miniatur a hromadné čtení RAW/EXIF hlaviček. |
+| **PhotoSort / PhotoView / PhotoPrint** | **CPU + základní GPU** | 4 jádra, 8 GB RAM | 6+ jader, 16 GB RAM | Pracují primárně s vloženými JPEG/SVG náhledy a standardním GTK4/Cairo vykreslováním. |
+
+**Provozní doporučení:**
+- Při hromadném zpracování je vhodné mít spuštěný vždy buď `PhotoLab`, nebo `PhotoDenoise`, protože každý udržuje vlastní perzistentní `onnx_gpu_worker.py` se zavedeným modelem ve VRAM.
