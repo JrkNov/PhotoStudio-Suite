@@ -1,4 +1,4 @@
-# PhotoStudio Suite (v3.8.37)
+# PhotoStudio Suite (v3.8.38)
 
 A native Linux photography suite built with **GTK4**, **Libadwaita**, **Vala**, and **C (OpenMP / LibRaw / ONNX Runtime)**, designed for fast end-to-end RAW and JPEG workflows on Debian/Ubuntu systems.
 
@@ -25,8 +25,8 @@ A native Linux photography suite built with **GTK4**, **Libadwaita**, **Vala**, 
 ## Building & Packaging (.deb)
 
 ```bash
-./build-suite.sh 3.8.37
-sudo dpkg -i photostudio-suite_3.8.37_amd64.deb
+./build-suite.sh 3.8.38
+sudo dpkg -i photostudio-suite_3.8.38_amd64.deb
 ```
 
 ### Core System Dependencies
