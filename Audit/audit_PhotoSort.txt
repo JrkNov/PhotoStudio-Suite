@@ -1,0 +1,1440 @@
+==> /home/jirka/Dokumenty/Debian/PhotoStudio-Suite/PhotoSort/src/config.vala <==
+using GLib;
+
+public class AppConfig : Object {
+    private static AppConfig? _instance = null;
+
+    public string theme { get; set; default = "system"; }
+    public string current_dir { get; set; default = ""; }
+    public int paned_position { get; set; default = 900; }
+
+    private string config_path;
+
+    private AppConfig () {
+        var config_dir = Path.build_filename (Environment.get_user_config_dir (), "photosort");
+        DirUtils.create_with_parents (config_dir, 0755);
+        config_path = Path.build_filename (config_dir, "settings.json");
+
+        current_dir = Environment.get_user_special_dir (UserDirectory.PICTURES) ?? Environment.get_home_dir ();
+        load ();
+    }
+
+    public static AppConfig get_default () {
+        if (_instance == null) {
+            _instance = new AppConfig ();
+        }
+        return _instance;
+    }
+
+    public void load () {
+        if (!FileUtils.test (config_path, FileTest.EXISTS)) {
+            return;
+        }
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_file (config_path);
+            var root = parser.get_root ();
+            if (root != null && root.get_node_type () == Json.NodeType.OBJECT) {
+                var obj = root.get_object ();
+                if (obj.has_member ("theme")) theme = obj.get_string_member ("theme");
+                if (obj.has_member ("current_dir")) current_dir = obj.get_string_member ("current_dir");
+                if (obj.has_member ("paned_position")) paned_position = (int) obj.get_int_member ("paned_position");
+            }
+        } catch (Error e) {
+            warning ("Failed to load config: %s", e.message);
+        }
+    }
+
+    public void save () {
+        try {
+            var builder = new Json.Builder ();
+            builder.begin_object ();
+            builder.set_member_name ("theme");
+            builder.add_string_value (theme);
+            builder.set_member_name ("current_dir");
+            builder.add_string_value (current_dir);
+            builder.set_member_name ("paned_position");
+            builder.add_int_value (paned_position);
+            builder.end_object ();
+
+            var generator = new Json.Generator ();
+            generator.pretty = true;
+            generator.set_root (builder.get_root ());
+            generator.to_file (config_path);
+        } catch (Error e) {
+            warning ("Failed to save config: %s", e.message);
+        }
+    }
+}
+
+==> /home/jirka/Dokumenty/Debian/PhotoStudio-Suite/PhotoSort/src/filmstrip_view.vala <==
+using Gtk;
+using Adw;
+
+private class LoadedStripItem : Object {
+    public PhotoPair pair;
+    public Gdk.Pixbuf? thumb;
+    public int current_num;
+    public int total_num;
+}
+
+public class FilmstripView : Box {
+    private ScrolledWindow scroll_win;
+    private ListBox list_box;
+    private ProgressBar progress_bar;
+    private Label lbl_counter;
+
+    private PhotoPair[] pairs = {};
+    private int selected_index = -1;
+    private uint load_generation = 0;
+    private string cache_base_dir;
+    private bool suppress_select_signal = false;
+
+    public signal void selection_changed (int index);
+    public signal void folder_loaded (PhotoPair[] all_pairs);
+
+    public FilmstripView () {
+        Object (orientation: Orientation.VERTICAL, spacing: 0);
+
+        cache_base_dir = Path.build_filename (Environment.get_user_cache_dir (), "photosort");
+        DirUtils.create_with_parents (cache_base_dir, 0755);
+
+        // Horní ukazatel průběhu a počtu snímků v pásu
+        var top_info = new Box (Orientation.VERTICAL, 4);
+        top_info.margin_top = 8;
+        top_info.margin_bottom = 6;
+        top_info.margin_start = 10;
+        top_info.margin_end = 10;
+
+        lbl_counter = new Label ("Ready");
+        lbl_counter.halign = Align.START;
+        lbl_counter.add_css_class ("dim-label");
+
+        progress_bar = new ProgressBar ();
+        progress_bar.visible = false;
+
+        top_info.append (lbl_counter);
+        top_info.append (progress_bar);
+        this.append (top_info);
+        this.append (new Separator (Orientation.HORIZONTAL));
+
+        // Jednosloupcový seznam miniatur
+        scroll_win = new ScrolledWindow ();
+        scroll_win.set_policy (PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scroll_win.vexpand = true;
+        scroll_win.hexpand = true;
+
+        list_box = new ListBox ();
+        list_box.selection_mode = SelectionMode.SINGLE;
+        list_box.add_css_class ("navigation-sidebar");
+        scroll_win.set_child (list_box);
+        this.append (scroll_win);
+
+        list_box.row_selected.connect ((row) => {
+            if (suppress_select_signal) return;
+            if (row != null) {
+                int idx = row.get_index ();
+                update_label_styles (idx);
+                selection_changed (idx);
+            }
+        });
+    }
+
+    public PhotoPair[] get_pairs () {
+        return pairs;
+    }
+
+    public int get_selected_index () {
+        return selected_index;
+    }
+
+        public void select_index (int idx, bool scroll_to) {
+        if (idx < 0 || idx >= pairs.length) return;
+        selected_index = idx;
+        update_label_styles (idx);
+
+        var row = list_box.get_row_at_index (idx);
+        if (row != null) {
+            suppress_select_signal = true;
+            list_box.select_row (row);
+            suppress_select_signal = false;
+            if (scroll_to) {
+                Idle.add (() => {
+                    center_row_in_viewport (row);
+                    return false;
+                });
+            }
+        }
+    }
+
+    private void center_row_in_viewport (ListBoxRow row) {
+        Graphene.Rect bounds;
+        if (!row.compute_bounds (list_box, out bounds)) return;
+
+        var vadj = scroll_win.get_vadjustment ();
+        double viewport_h = vadj.get_page_size ();
+        double row_center = bounds.origin.y + bounds.size.height / 2.0;
+        double target_val = (row_center - viewport_h / 2.0).clamp (0.0, double.max (0.0, vadj.get_upper () - viewport_h));
+        vadj.set_value (target_val);
+    }
+
+
+    public void refresh_item_visuals (int idx) {
+        if (idx >= 0 && idx < pairs.length) {
+            if (pairs[idx].thumb_overlay != null) {
+                pairs[idx].thumb_overlay.queue_draw ();
+            }
+        }
+        update_counter_label ();
+    }
+
+    public void remove_indices_from_ui (int[] sorted_desc_indices) {
+        foreach (int idx in sorted_desc_indices) {
+            var row = list_box.get_row_at_index (idx);
+            if (row != null) {
+                list_box.remove (row);
+            }
+            PhotoPair[] next_arr = {};
+            for (int i = 0; i < pairs.length; i++) {
+                if (i != idx) next_arr += pairs[i];
+            }
+            pairs = next_arr;
+        }
+        update_counter_label ();
+    }
+    public void load_folder (string folder_path) {
+        load_generation++;
+        uint current_gen = load_generation;
+
+        pairs = {};
+        selected_index = -1;
+
+        Widget? child = list_box.get_first_child ();
+        while (child != null) {
+            var next = child.get_next_sibling ();
+            list_box.remove (child);
+            child = next;
+        }
+
+        lbl_counter.label = "Scanning folder...";
+        progress_bar.visible = true;
+        progress_bar.fraction = 0.0;
+
+        string dir_hash = Checksum.compute_for_string (ChecksumType.MD5, folder_path);
+        string folder_cache_dir = Path.build_filename (cache_base_dir, dir_hash);
+        DirUtils.create_with_parents (folder_cache_dir, 0755);
+
+        new Thread<void> ("sort-scanner", () => {
+            var map = new HashTable<string, PhotoPair> (str_hash, str_equal);
+            var keys_order = new GenericArray<string> ();
+            string[] raw_exts = { ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".dng", ".pef", ".srw" };
+
+            try {
+                var dir = Dir.open (folder_path, 0);
+                string? name = null;
+                while ((name = dir.read_name ()) != null) {
+                    string lower = name.down ();
+                    int dot = name.last_index_of_char ('.');
+                    if (dot <= 0) continue;
+
+                    string base_n = name.substring (0, dot);
+                    string ext = lower.substring (dot);
+                    bool is_jpg = (ext == ".jpg" || ext == ".jpeg");
+                    bool is_raw = (ext in raw_exts);
+                    if (!is_jpg && !is_raw) continue;
+
+                    PhotoPair? p = map.lookup (base_n);
+                    if (p == null) {
+                        p = new PhotoPair (base_n);
+                        map.insert (base_n, p);
+                        keys_order.add (base_n);
+                    }
+                    string full = Path.build_filename (folder_path, name);
+                    if (is_jpg) p.jpeg_path = full;
+                    else if (is_raw) p.raw_path = full;
+                }
+            } catch (Error e) {
+                warning ("Folder read error: %s", e.message);
+            }
+
+            keys_order.sort ((a, b) => strcmp (a.collate_key_for_filename (), b.collate_key_for_filename ()));
+
+            // Zobrazujeme pouze záznamy, které mají JPEG (jak jsi zadal)
+            PhotoPair[] valid_pairs = {};
+            foreach (string k in keys_order) {
+                var p = map.lookup (k);
+                if (p != null && p.jpeg_path != null) {
+                    valid_pairs += p;
+                }
+            }
+
+            int total = valid_pairs.length;
+            if (total == 0) {
+                Idle.add (() => {
+                    if (current_gen != load_generation) return false;
+                    lbl_counter.label = "No JPEG photos found.";
+                    progress_bar.visible = false;
+                    folder_loaded ({});
+                    return false;
+                });
+                return;
+            }
+
+            for (int i = 0; i < total; i++) {
+                if (current_gen != load_generation) return;
+
+                var p = valid_pairs[i];
+                string jpg = p.jpeg_path;
+                string fname = Path.get_basename (jpg);
+                string cache_file = Path.build_filename (folder_cache_dir, fname + ".jpg");
+
+                Gdk.Pixbuf? thumb = null;
+                try {
+                    if (FileUtils.test (cache_file, FileTest.EXISTS)) {
+                        thumb = new Gdk.Pixbuf.from_file (cache_file);
+                    } else {
+                        var raw = new Gdk.Pixbuf.from_file_at_scale (jpg, 300, 300, true);
+                        thumb = raw.apply_embedded_orientation () ?? raw;
+                        thumb.save (cache_file, "jpeg", "quality", "82");
+                    }
+                } catch (Error e) {}
+
+                read_exif_and_rating (p);
+
+                var item = new LoadedStripItem ();
+                item.pair = p;
+                item.thumb = thumb;
+                item.current_num = i + 1;
+                item.total_num = total;
+
+                Idle.add (() => {
+                    if (current_gen != load_generation) return false;
+                    append_strip_row (item);
+                    return false;
+                });
+            }
+        });
+    }
+
+    private void read_exif_and_rating (PhotoPair p) {
+        if (p.jpeg_path == null) return;
+        int w = 0, h = 0;
+        Gdk.Pixbuf.get_file_info (p.jpeg_path, out w, out h);
+        p.width = w;
+        p.height = h;
+
+        try {
+            var meta = new GExiv2.Metadata ();
+            meta.open_path (p.jpeg_path);
+
+            var orient = meta.try_get_orientation ();
+            if (orient == GExiv2.Orientation.ROT_90 || orient == GExiv2.Orientation.ROT_270) {
+                p.width = h;
+                p.height = w;
+            }
+
+            long r = meta.try_get_tag_long ("Xmp.xmp.Rating");
+            if (r <= 0) r = meta.try_get_tag_long ("Exif.Image.Rating");
+            if (r > 0 && r <= 5) p.rating = (int) r;
+
+            double focal = meta.try_get_focal_length ();
+            double fnum = meta.try_get_fnumber ();
+            int iso = meta.try_get_iso_speed ();
+            int exp_nom = 0, exp_den = 0;
+            meta.try_get_exposure_time (out exp_nom, out exp_den);
+
+            string[] parts = {};
+            if (focal > 0) parts += @"%.0f mm".printf (focal);
+            if (exp_nom > 0 && exp_den > 0) parts += @"$exp_nom/$exp_den s";
+            if (fnum > 0) parts += @"f/%.1f".printf (fnum);
+            if (iso > 0) parts += @"ISO $iso";
+            if (parts.length > 0) p.exif_summary = string.joinv (" · ", parts);
+        } catch (Error e) {}
+    }
+
+    private void append_strip_row (LoadedStripItem data) {
+        var p = data.pair;
+        var card = new Box (Orientation.VERTICAL, 4);
+        card.margin_top = 6;
+        card.margin_bottom = 6;
+        card.margin_start = 8;
+        card.margin_end = 8;
+
+        // Překryv: obrázek miniatury + dole vykreslené žluté hvězdičky s černým okrajem
+        var overlay = new Overlay ();
+        var pic = new Picture ();
+        pic.can_shrink = true;
+        pic.content_fit = ContentFit.CONTAIN;
+        pic.height_request = 185;
+        if (data.thumb != null) {
+            pic.set_paintable (Gdk.Texture.for_pixbuf (data.thumb));
+        }
+        overlay.set_child (pic);
+
+        var stars_area = new DrawingArea ();
+        stars_area.height_request = 28;
+        stars_area.valign = Align.END;
+        stars_area.can_target = false;
+        stars_area.set_draw_func ((area, cr, w, h) => {
+            draw_stars_badge (cr, w, h, p.rating);
+        });
+        overlay.add_overlay (stars_area);
+        p.thumb_overlay = stars_area;
+
+        string disp_name = p.get_display_file ();
+        if (p.raw_path != null) disp_name += @" + $(p.get_raw_ext ())";
+
+        var lbl = new Label (null);
+        lbl.ellipsize = Pango.EllipsizeMode.END;
+        lbl.set_markup (@"<span size='85%' alpha='75%'>$(Markup.escape_text (disp_name))</span>");
+        p.thumb_label = lbl;
+
+        card.append (overlay);
+        card.append (lbl);
+
+        pairs += p;
+        list_box.append (card);
+
+        if (data.current_num == 1) {
+            select_index (0, false);
+            selection_changed (0);
+        }
+
+        if (data.current_num < data.total_num) {
+            progress_bar.visible = true;
+            progress_bar.fraction = (double) data.current_num / (double) data.total_num;
+            lbl_counter.label = @"Loading: $(data.current_num) / $(data.total_num)";
+        } else {
+            progress_bar.visible = false;
+            update_counter_label ();
+            folder_loaded (pairs);
+        }
+    }
+
+    private void draw_stars_badge (Cairo.Context cr, int w, int h, int rating) {
+        if (rating <= 0) return;
+        double star_r = 8.5;
+        double spacing = 20.0;
+        double total_w = (rating - 1) * spacing;
+        double start_x = w / 2.0 - total_w / 2.0;
+        double cy = h / 2.0;
+
+        for (int i = 0; i < rating; i++) {
+            double cx = start_x + i * spacing;
+            build_star_path (cr, cx, cy, star_r, star_r * 0.44);
+            cr.set_source_rgb (1.0, 0.84, 0.0); // Sytě žlutá výplň
+            cr.fill_preserve ();
+            cr.set_source_rgb (0.0, 0.0, 0.0); // Ostrý černý okraj
+            cr.set_line_width (1.6);
+            cr.stroke ();
+        }
+    }
+
+    public static void build_star_path (Cairo.Context cr, double cx, double cy, double outer_r, double inner_r) {
+        cr.new_path ();
+        for (int i = 0; i < 10; i++) {
+            double angle = -Math.PI / 2.0 + i * (Math.PI / 5.0);
+            double r = (i % 2 == 0) ? outer_r : inner_r;
+            double x = cx + Math.cos (angle) * r;
+            double y = cy + Math.sin (angle) * r;
+            if (i == 0) cr.move_to (x, y);
+            else cr.line_to (x, y);
+        }
+        cr.close_path ();
+    }
+
+    private void update_label_styles (int active_idx) {
+        for (int i = 0; i < pairs.length; i++) {
+            var p = pairs[i];
+            if (p.thumb_label == null) continue;
+            string disp = p.get_display_file ();
+            if (p.raw_path != null) disp += @" + $(p.get_raw_ext ())";
+            string esc = Markup.escape_text (disp);
+            if (i == active_idx) {
+                p.thumb_label.set_markup (@"<span size='90%' weight='bold'>$esc</span>");
+            } else {
+                p.thumb_label.set_markup (@"<span size='85%' alpha='75%'>$esc</span>");
+            }
+        }
+    }
+
+    private void update_counter_label () {
+        int rated = 0;
+        for (int i = 0; i < pairs.length; i++) {
+            if (pairs[i].rating > 0) rated++;
+        }
+        lbl_counter.label = @"Photos: $(pairs.length) · Rated (★): $rated · Unrated: $(pairs.length - rated)";
+    }
+}
+
+==> /home/jirka/Dokumenty/Debian/PhotoStudio-Suite/PhotoSort/src/help_dialog.vala <==
+using Gtk;
+using Adw;
+
+public class PhotoSortHelpDialog : Adw.Window {
+    private ListBox topic_list;
+    private Label content_label;
+    private ScrolledWindow content_scroll;
+
+    private string[] titles = {
+        "1. Overview & RAW+JPEG Pairs",
+        "2. Wildlife Culling Workflow",
+        "3. Loupe, Zoom & Filmstrip",
+        "4. Safe Deletion & Ratings",
+        "5. Complete Shortcuts"
+    };
+
+    private string[] bodies;
+
+    public PhotoSortHelpDialog (Gtk.Window parent) {
+        Object (transient_for: parent, modal: false, title: "PhotoSort — Complete User Guide", default_width: 940, default_height: 660);
+        bodies = { build_ch1 (), build_ch2 (), build_ch3 (), build_ch4 (), build_ch5 () };
+
+        var tv = new Adw.ToolbarView ();
+        tv.add_top_bar (new Adw.HeaderBar ());
+
+        var paned = new Paned (Orientation.HORIZONTAL);
+        paned.position = 240;
+        paned.resize_start_child = false;
+        paned.resize_end_child = true;
+
+        topic_list = new ListBox ();
+        topic_list.add_css_class ("navigation-sidebar");
+        foreach (string title_item in titles) {
+            var lbl = new Label (title_item);
+            lbl.xalign = 0.0f; lbl.margin_start = 10; lbl.margin_end = 10; lbl.margin_top = 8; lbl.margin_bottom = 8;
+            topic_list.append (lbl);
+        }
+
+        content_scroll = new ScrolledWindow ();
+        content_scroll.set_policy (PolicyType.NEVER, PolicyType.AUTOMATIC);
+
+        content_label = new Label ("");
+        content_label.use_markup = true;
+        content_label.selectable = true;
+        content_label.wrap = true;
+        content_label.xalign = 0.0f;
+        content_label.yalign = 0.0f;
+        content_label.margin_start = 24;
+        content_label.margin_end = 24;
+        content_label.margin_top = 20;
+        content_label.margin_bottom = 24;
+        content_scroll.set_child (content_label);
+
+        topic_list.row_selected.connect ((row) => {
+            if (row != null) {
+                int idx = row.get_index ();
+                if (idx >= 0 && idx < bodies.length) {
+                    content_label.set_markup (bodies[idx]);
+                    content_scroll.vadjustment.value = 0;
+                }
+            }
+        });
+
+        paned.set_start_child (topic_list);
+        paned.set_end_child (content_scroll);
+        tv.set_content (paned);
+        set_content (tv);
+
+        var keys = new EventControllerKey ();
+        keys.key_pressed.connect ((keyval, keycode, state) => {
+            if (keyval == Gdk.Key.Escape) { this.close (); return true; }
+            return false;
+        });
+        tv.add_controller (keys);
+
+        topic_list.select_row (topic_list.get_row_at_index (0));
+    }
+    private string build_ch1 () { return "<span size='large' weight='bold'>1. Overview &amp; RAW+JPEG Pair Architecture</span>\n\nPhotoSort is a high-speed wildlife and burst-shooting culling studio engineered to narrow down thousands of shots to the sharpest keepers in minutes.\n\n<b>Unified RAW+JPEG Pair Handling</b>\n• Matching RAW and JPEG files (e.g. <b>DSC_0001.ARW</b> + <b>DSC_0001.JPG</b>) are automatically grouped as a single logical pair.\n• Every star rating you assign is written immediately into standard XMP/EXIF metadata so it transfers seamlessly to <b>PhotoLeader</b> and <b>PhotoLab</b>.\n• Deleting a single shot (<b>Del</b>) or purging unrated shots (<b>Shift+Del</b>) cleans up both the JPEG and RAW files together so no orphaned files remain."; }
+    private string build_ch2 () { return "<span size='large' weight='bold'>2. Wildlife Elimination Culling Workflow</span>\n\nFollow this proven multi-pass elimination workflow (inspired by Jan Wegener's wildlife culling technique) when returning from a shoot with hundreds or thousands of burst frames:\n\n<b>Pass 1 — Rapid First Sweep (Tagging Keepers)</b>\n1. Open your memory card dump folder via the top-left folder button.\n2. Step rapidly through each burst sequence using <b>Space / PageDown</b>. Enable the <b>1:1 Loupe (Z)</b> to verify critical eye sharpness.\n3. Whenever you spot a sharp, well-composed frame, press <b>1</b> (or <b>0</b> on an unrated image) to flag it as a candidate.\n\n<b>Purge Pass 1 Rejects (Shift+Del)</b>\n4. Once you reach the end of the folder, press <b>Shift+Del</b> (or choose <b>Delete All Unrated</b> in the menu). Every unrated (<b>0 ★</b>) RAW+JPEG pair is removed in one instant sweep.\n\n<b>Pass 2 &amp; Pass 3 — Tight Comparison &amp; Final Selection</b>\n5. Now only your top candidates remain. Compare closely similar burst frames side by side at 100% zoom, unrate the slightly softer shots by pressing <b>0</b>, and press <b>Shift+Del</b> again.\n6. Repeat until only your absolute best keepers remain (rate them <b>3★–5★</b>), then import the clean folder into <b>PhotoLeader</b> and develop in <b>PhotoLab</b>."; }
+    private string build_ch3 () { return "<span size='large' weight='bold'>3. 1:1 Loupe, Zoom &amp; Filmstrip Navigation</span>\n\n<b>Critical Sharpness Inspection</b>\n• Press <b>Z</b> to toggle the 1:1 Loupe. Use <b>+ / -</b> or the <b>Mouse Wheel</b> to adjust magnification.\n• Drag with the left mouse button (or use <b>Arrow Keys</b> while zoomed in) to pan across the frame.\n• Press <b>X</b> to reset zoom back to Fit, and <b>O</b> to toggle highlight/shadow exposure clipping warnings.\n\n<b>Adjustable Filmstrip</b>\n• Drag the vertical divider between the main loupe and the right-hand filmstrip to resize thumbnail size; your preferred layout width is remembered automatically."; }
+    private string build_ch4 () { return "<span size='large' weight='bold'>4. Safe Deletion &amp; Star Ratings</span>\n\n<b>Instant Single Delete vs. Batch Unrated Purge</b>\n• <b>Del</b>: Immediately deletes the currently viewed RAW+JPEG pair (with a fast safety confirmation or Trash/delete action) during browsing—ideal for obvious misfires or blurry frames.\n• <b>Shift+Del</b>: Immediately and permanently deletes all unrated (<b>0 ★</b>) RAW+JPEG pairs in the folder at once without a confirmation dialog, leaving only your starred keepers.\n\n<b>Smart Star Rating Keys (0–5)</b>\n• Press <b>1–5</b> to assign 1 to 5 stars.\n• Press <b>0</b> on an unrated photo to quickly mark it as <b>1 ★</b>; press <b>0</b> on an already rated photo to clear its rating back to <b>0 ★</b> (marking it for removal on the next <b>Shift+Del</b> pass)."; }
+    private string build_ch5 () { return "<span size='large' weight='bold'>5. Complete Keyboard &amp; Mouse Shortcuts</span>\n\n<b>Culling &amp; Navigation</b>\n• <b>Space / PageDown</b>: Next photo\n• <b>BackSpace / PageUp</b>: Previous photo\n• <b>1–5</b>: Assign 1–5 star rating  |  <b>0</b>: Quick-tag 1★ or unrate to 0★\n• <b>Del</b>: Delete current photo pair  |  <b>Shift+Del</b>: Delete all unrated (0★) pairs\n\n<b>Loupe, Display &amp; Window</b>\n• <b>Z</b>: Toggle 1:1 Loupe  |  <b>+ / - / Mouse Wheel</b>: Zoom  |  <b>Arrow Keys</b> (when zoomed): Pan  |  <b>X</b>: 1:1 (X) Reset View\n• <b>O</b>: Toggle Highlight/Shadow Clipping Warnings\n• <b>F1</b>: Open this User Guide  |  <b>F11</b>: Toggle Fullscreen"; }
+}
+
+==> /home/jirka/Dokumenty/Debian/PhotoStudio-Suite/PhotoSort/src/loupe_view.vala <==
+using Gtk;
+using Adw;
+
+public class LoupeView : Box {
+    private Label lbl_file_info;
+    private Label lbl_exif_info;
+    private DrawingArea rating_area;
+    private ToggleButton btn_zoom_mode;
+    private ToggleButton btn_exposure_mode;
+    private DrawingArea drawing_area;
+
+    private PhotoPair[] pairs = {};
+    private int current_index = -1;
+    private Gdk.Pixbuf? cached_pixbuf = null;
+    private Cairo.ImageSurface? exposure_surface = null;
+
+    private double zoom_level = 1.0;
+    private double pan_x = 0.0;
+    private double pan_y = 0.0;
+    private double drag_last_x = 0.0;
+    private double drag_last_y = 0.0;
+    private double mouse_x = 0.0;
+    private double mouse_y = 0.0;
+
+    public signal void index_changed (int new_index);
+    public signal void rating_updated (int index);
+    public signal void delete_current_requested (int index);
+    public signal void delete_unrated_requested ();
+
+    public LoupeView () {
+        Object (orientation: Orientation.VERTICAL, spacing: 0);
+
+        // --- HORNÍ INFORMAČNÍ A HODNOTICÍ LIŠTA ---
+        var top_bar = new Box (Orientation.HORIZONTAL, 12);
+        top_bar.margin_top = 8;
+        top_bar.margin_bottom = 8;
+        top_bar.margin_start = 12;
+        top_bar.margin_end = 12;
+
+        var info_col = new Box (Orientation.VERTICAL, 2);
+        info_col.hexpand = true;
+
+        lbl_file_info = new Label ("<b>No photo loaded</b>");
+        lbl_file_info.use_markup = true;
+        lbl_file_info.halign = Align.START;
+        lbl_file_info.ellipsize = Pango.EllipsizeMode.END;
+
+        lbl_exif_info = new Label ("---");
+        lbl_exif_info.halign = Align.START;
+        lbl_exif_info.add_css_class ("dim-label");
+
+        info_col.append (lbl_file_info);
+        info_col.append (lbl_exif_info);
+
+        // Velké klikací hodnocení: červený křížek + 5 žlutých hvězd s černým obrysem
+        rating_area = new DrawingArea ();
+        rating_area.width_request = 230;
+        rating_area.height_request = 38;
+        rating_area.valign = Align.CENTER;
+        rating_area.set_draw_func (on_draw_rating_bar);
+
+        var rating_click = new GestureClick ();
+        rating_click.pressed.connect ((n_press, x, y) => {
+            on_rating_clicked (x);
+        });
+        rating_area.add_controller (rating_click);
+
+        // Tlačítka lupy a přepalů
+        btn_zoom_mode = new ToggleButton.with_label ("Loupe (Z)");
+        btn_zoom_mode.focusable = false;
+        btn_zoom_mode.tooltip_text = "Toggle mouse wheel zoom (Z or Middle Click)";
+
+        btn_exposure_mode = new ToggleButton.with_label ("Clipping (O)");
+        btn_exposure_mode.focusable = false;
+        btn_exposure_mode.tooltip_text = "Highlight blown highlights & crushed blacks (O or Right Click)";
+        btn_exposure_mode.toggled.connect (() => {
+            if (btn_exposure_mode.active && exposure_surface == null) {
+                build_exposure_surface ();
+            }
+            drawing_area.queue_draw ();
+        });
+
+        var btn_reset = new Button.with_label ("1:1 (X)");
+        btn_reset.focusable = false;
+        btn_reset.tooltip_text = "Reset zoom and position (X)";
+        btn_reset.clicked.connect (() => reset_view ());
+
+        top_bar.append (info_col);
+        top_bar.append (rating_area);
+        top_bar.append (new Separator (Orientation.VERTICAL));
+        top_bar.append (btn_zoom_mode);
+        top_bar.append (btn_exposure_mode);
+        top_bar.append (btn_reset);
+
+        this.append (top_bar);
+        this.append (new Separator (Orientation.HORIZONTAL));
+
+        // --- VELKÉ PLÁTNO PRO PROHLÍŽENÍ A LUPU ---
+        drawing_area = new DrawingArea ();
+        drawing_area.hexpand = true;
+        drawing_area.vexpand = true;
+        drawing_area.focusable = true;
+        drawing_area.set_draw_func (on_draw_photo);
+        this.append (drawing_area);
+
+        setup_controllers ();
+    }
+
+    public void set_pairs (PhotoPair[] all_pairs, int start_index) {
+        this.pairs = all_pairs;
+        if (pairs.length == 0) {
+            current_index = -1;
+            cached_pixbuf = null;
+            exposure_surface = null;
+            lbl_file_info.set_markup ("<b>No photos in folder</b>");
+            lbl_exif_info.label = "---";
+            rating_area.queue_draw ();
+            drawing_area.queue_draw ();
+            return;
+        }
+        int target = start_index.clamp (0, pairs.length - 1);
+        show_index (target, false);
+    }
+
+    public void show_index (int idx, bool emit_signal) {
+        if (idx < 0 || idx >= pairs.length) return;
+        current_index = idx;
+        exposure_surface = null;
+
+        // Záměrně zachováváme zoom_level, pan_x a pan_y pro porovnávání série na oko ptáka!
+        var p = pairs[current_index];
+        string? path = p.get_preview_path ();
+        if (path != null) {
+            try {
+                var raw = new Gdk.Pixbuf.from_file (path);
+                cached_pixbuf = raw.apply_embedded_orientation () ?? raw;
+            } catch (Error e) {
+                cached_pixbuf = null;
+            }
+        } else {
+            cached_pixbuf = null;
+        }
+
+        if (btn_exposure_mode.active) {
+            build_exposure_surface ();
+        }
+
+        string raw_tag = (p.raw_path != null) ? @" + $(p.get_raw_ext ())" : "";
+        lbl_file_info.set_markup (
+            @"<b>[$(current_index + 1) / $(pairs.length)]  $(Markup.escape_text (p.get_display_file ()))$raw_tag</b>" +
+            @"   <span alpha='75%'>($(p.width) × $(p.height) px)</span>"
+        );
+        lbl_exif_info.label = p.exif_summary;
+
+        rating_area.queue_draw ();
+        drawing_area.queue_draw ();
+        drawing_area.grab_focus ();
+
+        if (emit_signal) {
+            index_changed (current_index);
+        }
+    }
+    public void apply_rating (int target_rating, bool is_zero_key) {
+        if (current_index < 0 || current_index >= pairs.length) return;
+        var p = pairs[current_index];
+
+        if (is_zero_key) {
+            // Pokud fotka nemá hodnocení (0), stisk 0 nastaví 1 hvězdu; jinak vynuluje na 0
+            p.rating = (p.rating == 0) ? 1 : 0;
+        } else {
+            p.rating = target_rating.clamp (0, 5);
+        }
+
+        p.save_rating_to_metadata ();
+        rating_area.queue_draw ();
+        rating_updated (current_index);
+    }
+
+    private void on_draw_rating_bar (DrawingArea area, Cairo.Context cr, int w, int h) {
+        int current_r = (current_index >= 0 && current_index < pairs.length) ? pairs[current_index].rating : 0;
+        double cy = h / 2.0;
+
+        // 1. Červený křížek vlevo (pozice 0 -> nulování hodnocení)
+        double cross_x = 22.0;
+        double cr_r = 9.0;
+        cr.set_line_cap (Cairo.LineCap.ROUND);
+
+        // Černý obrys křížku pro vysoký kontrast v obou motivech
+        cr.set_source_rgb (0.0, 0.0, 0.0);
+        cr.set_line_width (5.2);
+        cr.move_to (cross_x - cr_r, cy - cr_r);
+        cr.line_to (cross_x + cr_r, cy + cr_r);
+        cr.move_to (cross_x + cr_r, cy - cr_r);
+        cr.line_to (cross_x - cr_r, cy + cr_r);
+        cr.stroke ();
+
+        // Jasně červený křížek
+        cr.set_source_rgb (0.92, 0.18, 0.18);
+        cr.set_line_width (3.0);
+        cr.move_to (cross_x - cr_r, cy - cr_r);
+        cr.line_to (cross_x + cr_r, cy + cr_r);
+        cr.move_to (cross_x + cr_r, cy - cr_r);
+        cr.line_to (cross_x - cr_r, cy + cr_r);
+        cr.stroke ();
+
+        // 2. Pět velkých klikacích hvězdiček (1 až 5)
+        double start_x = 60.0;
+        double step_x = 36.0;
+        double outer_r = 14.0;
+        double inner_r = 6.2;
+
+        for (int i = 1; i <= 5; i++) {
+            double sx = start_x + (i - 1) * step_x;
+            FilmstripView.build_star_path (cr, sx, cy, outer_r, inner_r);
+
+            if (i <= current_r) {
+                cr.set_source_rgb (1.0, 0.84, 0.0); // Sytě žlutá
+            } else {
+                cr.set_source_rgba (0.55, 0.57, 0.60, 0.35); // Neaktivní hvězda
+            }
+            cr.fill_preserve ();
+
+            cr.set_source_rgb (0.0, 0.0, 0.0); // Ostrý černý okraj
+            cr.set_line_width (1.8);
+            cr.stroke ();
+        }
+    }
+
+    private void on_rating_clicked (double click_x) {
+        if (current_index < 0 || current_index >= pairs.length) return;
+        if (click_x < 42.0) {
+            apply_rating (0, false); // Klik na červený křížek vždy vynuluje na 0
+            return;
+        }
+        int star = (int) ((click_x - 42.0) / 36.0) + 1;
+        if (star >= 1 && star <= 5) {
+            apply_rating (star, false);
+        }
+    }
+
+    public void reset_view () {
+        zoom_level = 1.0;
+        pan_x = 0.0;
+        pan_y = 0.0;
+        drag_last_x = 0.0;
+        drag_last_y = 0.0;
+        btn_exposure_mode.active = false;
+        drawing_area.queue_draw ();
+    }
+
+    private void build_exposure_surface () {
+        if (cached_pixbuf == null) return;
+        int w = cached_pixbuf.width;
+        int h = cached_pixbuf.height;
+        int n_channels = cached_pixbuf.n_channels;
+        int rowstride = cached_pixbuf.rowstride;
+        unowned uint8[] pixels = cached_pixbuf.get_pixels_with_length ();
+
+        var surface = new Cairo.ImageSurface (Cairo.Format.RGB24, w, h);
+        int dst_stride = surface.get_stride ();
+        unowned uint8[] dst_data = surface.get_data ();
+
+        for (int y = 0; y < h; y++) {
+            int src_row = y * rowstride;
+            int dst_row = y * dst_stride;
+            for (int x = 0; x < w; x++) {
+                int s = src_row + x * n_channels;
+                int d = dst_row + x * 4;
+                uint8 r = pixels[s];
+                uint8 g = pixels[s + 1];
+                uint8 b = pixels[s + 2];
+
+                if (r >= 250 && g >= 250 && b >= 250) {
+                    dst_data[d] = 0;
+                    dst_data[d + 1] = 0;
+                    dst_data[d + 2] = 255;
+                } else if (r <= 5 && g <= 5 && b <= 5) {
+                    dst_data[d] = 255;
+                    dst_data[d + 1] = 0;
+                    dst_data[d + 2] = 0;
+                } else {
+                    dst_data[d] = b;
+                    dst_data[d + 1] = g;
+                    dst_data[d + 2] = r;
+                }
+            }
+        }
+        surface.mark_dirty ();
+        exposure_surface = surface;
+    }
+
+    private void on_draw_photo (DrawingArea area, Cairo.Context cr, int width, int height) {
+        double area_w = (double) width;
+        double area_h = (double) height;
+        if (area_w < 10.0 || area_h < 10.0) return;
+
+        cr.set_source_rgb (0.14, 0.15, 0.16);
+        cr.paint ();
+
+        if (cached_pixbuf == null) return;
+
+        double img_w = (double) cached_pixbuf.width;
+        double img_h = (double) cached_pixbuf.height;
+        double base_scale = double.min (area_w / img_w, area_h / img_h);
+        double w = img_w * base_scale;
+        double h = img_h * base_scale;
+
+        double max_pan_x = double.max (0.0, (w * zoom_level - area_w) / 2.0) + 40.0;
+        double max_pan_y = double.max (0.0, (h * zoom_level - area_h) / 2.0) + 40.0;
+        pan_x = pan_x.clamp (-max_pan_x, max_pan_x);
+        pan_y = pan_y.clamp (-max_pan_y, max_pan_y);
+
+        cr.save ();
+        cr.translate (area_w / 2.0 + pan_x, area_h / 2.0 + pan_y);
+        cr.scale (zoom_level * base_scale, zoom_level * base_scale);
+
+        double target_x = -img_w / 2.0;
+        double target_y = -img_h / 2.0;
+
+        if (btn_exposure_mode.active && exposure_surface != null) {
+            cr.set_source_surface (exposure_surface, target_x, target_y);
+        } else {
+            Gdk.cairo_set_source_pixbuf (cr, cached_pixbuf, target_x, target_y);
+        }
+
+        cr.get_source ().set_filter (zoom_level > 2.0 ? Cairo.Filter.NEAREST : Cairo.Filter.BILINEAR);
+        cr.paint ();
+        cr.restore ();
+    }
+
+    public bool handle_key_event (uint keyval, Gdk.ModifierType state) {
+        bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
+
+        if (keyval == Gdk.Key.Delete || keyval == Gdk.Key.KP_Delete) {
+            if (shift) {
+                delete_unrated_requested ();
+            } else if (current_index >= 0) {
+                delete_current_requested (current_index);
+            }
+            return true;
+        } else if (keyval == Gdk.Key.@0 || keyval == Gdk.Key.KP_0) {
+            int target_r = (current_index >= 0 && current_index < pairs.length && pairs[current_index].rating == 0) ? 1 : 0;
+            apply_rating (target_r, target_r == 0);
+            return true;
+        } else if (keyval == Gdk.Key.@1 || keyval == Gdk.Key.KP_1) {
+            apply_rating (1, false);
+            return true;
+        } else if (keyval == Gdk.Key.@2 || keyval == Gdk.Key.KP_2) {
+            apply_rating (2, false);
+            return true;
+        } else if (keyval == Gdk.Key.@3 || keyval == Gdk.Key.KP_3) {
+            apply_rating (3, false);
+            return true;
+        } else if (keyval == Gdk.Key.@4 || keyval == Gdk.Key.KP_4) {
+            apply_rating (4, false);
+            return true;
+        } else if (keyval == Gdk.Key.@5 || keyval == Gdk.Key.KP_5) {
+            apply_rating (5, false);
+            return true;
+        } else if (keyval == Gdk.Key.space || keyval == Gdk.Key.Page_Down) {
+            if (current_index + 1 < pairs.length) show_index (current_index + 1, true);
+            return true;
+        } else if (keyval == Gdk.Key.BackSpace || keyval == Gdk.Key.Page_Up) {
+            if (current_index > 0) show_index (current_index - 1, true);
+            return true;
+        } else if (keyval == Gdk.Key.z || keyval == Gdk.Key.Z) {
+            btn_zoom_mode.active = !btn_zoom_mode.active;
+            return true;
+        } else if (keyval == Gdk.Key.o || keyval == Gdk.Key.O) {
+            btn_exposure_mode.active = !btn_exposure_mode.active;
+            return true;
+        } else if (keyval == Gdk.Key.x || keyval == Gdk.Key.X) {
+            reset_view ();
+            return true;
+        } else if (keyval == Gdk.Key.plus || keyval == Gdk.Key.equal || keyval == Gdk.Key.KP_Add) {
+            zoom_level = (zoom_level * 1.25).clamp (1.0, 10.0);
+            drawing_area.queue_draw ();
+            return true;
+        } else if (keyval == Gdk.Key.minus || keyval == Gdk.Key.KP_Subtract) {
+            zoom_level = (zoom_level / 1.25).clamp (1.0, 10.0);
+            if (zoom_level == 1.0) reset_view ();
+            else drawing_area.queue_draw ();
+            return true;
+        } else if (keyval == Gdk.Key.Left || keyval == Gdk.Key.Right || keyval == Gdk.Key.Up || keyval == Gdk.Key.Down) {
+            if (zoom_level <= 1.0) {
+                if (keyval == Gdk.Key.Right && current_index + 1 < pairs.length) show_index (current_index + 1, true);
+                else if (keyval == Gdk.Key.Left && current_index > 0) show_index (current_index - 1, true);
+                return true;
+            }
+            double step = 35.0 * zoom_level;
+            if (keyval == Gdk.Key.Left) pan_x += step;
+            if (keyval == Gdk.Key.Right) pan_x -= step;
+            if (keyval == Gdk.Key.Up) pan_y += step;
+            if (keyval == Gdk.Key.Down) pan_y -= step;
+            drag_last_x = pan_x;
+            drag_last_y = pan_y;
+            drawing_area.queue_draw ();
+            return true;
+        }
+        return false;
+    }
+
+    private void setup_controllers () {
+        var motion = new EventControllerMotion ();
+        motion.motion.connect ((x, y) => {
+            mouse_x = x;
+            mouse_y = y;
+        });
+        drawing_area.add_controller (motion);
+
+        var scroll = new EventControllerScroll (EventControllerScrollFlags.VERTICAL);
+        scroll.scroll.connect ((dx, dy) => {
+            if (!btn_zoom_mode.active) {
+                // Stop na začátku i na konci bez cyklického přetáčení
+                if (dy > 0 && current_index + 1 < pairs.length) {
+                    show_index (current_index + 1, true);
+                } else if (dy < 0 && current_index > 0) {
+                    show_index (current_index - 1, true);
+                }
+            } else {
+                double old_zoom = zoom_level;
+                double factor = (dy < 0) ? 1.2 : (1.0 / 1.2);
+                zoom_level = (zoom_level * factor).clamp (1.0, 10.0);
+
+                if (zoom_level == 1.0) {
+                    pan_x = 0.0;
+                    pan_y = 0.0;
+                    drag_last_x = 0.0;
+                    drag_last_y = 0.0;
+                } else {
+                    double cx = drawing_area.get_width () / 2.0;
+                    double cy = drawing_area.get_height () / 2.0;
+                    double vx = mouse_x - cx - pan_x;
+                    double vy = mouse_y - cy - pan_y;
+                    pan_x -= vx * (zoom_level / old_zoom - 1.0);
+                    pan_y -= vy * (zoom_level / old_zoom - 1.0);
+                    drag_last_x = pan_x;
+                    drag_last_y = pan_y;
+                }
+                drawing_area.queue_draw ();
+            }
+            return true;
+        });
+        drawing_area.add_controller (scroll);
+
+        var drag = new GestureDrag ();
+        drag.drag_begin.connect ((x, y) => {
+            drag_last_x = pan_x;
+            drag_last_y = pan_y;
+        });
+        drag.drag_update.connect ((ox, oy) => {
+            if (zoom_level > 1.0) {
+                pan_x = drag_last_x + ox;
+                pan_y = drag_last_y + oy;
+                drawing_area.queue_draw ();
+            }
+        });
+        drawing_area.add_controller (drag);
+
+        var click = new GestureClick ();
+        click.button = 0;
+        click.pressed.connect ((n_press, x, y) => {
+            drawing_area.grab_focus ();
+            uint btn = click.get_current_button ();
+            if (btn == 1 && n_press == 2) {
+                if (zoom_level > 1.0) reset_view ();
+                else btn_zoom_mode.active = !btn_zoom_mode.active;
+            } else if (btn == 2) {
+                btn_zoom_mode.active = !btn_zoom_mode.active;
+            } else if (btn == 3) {
+                if (n_press == 1) {
+                    btn_exposure_mode.active = !btn_exposure_mode.active;
+                } else if (n_press == 2) {
+                    reset_view ();
+                }
+            }
+        });
+        drawing_area.add_controller (click);
+    }
+}
+
+==> /home/jirka/Dokumenty/Debian/PhotoStudio-Suite/PhotoSort/src/main.vala <==
+using Gtk;
+using Adw;
+
+public class PhotoSortWindow : Adw.ApplicationWindow {
+    private LoupeView loupe_view;
+    private FilmstripView filmstrip_view;
+    private Adw.ToastOverlay toast_overlay;
+    private Paned paned;
+
+    public PhotoSortWindow (Adw.Application app, string? initial_folder = null) {
+        Object (application: app, title: "PhotoSort", default_width: 1360, default_height: 840);
+
+        var config = AppConfig.get_default ();
+        if (Gtk.Settings.get_default () != null) Gtk.Settings.get_default ().gtk_icon_theme_name = "Adwaita";
+
+        toast_overlay = new Adw.ToastOverlay ();
+        var toolbar_view = new Adw.ToolbarView ();
+        var header_bar = new Adw.HeaderBar ();
+
+        var btn_open = new Button.from_icon_name ("folder-open-symbolic");
+        btn_open.tooltip_text = "Open Photography Folder";
+        btn_open.clicked.connect (() => open_folder_dialog ());
+        header_bar.pack_start (btn_open);
+
+        var title_widget = new Adw.WindowTitle ("PhotoSort", "Wildlife Culling & Rating Studio");
+        header_bar.set_title_widget (title_widget);
+
+        var menu = new Menu ();
+
+        var file_section = new Menu ();
+        file_section.append ("Open Folder...", "win.open_folder");
+        file_section.append ("Delete All Unrated (Shift+Del)", "win.delete_unrated");
+        menu.append_section (null, file_section);
+
+        var theme_section = new Menu ();
+        theme_section.append ("System Theme", "app.theme('system')");
+        theme_section.append ("Light Theme", "app.theme('light')");
+        theme_section.append ("Dark Theme", "app.theme('dark')");
+        menu.append_section ("Application Theme", theme_section);
+
+        var help_section = new Menu ();
+        help_section.append ("User Guide (F1)", "win.help");
+        menu.append_section (null, help_section);
+
+        var btn_help = new Button.from_icon_name ("help-browser-symbolic");
+        btn_help.tooltip_text = "User Guide (F1)";
+        btn_help.clicked.connect (() => { var hd = new PhotoSortHelpDialog (this); hd.present (); });
+        header_bar.pack_end (btn_help);
+
+        var menu_btn = new MenuButton ();
+        menu_btn.icon_name = "open-menu-symbolic";
+        menu_btn.menu_model = menu;
+        header_bar.pack_end (menu_btn);
+
+        toolbar_view.add_top_bar (header_bar);
+
+        paned = new Paned (Orientation.HORIZONTAL);
+        paned.wide_handle = true;
+        paned.resize_start_child = true;
+        paned.resize_end_child = true;
+        paned.shrink_start_child = false;
+        paned.shrink_end_child = false;
+        paned.position = config.paned_position.clamp (250, 2400);
+        uint save_pos_id = 0;
+        paned.notify["position"].connect (() => {
+            if (save_pos_id > 0) Source.remove (save_pos_id);
+            save_pos_id = Timeout.add (300, () => {
+                save_pos_id = 0;
+                config.paned_position = paned.position;
+                config.save ();
+                return false;
+            });
+        });
+        this.close_request.connect (() => {
+            config.paned_position = paned.position;
+            config.save ();
+            return false;
+        });
+
+        loupe_view = new LoupeView ();
+        filmstrip_view = new FilmstripView ();
+
+        paned.set_start_child (loupe_view);
+        paned.set_end_child (filmstrip_view);
+
+        toolbar_view.set_content (paned);
+        toast_overlay.set_child (toolbar_view);
+        this.set_content (toast_overlay);
+        this.maximize ();
+
+        connect_signals ();
+
+        var win_keys = new EventControllerKey ();
+        win_keys.set_propagation_phase (PropagationPhase.CAPTURE);
+        win_keys.key_pressed.connect ((keyval, keycode, state) => {
+            if (keyval == Gdk.Key.F1) { var hd = new PhotoSortHelpDialog (this); hd.present (); return true; }
+            if (keyval == Gdk.Key.F11) { if (this.fullscreened) this.unfullscreen (); else this.fullscreen (); return true; }
+            return loupe_view.handle_key_event (keyval, state);
+        });
+        ((Gtk.Widget) this).add_controller (win_keys);
+
+        var open_action = new SimpleAction ("open_folder", null);
+        open_action.activate.connect (() => open_folder_dialog ());
+        this.add_action (open_action);
+
+        var help_action = new SimpleAction ("help", null);
+        help_action.activate.connect (() => { var hd = new PhotoSortHelpDialog (this); hd.present (); });
+        this.add_action (help_action);
+
+        var del_unrated_action = new SimpleAction ("delete_unrated", null);
+        del_unrated_action.activate.connect (() => delete_all_unrated ());
+        this.add_action (del_unrated_action);
+
+        string target_dir = initial_folder ?? config.current_dir;
+        if (FileUtils.test (target_dir, FileTest.IS_DIR)) {
+            filmstrip_view.load_folder (target_dir);
+        }
+    }
+
+    public void load_folder_from_cli (string path) {
+        if (FileUtils.test (path, FileTest.IS_DIR)) {
+            filmstrip_view.load_folder (path);
+        }
+    }
+
+    private void connect_signals () {
+        filmstrip_view.folder_loaded.connect ((all_pairs) => {
+            int sel = filmstrip_view.get_selected_index ();
+            loupe_view.set_pairs (all_pairs, sel >= 0 ? sel : 0);
+        });
+
+        filmstrip_view.selection_changed.connect ((idx) => {
+            var all = filmstrip_view.get_pairs ();
+            filmstrip_view.select_index (idx, true);
+            loupe_view.set_pairs (all, idx);
+        });
+
+        loupe_view.index_changed.connect ((new_idx) => {
+            filmstrip_view.select_index (new_idx, true);
+        });
+
+        loupe_view.rating_updated.connect ((idx) => {
+            filmstrip_view.refresh_item_visuals (idx);
+        });
+
+        loupe_view.delete_current_requested.connect ((idx) => {
+            var all = filmstrip_view.get_pairs ();
+            if (idx < 0 || idx >= all.length) return;
+
+            var target = all[idx];
+            string deleted_name = target.get_display_file ();
+            target.delete_all_files ();
+
+            int[] to_remove = { idx };
+            filmstrip_view.remove_indices_from_ui (to_remove);
+
+            var remaining = filmstrip_view.get_pairs ();
+            if (remaining.length > 0) {
+                int next_idx = idx.clamp (0, remaining.length - 1);
+                filmstrip_view.select_index (next_idx, true);
+                loupe_view.set_pairs (remaining, next_idx);
+            } else {
+                loupe_view.set_pairs (remaining, -1);
+            }
+
+            toast_overlay.add_toast (new Adw.Toast (@"Deleted: $deleted_name"));
+        });
+
+        loupe_view.delete_unrated_requested.connect (() => {
+            delete_all_unrated ();
+        });
+    }
+
+    private void delete_all_unrated () {
+        var all = filmstrip_view.get_pairs ();
+        if (all.length == 0) return;
+
+        int[] desc_indices = {};
+        int deleted_count = 0;
+
+        for (int i = all.length - 1; i >= 0; i--) {
+            if (all[i].rating == 0) {
+                all[i].delete_all_files ();
+                desc_indices += i;
+                deleted_count++;
+            }
+        }
+
+        if (deleted_count == 0) {
+            toast_overlay.add_toast (new Adw.Toast ("No unrated (0 ★) photos to delete."));
+            return;
+        }
+
+        filmstrip_view.remove_indices_from_ui (desc_indices);
+        var remaining = filmstrip_view.get_pairs ();
+        if (remaining.length > 0) {
+            filmstrip_view.select_index (0, true);
+            loupe_view.set_pairs (remaining, 0);
+        } else {
+            loupe_view.set_pairs (remaining, -1);
+        }
+
+        toast_overlay.add_toast (new Adw.Toast (@"Cleaned up $deleted_count unrated photo pairs (JPEG + RAW)."));
+    }
+
+    private void open_folder_dialog () {
+        var dialog = new FileDialog ();
+        dialog.title = "Select Photography Folder";
+        dialog.select_folder.begin (this, null, (obj, res) => {
+            try {
+                var folder = dialog.select_folder.end (res);
+                string? path = folder.get_path ();
+                if (path != null) {
+                    var config = AppConfig.get_default ();
+                    config.current_dir = path;
+                    config.save ();
+                    filmstrip_view.load_folder (path);
+                }
+            } catch (Error e) {}
+        });
+    }
+}
+
+public class PhotoSortApp : Adw.Application {
+    public PhotoSortApp () {
+        Object (application_id: "cz.jirka.photosort", flags: ApplicationFlags.HANDLES_OPEN);
+    }
+
+    protected override void startup () {
+        base.startup ();
+
+        var config = AppConfig.get_default ();
+        apply_theme (config.theme);
+
+        var theme_action = new SimpleAction ("theme", VariantType.STRING);
+        theme_action.activate.connect ((param) => {
+            string val = param.get_string ();
+            apply_theme (val);
+            config.theme = val;
+            config.save ();
+        });
+        this.add_action (theme_action);
+    }
+
+    private void apply_theme (string theme) {
+        var style_mgr = Adw.StyleManager.get_default ();
+        switch (theme) {
+            case "light":
+                style_mgr.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+                break;
+            case "dark":
+                style_mgr.color_scheme = Adw.ColorScheme.FORCE_DARK;
+                break;
+            default:
+                style_mgr.color_scheme = Adw.ColorScheme.DEFAULT;
+                break;
+        }
+    }
+
+    protected override void open (File[] files, string hint) {
+        string? folder_path = null;
+        foreach (var f in files) {
+            string? p = f.get_path ();
+            if (p != null) {
+                if (FileUtils.test (p, FileTest.IS_DIR)) {
+                    folder_path = p;
+                    break;
+                } else if (FileUtils.test (p, FileTest.IS_REGULAR)) {
+                    folder_path = Path.get_dirname (p);
+                    break;
+                }
+            }
+        }
+
+        var win = this.active_window as PhotoSortWindow;
+        if (win == null) {
+            win = new PhotoSortWindow (this, folder_path);
+        } else if (folder_path != null) {
+            win.load_folder_from_cli (folder_path);
+        }
+        win.present ();
+    }
+
+    protected override void activate () {
+        var win = this.active_window ?? new PhotoSortWindow (this);
+        win.present ();
+    }
+}
+
+int main (string[] args) {
+    var app = new PhotoSortApp ();
+    return app.run (args);
+}
+
+==> /home/jirka/Dokumenty/Debian/PhotoStudio-Suite/PhotoSort/src/models.vala <==
+using GLib;
+
+public class PhotoPair : Object {
+    public string base_name { get; set; }
+    public string? jpeg_path { get; set; default = null; }
+    public string? raw_path { get; set; default = null; }
+    public int rating { get; set; default = 0; }
+    public int width { get; set; default = 0; }
+    public int height { get; set; default = 0; }
+    public string exif_summary { get; set; default = "-"; }
+
+    public Gtk.DrawingArea? thumb_overlay { get; set; default = null; }
+    public Gtk.Label? thumb_label { get; set; default = null; }
+
+    public PhotoPair (string base_name) {
+        this.base_name = base_name;
+    }
+
+    public string get_display_file () {
+        if (jpeg_path != null) {
+            return Path.get_basename (jpeg_path);
+        }
+        if (raw_path != null) {
+            return Path.get_basename (raw_path);
+        }
+        return base_name;
+    }
+
+    public string get_raw_ext () {
+        if (raw_path == null) return "";
+        string b = Path.get_basename (raw_path);
+        int dot = b.last_index_of_char ('.');
+        return (dot >= 0) ? b.substring (dot + 1).up () : "RAW";
+    }
+
+    public string? get_preview_path () {
+        return jpeg_path ?? raw_path;
+    }
+
+    public void save_rating_to_metadata () {
+        int r = rating.clamp (0, 5);
+        int win_percent = 0;
+        if (r == 1) win_percent = 1;
+        else if (r == 2) win_percent = 25;
+        else if (r == 3) win_percent = 50;
+        else if (r == 4) win_percent = 75;
+        else if (r == 5) win_percent = 99;
+
+        // 1. Zápis přímo do JPEG EXIF + XMP
+        if (jpeg_path != null && FileUtils.test (jpeg_path, FileTest.EXISTS)) {
+            try {
+                var meta = new GExiv2.Metadata ();
+                meta.open_path (jpeg_path);
+                meta.try_set_tag_long ("Xmp.xmp.Rating", r);
+                meta.try_set_tag_long ("Exif.Image.Rating", r);
+                meta.try_set_tag_long ("Exif.Image.RatingPercent", win_percent);
+                meta.save_file (jpeg_path);
+            } catch (Error e) {
+                warning ("Could not write JPEG rating: %s", e.message);
+            }
+        }
+
+        // 2. Zápis do XMP sidecar souboru pro RAW (IMG_1234.xmp i existujici IMG_1234.CR3.xmp)
+        if (raw_path != null && FileUtils.test (raw_path, FileTest.EXISTS)) {
+            string dir = Path.get_dirname (raw_path);
+            string xmp_path = Path.build_filename (dir, base_name + ".xmp");
+            write_xmp_sidecar (xmp_path, r);
+            string dt_xmp_path = raw_path + ".xmp";
+            if (FileUtils.test (dt_xmp_path, FileTest.EXISTS)) {
+                write_xmp_sidecar (dt_xmp_path, r);
+            }
+        }
+    }
+
+    private void write_xmp_sidecar (string xmp_path, int r) {
+        try {
+            if (!FileUtils.test (xmp_path, FileTest.EXISTS)) {
+                string sch = "http" + "://";
+                string empty_xmp = "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
+                    "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
+                    " <rdf:RDF xmlns:rdf=\"" + sch + "www.w3." + "org/1999/02/22-rdf-syntax-ns#\">\n" +
+                    "  <rdf:Description rdf:about=\"\" xmlns:xmp=\"" + sch + "ns.adobe." + "com/xap/1.0/\"/>\n" +
+                    " </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
+                FileUtils.set_contents (xmp_path, empty_xmp);
+            }
+            var meta = new GExiv2.Metadata ();
+            meta.open_path (xmp_path);
+            meta.try_set_tag_long ("Xmp.xmp.Rating", r);
+            meta.save_file (xmp_path);
+        } catch (Error e) {
+            warning ("Could not write XMP sidecar via GExiv2: %s", e.message);
+        }
+    }
+
+    public void delete_all_files () {
+        if (jpeg_path != null && FileUtils.test (jpeg_path, FileTest.EXISTS)) {
+            FileUtils.unlink (jpeg_path);
+        }
+        if (raw_path != null && FileUtils.test (raw_path, FileTest.EXISTS)) {
+            string dir = Path.get_dirname (raw_path);
+            string xmp1 = Path.build_filename (dir, base_name + ".xmp");
+            string xmp2 = raw_path + ".xmp";
+            if (FileUtils.test (xmp1, FileTest.EXISTS)) FileUtils.unlink (xmp1);
+            if (FileUtils.test (xmp2, FileTest.EXISTS)) FileUtils.unlink (xmp2);
+            FileUtils.unlink (raw_path);
+        }
+    }
+}

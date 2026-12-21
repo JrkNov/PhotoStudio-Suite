@@ -2,7 +2,7 @@
 
 ## 1. Prostředí a adresářová struktura
 - **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate, ONNX Runtime.
-- **Kořenový pracovní adresář:** `~/Dokumenty/Debian/vala/`
+- **Kořenový pracovní adresář:** `~/Dokumenty/Debian/PhotoStudio-Suite/`
   - `PhotoLeader/` — hlavní správce archivu a katalog (SQLite `library.db` + EXIF/XMP/IPTC zápis, párování RAW+JPG+XMP, virtuální alba, hierarchické štítky bez diakritiky `Ctrl+T`, OpenStreetMap + `Select Map Area` + `Measure Distance`, minimální šířka levého panelu 330px, Detail & Loupe `Z`, Slideshow `S`, denní rotující zálohy DB).
   - `PhotoSort/` — rychlé třídění (culling) a hodnocení RAW i JPEG snímků ve složce (hvězdičky, výběr/vyřazení, lupa).
   - `PhotoPrint/` — příprava a tisk fotografií (10×15, 13×18, A4, `Fill & Crop (Borderless)` / `Fit Entire Photo`, živý výpočet `Theoretical DPI`, `Selection Assistant`, `Wheel Loupe (Z)`, `Clipping Alerts (O)`, interaktivní `Print Preview`).
@@ -10,7 +10,7 @@
   - `PhotoLab/` — nedestruktivní RAW/JPEG editor (Vala + C/OpenCL engine `src/engine/`, modul `0. AI Sensor Denoise` sdílející jádro s `PhotoDenoise`, `1. Exposure`, `2. AgX Tone Mapping`, `3. White Balance`, `4. Color Balance`, `5. Crop`, `6. Rotate & Perspective`, `7. Local Contrast`, `8. Denoise` wavelet Y'CbCr, `9. Sharpen`, `10. Lens Correction` Lensfun, až 8 přidaných vrstev `+`, tvarové i parametrické masky `Jz` a 360° `hz` kruh, vestavěné i uživatelské presety včetně `Canon Portrait Skin` a `Soft Print AgX`, `.photolab.json` sidecary, MMB / `Z` 4-krokový zoom `Fit -> 100% -> 200% -> 400% -> Fit`).
   - `PhotoDenoise/` — AI kalibrátor snímačů (`.pdcal` + 6-kanálový Bayer `.onnx` model, `onnx_gpu_worker.py` na CUDA / OpenMP CPU) a dávkový RAW → 16-bit lineární Bayer DNG odšumovač (`Strength %` a `Detail & Edges %`).
   - `build-suite.sh` — skript sestavující release verze všech 6 aplikací (`PhotoLeader`, `PhotoSort`, `PhotoPrint`, `PhotoView`, `PhotoLab`, `PhotoDenoise`) a finální Debian balíček `photostudio-suite_<VERZE>_amd64.deb`.
-  - Česká uživatelská příručka: `~/Dokumenty/Debian/vala/PhotoStudio-Suite_help_CZ.txt` (kopie v `~/Stažené/` a `/backup4tb/PhotoStudio-Suite/`).
+  - Česká uživatelská příručka: `~/Dokumenty/Debian/PhotoStudio-Suite/PhotoStudio-Suite_help_CZ.txt` (kopie v `~/Stažené/` a `/backup4tb/PhotoStudio-Suite/`).
   - Sdílené profily snímačů: `~/.config/photostudio/sensor_profiles/` (`<Kamera>.pdcal` + `<Kamera>.onnx`).
   - Externí záloha: `/backup4tb/PhotoStudio-Suite/` (`PhotoStudio-Suite_<VERZE>_src.tar.gz`, `photostudio-suite_<VERZE>_amd64.deb`, `sensor_profiles/`).
 
@@ -21,19 +21,19 @@
 ## 3. Povinný pracovní postup (Workflow) při každé změně
 1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké bloky do ~30 řádků). Nikdy nespojovat `sudo` s `&&` na jednom řádku (příkaz se `sudo` posílat vždy samostatně kvůli zadání hesla).
 2. **Ověření kódu před úpravou:** Vždy si nejdříve vypsat přesné řádky ze zdrojového souboru (`grep` / `sed`), nikdy nehádat názvy proměnných nebo JSON klíčů.
-3. **Rychlé testování před releasem:** Nejprve přeložit změněnou aplikaci (`ninja -C ~/Dokumenty/Debian/vala/<App>/build`) a otestovat binárku z `build/`.
+3. **Rychlé testování před releasem:** Nejprve přeložit změněnou aplikaci (`ninja -C ~/Dokumenty/Debian/PhotoStudio-Suite/<App>/build`) a otestovat binárku z `build/`.
 4. **Release, instalace `.deb`, Git a záloha na `/backup4tb`:**
    - Sestavení balíku:
      ```bash
-     rm -rf ~/Dokumenty/Debian/vala/*/build-release && ~/Dokumenty/Debian/vala/build-suite.sh <VERZE>
+     rm -rf ~/Dokumenty/Debian/PhotoStudio-Suite/*/build-release && ~/Dokumenty/Debian/PhotoStudio-Suite/build-suite.sh <VERZE>
      ```
    - Instalace balíku (samostatný příkaz):
      ```bash
-     sudo dpkg -i ~/Dokumenty/Debian/vala/photostudio-suite_<VERZE>_amd64.deb
+     sudo dpkg -i ~/Dokumenty/Debian/PhotoStudio-Suite/photostudio-suite_<VERZE>_amd64.deb
      ```
    - Git commit ve všech 6 podrepozitářích i kořeni + záloha na `/backup4tb/PhotoStudio-Suite/`:
      ```bash
-     for d in PhotoLeader PhotoSort PhotoPrint PhotoView PhotoLab PhotoDenoise .; do (cd ~/Dokumenty/Debian/vala/\$d && git add -A && git commit -m "Release <VERZE>: ..." || true); done && mkdir -p /backup4tb/PhotoStudio-Suite/sensor_profiles && tar --exclude='build*' --exclude='suite-pkg' --exclude='*.deb' -czf /backup4tb/PhotoStudio-Suite/PhotoStudio-Suite_<VERZE>_src.tar.gz -C ~/Dokumenty/Debian/vala . && cp ~/Dokumenty/Debian/vala/photostudio-suite_<VERZE>_amd64.deb /backup4tb/PhotoStudio-Suite/ && cp -f ~/.config/photostudio/sensor_profiles/* /backup4tb/PhotoStudio-Suite/sensor_profiles/ 2>/dev/null || true
+     for d in PhotoLeader PhotoSort PhotoPrint PhotoView PhotoLab PhotoDenoise .; do (cd ~/Dokumenty/Debian/PhotoStudio-Suite/\$d && git add -A && git commit -m "Release <VERZE>: ..." || true); done && mkdir -p /backup4tb/PhotoStudio-Suite/sensor_profiles && tar --exclude='build*' --exclude='suite-pkg' --exclude='*.deb' -czf /backup4tb/PhotoStudio-Suite/PhotoStudio-Suite_<VERZE>_src.tar.gz -C ~/Dokumenty/Debian/PhotoStudio-Suite . && cp ~/Dokumenty/Debian/PhotoStudio-Suite/photostudio-suite_<VERZE>_amd64.deb /backup4tb/PhotoStudio-Suite/ && cp -f ~/.config/photostudio/sensor_profiles/* /backup4tb/PhotoStudio-Suite/sensor_profiles/ 2>/dev/null || true
      ```
 5. **Komunikace:** Odpovídat česky, věcně, prakticky a bez zbytečné omáčky.
 
@@ -68,3 +68,7 @@ Obě aplikace (`PhotoDenoise` i `PhotoLab`) sdílejí totožný C/Python engine 
 
 **Provozní doporučení:**
 - Při hromadném zpracování je vhodné mít spuštěný vždy buď `PhotoLab`, nebo `PhotoDenoise`, protože každý udržuje vlastní perzistentní `onnx_gpu_worker.py` se zavedeným modelem ve VRAM.
+
+## Infrastruktura projektu a příkaz `PA` (2026-12-21)
+- **Cesta repozitáře:** `~/Dokumenty/Debian/PhotoStudio-Suite`
+- **Auditní export (`PA`):** Systémový příkaz `/usr/local/bin/PA` jedním spuštěním vygeneruje do `~/Dokumenty/Debian/PhotoStudio-Suite/Audit/` kompletní sloučené zdrojové soubory `audit_PhotoLab.txt`, `audit_PhotoDenoise.txt`, `audit_PhotoView.txt`, `audit_PhotoPrint.txt`, `audit_PhotoLeader.txt` a `audit_PhotoSort.txt`.
