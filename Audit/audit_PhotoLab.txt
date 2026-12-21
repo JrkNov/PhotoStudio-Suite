@@ -1412,7 +1412,9 @@ public class DarkroomView : Box {
         if (crop_overlay_active) render_p.crop_enabled = false;
 
         int rx = 0, ry = 0, rw = w, rh = h;
-        bool use_roi = (using_full_res && zoom_level > 1.25 && !render_p.crop_enabled && Math.fabs (render_p.rotate_deg) < 0.01f && Math.fabs (render_p.persp_v) < 0.001f && Math.fabs (render_p.persp_h) < 0.001f);
+        bool use_roi = false;
+        roi_active = false;
+        roi_surface = null;
         if (use_roi) {
             double fit = double.min (cw / w, ch / h);
             double sc = fit * zoom_level;
