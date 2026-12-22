@@ -49,9 +49,7 @@ public class DetailViewPage : Box {
 
     public signal void back_requested (int final_index);
     public signal void fullscreen_toggled ();
-    public signal void rating_changed (MediaItem item);
     public signal void open_with_requested (int index);
-    public signal void add_to_album_requested (int index);
     public signal void copy_to_folder_requested (int index);
     public signal void print_requested (int index);
     public signal void delete_requested (int index);

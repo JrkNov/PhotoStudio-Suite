@@ -1109,18 +1109,6 @@ public class DarkroomView : Box {
         }
     }
 
-    private double get_current_real_zoom_pct () {
-        if (rendered_surface == null) return 100.0;
-        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
-        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
-        double cw = canvas.get_width ();
-        double ch = canvas.get_height ();
-        if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return 100.0;
-        double fit = double.min (cw / iw, ch / ih);
-        double hidpi = 1.0;
-        return fit * zoom_level * hidpi * 100.0;
-    }
-
     private void step_zoom_at (double focus_x, double focus_y, bool zoom_in) {
         if (rendered_surface == null) return;
         double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
@@ -3766,11 +3754,6 @@ void pl_params_remove_layer(PlParams *p, int idx) {
     p->extra_count--;
 }
 
-PlExtraLayer* pl_params_get_layer(PlParams *p, int idx) {
-    if (!p || idx < 0 || idx >= PL_MAX_EXTRA_LAYERS) return NULL;
-    return p->extra_layers + idx;
-}
-
 void pl_params_clear_layers(PlParams *p) { if (p) p->extra_count = 0; }
 void pl_params_set_layer(PlParams *p, int idx, const PlExtraLayer *layer) {
     if (!p || !layer || idx < 0 || idx >= PL_MAX_EXTRA_LAYERS) return;
@@ -3784,9 +3767,6 @@ const char* pl_engine_backend_info(void) {
 void pl_engine_set_gpu_enabled(bool enabled) { pl_cl_set_enabled(enabled); }
 
 static inline float eval_mask_rgb(const PlModuleMask *m, float nx, float ny, int w, int h, float r, float g, float b) { return pl_eval_mask_pixel(m, nx, ny, w, h, r, g, b); }
-static inline float* opt_blur_map(const float *work, int w, int h, const PlModuleMask *m) {
-    return (m && m->mask_blur > 0.5f) ? pl_build_blurred_mask(work, w, h, m) : NULL;
-}
 
 static bool is_raw_ext(const char *path) {
     const char *dot = strrchr(path, '.');
