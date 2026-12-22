@@ -8267,7 +8267,7 @@ public class PhotoLabHelpDialog : Adw.Window {
 <b>PhotoLab</b> is a non-destructive 32-bit floating-point linear RAW and JPEG processor accelerated by OpenCL GPU and OpenMP multi-threading. All adjustments are saved automatically to sidecar files (<tt>.photolab.json</tt>), keeping your original camera files untouched.
 
 <b>Processing Order (Fixed Color-Science Pipeline):</b>
-• <b>0. AI Sensor Denoise:</b> Pre-demosaic / linear sensor-profiled neural noise reduction (<tt>.onnx</tt> + <tt>.pdcal</tt>) — active on RAW files.
+• <b>0. AI Sensor Denoise:</b> Linear sensor-profiled neural noise reduction (<tt>.onnx</tt> + <tt>.pdcal</tt>) — active on RAW files.
 • <b>1. Lens Correction (Lensfun):</b> Chromatic aberration (TCA), vignetting, and geometric distortion correction based on camera/lens EXIF.
 • <b>2. Crop &amp; 3. Rotate / Perspective:</b> Non-destructive framing, aspect ratio lock, horizon straightening, and vertical/horizontal keystone tilt.
 • <b>4. White Balance:</b> Linear scene-referred Temperature (1400–12000 K) and Tint adjustments.
@@ -8341,7 +8341,7 @@ public class PhotoLabHelpDialog : Adw.Window {
         return """<span size="x-large" weight="bold">7. Optics, AI Sensor Denoise, Crop &amp; Sharpen</span>
 
 • <b>0. AI Sensor Denoise:</b> Neural noise reduction driven by camera sensor profiles (<tt>.onnx</tt> + <tt>.pdcal</tt>) trained in <b>PhotoDenoise</b>.
-  – <i>Note:</i> AI Sensor Denoise operates on raw sensor data (`.CR3`, `.ARW`, `.NEF`, `.DNG`, etc.) and is automatically bypassed when editing already-developed JPEG/TIFF files.
+  – <i>Note:</i> AI Sensor Denoise operates on raw sensor data (<tt>.CR3</tt>, <tt>.ARW</tt>, <tt>.NEF</tt>, <tt>.DNG</tt>, etc.) and is automatically bypassed when editing already-developed JPEG/TIFF files.
   – Choose <b>Off</b>, <b>Export Only</b> (zero preview overhead while editing), or <b>Active in Preview</b> (live neural denoising on canvas).
 • <b>1. Lens Correction (Lensfun):</b> Automatic optical profile lookup by camera and lens EXIF with manual TCA, vignetting, and distortion sliders.
 • <b>2. Crop &amp; 3. Rotate / Perspective:</b> Interactive on-canvas crop handles with aspect ratio presets (<tt>Free</tt>, <tt>Original</tt>, <tt>1:1</tt>, <tt>4:3</tt>, <tt>3:2</tt>, <tt>16:9</tt>) plus rotation and vertical/horizontal keystone correction.
