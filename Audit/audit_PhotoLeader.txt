@@ -3233,8 +3233,8 @@ Double-click any photo in the Library grid (or press <b>Enter</b>) to open the f
 • <b>Double Left-Click or Escape:</b> Returns immediately to the Library grid while keeping your current photo selected and scrolled into view.
 
 <b>Full-Screen Slideshow &amp; Ken Burns Effect</b>
-• Click <b>Slideshow (S)</b> in the Detail toolbar (or press <b>S</b>) to start an automated presentation across the active photo list (3.0 s per slide with smooth 0.5 s crossfade transitions).
-• Toggle <b>Ken Burns (B)</b> for gentle continuous pan-and-zoom motion during playback, and toggle <b>Info (I)</b> or <b>Details (D)</b> to hide toolbars and side panels. Press <b>Escape</b> to exit Slideshow.""";
+• Click <b>Slideshow (S)</b> in the Detail toolbar (or press <b>S</b>) to start an automated presentation across the active photo list with selectable slide intervals (<b>1s / 2s / 3s / 5s / 8s</b> directly in the Detail toolbar) and smooth 0.5 s crossfade transitions.
+• Toggle <b>Ken Burns (B)</b> for gentle continuous pan-and-zoom motion during playback, and toggle <b>Info (I)</b> or <b>Details (D)</b> to hide toolbars and side panels. In <b>Fullscreen (F11)</b> and <b>Slideshow (S)</b> modes, the canvas backdrop switches automatically to pure black (<tt>#000000</tt>). Press <b>Escape</b> to exit Slideshow.""";
     }
 
     private string build_ch6 () {
@@ -3242,7 +3242,8 @@ Double-click any photo in the Library grid (or press <b>Enter</b>) to open the f
 
 <b>Library Grid &amp; File Shortcuts (Grid auto-focused on folder load)</b>
 • <tt>Ctrl + A</tt> — Select all items in the current folder/view (ignored while typing in text inputs).
-• <tt>Ctrl + C</tt> / <tt>Ctrl + X</tt> — Copy or Cut selected items (automatically includes paired <b>RAW + JPEG + .xmp</b> files).
+• <tt>Space</tt> / <tt>BackSpace</tt> / <tt>Arrow Keys</tt> — Navigate items in the Library grid.
+• <tt>Ctrl + C</tt> / <tt>Ctrl + X</tt> — Copy or Cut selected items to the system clipboard (compatible with GNOME Files/Nautilus; automatically includes paired <b>RAW + JPEG + .xmp</b> files).
 • <tt>Ctrl + V</tt> — Paste (Copy or Move) clipboard items into the active folder and update the SQLite catalog.
 • <tt>Ctrl + M</tt> — Open destination folder picker to move selected items (including paired <b>RAW + JPEG + .xmp</b>).
 • <tt>Ctrl + T</tt> — Focus the <i>Add Tag</i> input field · <tt>Ctrl + F</tt> — Focus catalog search box.

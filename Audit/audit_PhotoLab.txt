@@ -2592,8 +2592,8 @@ public class DarkroomView : Box {
         MaskChangedCb sync_m = (updated) => {
             var cur = (current_index >= 0 && current_index < items.length) ? get_mask_by_id (items[current_index], mod_id) : updated;
             var merged = updated;
+            merged._show_mask = cur._show_mask;
             if (active_mask_module == mod_id) {
-                merged._show_mask = cur._show_mask;
                 if (merged.type == 1) { merged.grad_x1 = cur.grad_x1; merged.grad_y1 = cur.grad_y1; merged.grad_x2 = cur.grad_x2; merged.grad_y2 = cur.grad_y2; }
                 if (merged.type == 2) { merged.rad_cx = cur.rad_cx; merged.rad_cy = cur.rad_cy; }
                 if (merged.type == 3) {
@@ -2657,7 +2657,7 @@ public class DarkroomView : Box {
         box_brush.append (row_ba); sub.append (box_brush);
 
         var box_path = new Box (Orientation.VERTICAL, 4); box_path.visible = (m.type == 5);
-        box_path.append (make_slider_row ("Path Feather", 0.005, 0.30, 0.005, m.path_feather, (v) => { m.path_feather = (float) v; sync_m (m); canvas.queue_draw (); }));
+        box_path.append (make_slider_row ("Path Feather", 0.005, 0.30, 0.005, m.path_feather, (v) => { if (!updating_ui && current_index >= 0) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.path_feather = (float) v; sync_m (m); schedule_live_update (items[current_index]); } }));
         var row_pa = new Box (Orientation.HORIZONTAL, 4);
         var btn_up = new Button.with_label ("Undo Point"); btn_up.hexpand = true;
         btn_up.clicked.connect (() => {
@@ -8197,11 +8197,11 @@ public class PhotoLabHelpDialog : Adw.Window {
     private string[] titles = {
         "1. Architecture & Pipeline",
         "2. Step-by-Step RAW Workflow",
-        "3. Lighttable & Batch Styles",
+        "3. Lighttable & Custom Presets",
         "4. Darkroom Canvas & Loupe",
         "5. Tone: Exposure, AgX & LC",
         "6. Color: WB & Color Balance",
-        "7. Optics, Denoise & Crop",
+        "7. Optics, AI Denoise & Crop",
         "8. Local Masks & 360° Hue Ring",
         "9. Export Profiles & Shortcuts"
     };
@@ -8233,75 +8233,147 @@ public class PhotoLabHelpDialog : Adw.Window {
 
         content_label = new Label ("");
         content_label.use_markup = true;
-        content_label.selectable = true;
         content_label.wrap = true;
         content_label.xalign = 0.0f;
         content_label.yalign = 0.0f;
+        content_label.margin_top = 18;
+        content_label.margin_bottom = 24;
         content_label.margin_start = 24;
         content_label.margin_end = 24;
-        content_label.margin_top = 20;
-        content_label.margin_bottom = 24;
+
         content_scroll.set_child (content_label);
+        paned.set_start_child (topic_list);
+        paned.set_end_child (content_scroll);
+        tv.set_content (paned);
+        this.set_content (tv);
 
         topic_list.row_selected.connect ((row) => {
             if (row != null) {
                 int idx = row.get_index ();
                 if (idx >= 0 && idx < bodies.length) {
                     content_label.set_markup (bodies[idx]);
-                    content_scroll.vadjustment.value = 0;
+                    content_scroll.get_vadjustment ().set_value (0);
                 }
             }
         });
 
-        paned.set_start_child (topic_list);
-        paned.set_end_child (content_scroll);
-        tv.set_content (paned);
-        set_content (tv);
-
-        var keys = new EventControllerKey ();
-        keys.key_pressed.connect ((keyval, keycode, state) => {
-            if (keyval == Gdk.Key.Escape) { this.close (); return true; }
-            return false;
-        });
-        tv.add_controller (keys);
-
-        topic_list.select_row (topic_list.get_row_at_index (0));
+        var first = topic_list.get_row_at_index (0);
+        if (first != null) topic_list.select_row (first);
     }
 
     private string build_ch1 () {
-        return "<span size='large' weight='bold'>1. Architecture &amp; Non-Destructive Workflow</span>\n\nPhotoLab is a native GTK4 &amp; Libadwaita non-destructive RAW developer powered by C11, OpenMP, OpenCL GPU acceleration, and ONNX Runtime CUDA neural denoising.\n\n<b>Non-Destructive JSON Sidecars</b>\n• Original camera files (RAW, JPEG, PNG) are never altered.\n• Every adjustment, mask, crop, orientation override, and stacked layer is saved automatically into a <b>.photolab.json</b> sidecar next to the source file (e.g. <b>IMG_0123.CR3.photolab.json</b>).\n• Clicking <b>Reset All</b> (Darkroom) or <b>Reset Selected Edits</b> (Lighttable) removes the sidecar and restores the original state.\n\n<b>Exact Engine Pipeline Order</b>\n0. <b>0. AI Sensor Denoise</b> (per-camera RAW Bayer ONNX profile before demosaicing: Off / Export Only (Recommended) / Active in Preview).\n1. <b>RAW Demosaicing (LibRaw)</b> into linear wide-gamut RGB.\n2. <b>4. White Balance</b> (linear channel multipliers).\n3. <b>9. Denoise</b> (multi-scale Anscombe Y'CbCr wavelet denoising (GPU/CPU) applied before exposure gain amplifies shadow noise).\n4. <b>1. Lens Correction (Lensfun)</b> (distortion, chromatic aberration TCA, vignetting).\n5. <b>5. Exposure</b> &amp; stacked Exposure layers (<b>+</b>).\n6. <b>6. AgX Tone Mapping</b> (filmic HDR-to-SDR compression).\n7. <b>8. Local Contrast</b> &amp; stacked Local Contrast layers (<b>+</b>).\n8. <b>7. Color Balance</b> &amp; stacked Color Balance layers (<b>+</b>).\n9. <b>10. Sharpen</b> &amp; stacked Sharpen layers (<b>+</b>).\n10. <b>2. Crop &amp; 3. Rotate &amp; Perspective</b> (rotation, keystone perspective, final framing).";
+        return """<span size="x-large" weight="bold">1. Architecture &amp; Scene-Referred Pipeline</span>
+
+<b>PhotoLab</b> is a non-destructive 32-bit floating-point linear RAW and JPEG processor accelerated by OpenCL GPU and OpenMP multi-threading. All adjustments are saved automatically to sidecar files (<tt>.photolab.json</tt>), keeping your original camera files untouched.
+
+<b>Processing Order (Fixed Color-Science Pipeline):</b>
+• <b>0. AI Sensor Denoise:</b> Pre-demosaic / linear sensor-profiled neural noise reduction (<tt>.onnx</tt> + <tt>.pdcal</tt>) — active on RAW files.
+• <b>1. Lens Correction (Lensfun):</b> Chromatic aberration (TCA), vignetting, and geometric distortion correction based on camera/lens EXIF.
+• <b>2. Crop &amp; 3. Rotate / Perspective:</b> Non-destructive framing, aspect ratio lock, horizon straightening, and vertical/horizontal keystone tilt.
+• <b>4. White Balance:</b> Linear scene-referred Temperature (1400–12000 K) and Tint adjustments.
+• <b>5. Exposure &amp; Highlights:</b> Scene-referred EV exposure, highlight recovery, shadow lift, and black point (supports multiple masked instances via <tt>+</tt>).
+• <b>6. AgX Filmic Tone Mapping:</b> Smooth scene-to-display dynamic range compression with natural highlight desaturation.
+• <b>7. Color Balance:</b> Perceptual vibrance, saturation, and split shadow/highlight color grading (supports multiple masked instances).
+• <b>8. Local Contrast:</b> Multi-scale clarity and micro-contrast (positive for crisp detail, negative for dreamy Orton/bokeh softening; supports multiple masked instances).
+• <b>9. Denoise (Luma &amp; Chroma) &amp; 10. Sharpen:</b> Post-tone-mapping noise cleanup and edge-aware deconvolution sharpening (supports multiple masked instances).""";
     }
 
     private string build_ch_wf () {
-        return "<span size='large' weight='bold'>2. Step-by-Step RAW Development Workflow</span>\n\nFollow this proven 6-step order when developing a RAW photo from scratch:\n\n<b>Step 1 — Cull &amp; Check Critical Focus (Lighttable)</b>\n• Open a folder (<b>Ctrl+O</b>), rate keepers with <b>1–5</b>, toggle Reject with <b>R</b>, and double-click (or press <b>Enter</b>) on your best frame.\n• Press <b>Z</b> or middle-click the canvas to inspect critical sharpness at <b>100%</b> and <b>400%</b>.\n\n<b>Step 2 — Optics &amp; Composition</b>\n• Verify <b>1. Lens Correction (Lensfun)</b> is active (enabled automatically when a matching camera/lens profile is detected).\n• Open <b>3. Rotate &amp; Perspective</b> (displays an alignment grid) and <b>2. Crop</b> to level horizons and frame your shot.\n\n<b>Step 3 — White Balance &amp; Base Tone</b>\n• In <b>4. White Balance</b>, click <b>Pick Neutral (Click / Drag Area)</b> and click or <b>drag a yellow selection rectangle</b> over a neutral grey/white area.\n• In <b>6. AgX Tone Mapping</b>, click <b>Auto Range (Black / White EV)</b> for an instant balanced starting curve.\n• Fine-tune brightness in <b>5. Exposure</b> while watching <b>Clipping (O)</b>.\n\n<b>Step 4 — Clean High-ISO Noise</b>\n• For noisy high-ISO RAWs, enable <b>0. AI Sensor Denoise</b> (<b>Export Only (Recommended)</b> keeps preview instant; <b>Active in Preview</b> renders full neural denoising on the canvas).\n• Zoom to 100% in shadow regions and refine <b>9. Denoise</b> (<b>Luma Denoise</b> and <b>Chroma Denoise</b>).\n\n<b>Step 5 — Color, Depth &amp; Local Masks</b>\n• Shape mood in <b>7. Color Balance</b> and add micro-contrast with <b>8. Local Contrast</b>.\n• Click <b>+</b> on Exposure, Color Balance, Local Contrast, Denoise, or Sharpen to stack independent local layers with Drawn or Parametric masks.\n\n<b>Step 6 — Sharpen &amp; Export</b>\n• Refine <b>10. Sharpen</b> and click <b>Export</b> (Darkroom) or <b>Export…</b> (Lighttable) using your saved Export Profile.";
+        return """<span size="x-large" weight="bold">2. Recommended Step-by-Step RAW Workflow</span>
+
+1. <b>Open Folder:</b> Press <tt>Ctrl+O</tt> (or launch directly from <b>PhotoLeader</b> / <b>PhotoSort</b>) to load your shoot into <b>Lighttable</b>.
+2. <b>Filter &amp; Rate:</b> Use <tt>1–5</tt> for star ratings, <tt>R</tt> to mark rejected shots (<tt>0★</tt>), and the top filter pills (<tt>All</tt>, <tt>Edited</tt>, <tt>Unedited</tt>, <tt>1★+</tt> … <tt>5★</tt>) to focus on your keepers.
+3. <b>Enter Darkroom:</b> Double-click a photo (or press <tt>Enter</tt>) to open the full-resolution editor.
+4. <b>Sensor Denoise &amp; Optics:</b> Enable <b>0. AI Sensor Denoise</b> (choose <i>Active in Preview</i> while tuning, or <i>Export Only</i> for maximum speed on low-ISO shots) and verify <b>1. Lens Correction</b>.
+5. <b>Framing &amp; White Balance:</b> Set composition in <b>2. Crop</b> / <b>3. Rotate</b>, then balance color temperature in <b>4. White Balance</b>.
+6. <b>Global Tone &amp; Contrast:</b> Shape overall brightness in <b>5. Exposure</b> and contrast/roll-off in <b>6. AgX Tone Mapping</b>.
+7. <b>Local Adjustments (Layers):</b> Click <tt>+</tt> on <b>Exposure</b>, <b>Color Balance</b>, <b>Local Contrast</b>, or <b>Sharpen</b> to add independent masked layers (Radial, Linear, Brush, Path, or Parametric Jz/hz).
+8. <b>Batch Copy or Save Preset:</b> Save your look as a custom user preset (<tt>+</tt> in the top preset bar) or copy styles across a burst in <b>Lighttable</b> (<tt>Ctrl+C</tt> / <tt>Ctrl+V</tt> / <tt>Ctrl+Shift+V</tt>).
+9. <b>Export:</b> Press <tt>Ctrl+E</tt> to export color-managed sRGB JPEGs or 16-bit TIFFs with full EXIF/XMP metadata.""";
     }
 
     private string build_ch2 () {
-        return "<span size='large' weight='bold'>3. Lighttable, Filtering &amp; Batch Styles</span>\n\nLighttable is your folder browser, rating board, and batch-editing workspace.\n\n<b>Browsing, Ratings &amp; Filters</b>\n• Open any folder via <b>Ctrl+O</b> or the top-left folder button. Thumbnails load asynchronously in the background.\n• Filter simultaneously by <b>Edit Status</b> (All Photos / Edited Only / Unedited Only), <b>Format</b> (All Formats / RAW Only / JPEG Only), and <b>Rating</b> (All Ratings / Unrated (0) / 1+ ★ to 5 ★ / Rejected (✕)).\n• Click stars directly on any card or use keys <b>0–5</b> and <b>R</b> (Reject) on selected cards.\n\n<b>Copy Style, Selective Paste &amp; Presets</b>\n• <b>Copy Style from Selected</b> / <b>Paste Style to Selected</b> (right panel in Lighttable): Transfers all edits to one or multiple selected photos.\n• <b>Selective Paste Modules…</b> (button in Lighttable, or <b>Ctrl+Shift+C / Ctrl+Shift+V</b> in Darkroom): Choose exact modules, masks, crop, or stacked layers to transfer.\n• <b>Built-in &amp; Custom User Presets</b>: Use the preset dropdown at the top of Darkroom's module panel (including <i>Neutral Camera Base</i>, <i>Canon Portrait Skin</i>, <i>Crisp Wildlife</i>, <i>Soft Print AgX</i>, <i>Warm Golden Hour</i>, <i>B&amp;W High Contrast</i>) or click <b>+</b> to save your own preset.";
+        return """<span size="x-large" weight="bold">3. Lighttable, Batch Styles &amp; User Preset Manager</span>
+
+<b>Lighttable Grid &amp; Filmstrip:</b>
+• Switch between <b>Lighttable</b> and <b>Darkroom</b> anytime via the header switcher or by double-clicking any thumbnail.
+• In <b>Darkroom</b>, toggle the bottom <b>Filmstrip</b> with <tt>F</tt> and the right <b>Modules Panel</b> with <tt>D</tt>.
+• Use <tt>Space</tt> / <tt>Right Arrow</tt> and <tt>BackSpace</tt> / <tt>Left Arrow</tt> to step through photos rapidly.
+
+<b>Copying &amp; Pasting Styles:</b>
+• <tt>Ctrl+C</tt> — Copy all edits from the selected/current photo.
+• <tt>Ctrl+V</tt> — Paste full copied edits onto all selected photos in Lighttable.
+• <tt>Ctrl+Shift+C</tt> / <tt>Ctrl+Shift+V</tt> — <b>Selective Copy / Paste</b> dialog allowing you to pick individual modules and choose whether to include local masks.
+
+<b>Custom User Presets (<tt>+</tt>, <tt>−</tt>, <tt>⚙</tt>):</b>
+• <b>Save Preset (<tt>+</tt>):</b> Choose which of the 11 modules to store and toggle <b>Reset unchecked modules to default when applying</b> (recommended for complete looks so previous crops/masks do not carry over).
+• <b>Manage User Presets (<tt>⚙</tt>):</b> Open the Preset Manager to <b>Update</b> a preset from the currently open photo, <b>Rename</b> it, or <b>Delete</b> obsolete presets.""";
     }
 
     private string build_ch3 () {
-        return "<span size='large' weight='bold'>4. Darkroom Canvas, Loupe &amp; Navigation</span>\n\nDouble-click any thumbnail in Lighttable (or press <b>Enter</b>) to open Darkroom.\n\n<b>Loupe Zoom &amp; Panning</b>\n• Press <b>Z</b> or <b>middle-click</b> the canvas to cycle zoom: <b>Fit → 100% → 400% → Fit</b>.\n• Use the <b>mouse wheel</b> or <b>+ / -</b> keys for smooth incremental zoom (25% to 800%) centered on the mouse cursor.\n• Drag with the left mouse button (or use arrow keys when zoomed in) to pan. Press <b>X</b> or <b>right double-click</b> to reset back to <b>Fit</b>.\n• <b>Double left-click</b> the canvas (when Crop or Mask editing is inactive) or click <b>Back to Lighttable</b> to return to Lighttable.\n\n<b>Before/After, Clipping &amp; Filmstrip</b>\n• Toggle <b>Before (\\ or B)</b> to compare the unprocessed base image against your edit.\n• Toggle <b>Clipping (O)</b> or <b>single right-click</b> on the canvas to highlight blown highlights in red and crushed blacks in blue.\n• Toggle <b>Filmstrip (F)</b> for quick bottom-bar switching across all photos in the current folder.\n• Toggle <b>Modules (D)</b> to show or hide the right-hand editing panel.";
+        return """<span size="x-large" weight="bold">4. Darkroom Canvas, Zoom &amp; Inspection Tools</span>
+
+• <b>Zoom &amp; Pan:</b> Use the <b>Mouse Wheel</b> to zoom smoothly toward the cursor, or press <tt>Z</tt> / <b>Middle-Click</b> to cycle <i>Fit → 100% → 200% → 400%</i>. Drag with the <b>Left Mouse Button</b> to pan.
+• <b>Before / After Split (<tt>\</tt>):</b> Toggle split-screen comparison against the unedited base image; drag the vertical divider line directly on the canvas.
+• <b>Clipping Indicator (<tt>O</tt>):</b> Highlight blown highlights in red and crushed blacks in blue.
+• <b>Histogram &amp; GPU Telemetry:</b> Live RGB histogram at the top of the right panel with real-time OpenCL GPU load readout in the header bar.
+• <b>Scrolling Modules &amp; Sliders:</b> Scroll the mouse wheel over any slider (or the 360° Hue wheel) to adjust values in calibrated steps; scroll over module headers/gaps to scroll the module list smoothly.""";
     }
 
     private string build_ch4 () {
-        return "<span size='large' weight='bold'>5. Tone Modules: Exposure, AgX &amp; Local Contrast</span>\n\n<b>1. Exposure</b>\n• <b>Exposure (EV)</b>: Adjusts overall exposure in stops (<b>-4.0 to +4.0 EV</b>).\n• <b>Highlights / Shadows</b>: Recovers bright highlight detail and lifts deep shadows (-1.0 to +1.0).\n• <b>Black Point</b>: Anchors deep blacks (-0.05 to +0.05).\n• Supports multiple stacked layers via the <b>+</b> button in the module header.\n\n<b>2. AgX Tone Mapping</b>\n• Filmic HDR-to-SDR tone curve that compresses bright highlights naturally without hue shifts.\n• Click <b>Auto Range (Black / White EV)</b> to measure the photo's dynamic range automatically, then fine-tune <b>Contrast</b> (default 1.06), <b>Highlights Roll-off</b>, <b>White Relative EV</b> (1.0 to 6.5), <b>Black Relative EV</b> (-12.0 to -2.0), and <b>Saturation Punch</b>.\n\n<b>7. Local Contrast</b>\n• Enhances three-dimensional micro-contrast and surface texture (<b>Clarity / Amount</b> and <b>Radius</b>). Supports stacked layers (<b>+</b>) with masks.";
+        return """<span size="x-large" weight="bold">5. Tone Modules: Exposure, AgX &amp; Local Contrast</span>
+
+• <b>5. Exposure &amp; Highlights:</b> Adjusts linear exposure in stops (<tt>EV</tt>), compresses bright highlights, lifts deep shadows, and sets the black point. Supports multiple stacked instances (<tt>+</tt>).
+• <b>6. AgX Tone Mapping:</b> Filmic S-curve mapper with <i>Contrast</i>, <i>White Relative Exposure</i>, <i>Black Relative Exposure</i>, <i>Punch</i>, and <i>Highlight Shoulder</i>. Prevents harsh hue shifts in bright skies and plumage.
+• <b>8. Local Contrast:</b>
+  – <b>Positive values (<tt>+0.10</tt> to <tt>+0.60</tt>):</b> Enhances feathers, fur, foliage, and architectural micro-texture.
+  – <b>Negative values (<tt>-0.25</tt> to <tt>-0.85</tt>):</b> Softens micro-contrast while preserving edges — ideal on an inverted radial mask around your subject to turn busy backgrounds into creamy bokeh.""";
     }
 
     private string build_ch5 () {
-        return "<span size='large' weight='bold'>6. Color Modules: White Balance &amp; Color Balance</span>\n\n<b>3. White Balance</b>\n• Adjust <b>Temperature (K)</b> (<b>1400 K to 12000 K</b>) and <b>Tint</b> (<b>-2.5 to +2.5</b>).\n• Click <b>Pick Neutral (Click / Drag Area)</b> and click or <b>drag a yellow selection rectangle</b> over a grey/white target on the image to compute exact white balance.\n• Click the module header reset button (<b>↶</b>) at any time to restore the camera's original EXIF white balance.\n\n<b>4. Color Balance</b>\n• Primary grading controls: <b>Vibrance</b>, <b>Saturation</b>, <b>Shadows Warmth</b>, and <b>Highlights Warmth</b>.\n• Supports multiple stacked layers (<b>+</b>) with Drawn or Parametric masks for selective color grading.";
+        return """<span size="x-large" weight="bold">6. Color Modules: White Balance &amp; Color Balance</span>
+
+• <b>4. White Balance:</b> Adjusts color temperature (<tt>1400 K – 12000 K</tt>) and green/magenta tint in linear scene-referred space prior to tone mapping.
+• <b>7. Color Balance:</b> Perceptual <i>Vibrance</i> (protects already saturated colors and skin tones), global <i>Saturation</i>, and independent <i>Shadows Warmth</i> / <i>Highlights Warmth</i> split toning. Supports multiple masked instances (<tt>+</tt>).""";
     }
 
     private string build_ch6 () {
-        return "<span size='large' weight='bold'>7. Optics, Denoise, Sharpen, Crop &amp; Perspective</span>\n\n<b>0. AI Sensor Denoise</b>\n• Neural RAW Bayer denoising using per-camera ONNX models (<b>Off</b> / <b>Export Only (Recommended)</b> / <b>Active in Preview</b>) with <b>Strength (%)</b> and <b>Detail &amp; Edges (%)</b>.\n\n<b>8. Denoise &amp; 9. Sharpen</b>\n• <b>8. Denoise</b>: Multi-scale Anscombe Y'CbCr wavelet denoising with <b>Luma Denoise</b> and <b>Chroma Denoise</b> (supports stacked layers <b>+</b>).\n• <b>10. Sharpen</b>: Micro-radius edge sharpening (<b>Amount</b>, <b>Radius</b>, <b>Threshold</b>) without halos (supports stacked layers <b>+</b>).\n\n<b>5. Crop, 6. Rotate &amp; Perspective &amp; 10. Lens Correction</b>\n• <b>5. Crop</b>: Drag corners/edges directly on the canvas; choose aspect ratios (<b>Free Aspect</b>, <b>3 : 2 (Photo)</b>, <b>4 : 3</b>, <b>16 : 9 (Widescreen)</b>, <b>1 : 1 (Square)</b>), click <b>Flip</b> to swap orientation, and monitor exact pixel/megapixel output dimensions.\n• <b>3. Rotate &amp; Perspective</b>: Displays an alignment grid with <b>Rotation (deg)</b>, <b>Vertical Keystone</b>, and <b>Horizontal Keystone</b>.\n• <b>1. Lens Correction (Lensfun)</b>: Automatic distortion, TCA chromatic aberration, and vignetting correction.";
+        return """<span size="x-large" weight="bold">7. Optics, AI Sensor Denoise, Crop &amp; Sharpen</span>
+
+• <b>0. AI Sensor Denoise:</b> Neural noise reduction driven by camera sensor profiles (<tt>.onnx</tt> + <tt>.pdcal</tt>) trained in <b>PhotoDenoise</b>.
+  – <i>Note:</i> AI Sensor Denoise operates on raw sensor data (`.CR3`, `.ARW`, `.NEF`, `.DNG`, etc.) and is automatically bypassed when editing already-developed JPEG/TIFF files.
+  – Choose <b>Off</b>, <b>Export Only</b> (zero preview overhead while editing), or <b>Active in Preview</b> (live neural denoising on canvas).
+• <b>1. Lens Correction (Lensfun):</b> Automatic optical profile lookup by camera and lens EXIF with manual TCA, vignetting, and distortion sliders.
+• <b>2. Crop &amp; 3. Rotate / Perspective:</b> Interactive on-canvas crop handles with aspect ratio presets (<tt>Free</tt>, <tt>Original</tt>, <tt>1:1</tt>, <tt>4:3</tt>, <tt>3:2</tt>, <tt>16:9</tt>) plus rotation and vertical/horizontal keystone correction.
+• <b>9. Denoise &amp; 10. Sharpen:</b> Secondary luma/chroma smoothing and edge-aware sharpening with threshold protection against amplifying background grain.""";
     }
 
     private string build_ch7 () {
-        return "<span size='large' weight='bold'>8. Local Masks &amp; Interactive 360° Hue Ring</span>\n\nEvery tone, color, contrast, denoise, and sharpen module (plus any stacked <b>+</b> layer) includes a complete masking system:\n\n<b>Mask Modes</b>\n• <b>Gradient</b>: Drag on the canvas to set start and end points; drag handles to adjust angle and transition feather.\n• <b>Circle / Ellipse</b>: Drag center handle to move; drag perimeter handles to resize or stretch into an ellipse; adjust <b>Feather</b>.\n• <b>Brush (Paint)</b>: Paint freehand strokes directly on the canvas (use <b>Shift + Scroll Wheel</b> for brush radius and <b>Ctrl + Scroll Wheel</b> for edge hardness; use <b>Undo Stroke</b> or <b>Clear Brush</b> to reset).\n• <b>Closed Path</b>: Click around an object to place polygon control points; drag points to refine; use <b>Undo Point</b> or <b>Clear Path</b> to reset.\n• <b>Parametric Only (Jz / hz)</b>: Applies perceptual Luminance (<b>Jz</b>) and Hue (<b>hz</b>) selection across the <b>entire photo</b> without drawing a shape.\n\n<b>Combining Drawn + Parametric Masks &amp; 360° Hue Ring</b>\n• When using any drawn shape, enable <b>Parametric Jz/hz</b> and choose <b>Intersect</b>, <b>Union</b>, or <b>Subtract</b>.\n• <b>Luminance (Jz) Range</b>: Restricts edits to shadows, midtones, or highlights using <b>Jz Min</b>, <b>Jz Max</b>, and <b>Jz Feather</b>.\n• <b>Interactive 360° Hue Ring</b>: Enable <b>Hue (hz) Filter</b> and click or <b>drag continuously around the 360° color ring</b> (including seamlessly across red 350° → 0° → 10°); use the <b>mouse wheel over the ring</b> to widen or narrow <b>Hue Width</b>.\n• Toggle the eye button (<b>👁</b>) for red ruby mask overlay, check <b>Inv</b> to invert, and adjust <b>Mask Blur</b> and <b>Mask Opacity</b>.";
+        return """<span size="x-large" weight="bold">8. Local Masks, 360° Hue Ring &amp; Header Eye Toggle</span>
+
+Modules <b>5, 6, 7, 8, 9, 10</b> and every added layer (<tt>+</tt>) feature an independent masking engine:
+• <b>Mask Shapes:</b> <i>None</i>, <i>Radial Gradient (Ellipse)</i>, <i>Linear Gradient</i>, <i>Drawn Brush</i>, <i>Parametric Only (Jz / hz)</i>, and <i>Closed Bezier Path</i>.
+• <b>On-Canvas Handles:</b> Drag the center to move, drag perimeter handles to resize/rotate, or use the mouse wheel over an active mask to adjust feathering.
+• <b>Parametric Mask (Jz / hz):</b> Combine any drawn shape (or apply globally) with perceptual lightness (<tt>Jz Min / Max / Feather</tt>) and the interactive <b>360° Hue Ring</b> (drag around the ring for Hue Center, scroll wheel for Hue Width).
+• <b>Header Eye Toggle (<tt>view-reveal-symbolic</tt>):</b> Whenever a module or layer has an active mask, an <b>eye icon</b> appears directly in its header bar next to the module title. Click it anytime — even when the module is collapsed — to preview the yellow mask overlay and on-canvas handles (exclusive: enabling one eye automatically turns off any other).""";
     }
 
     private string build_ch8 () {
-        return "<span size='large' weight='bold'>9. Export Profiles &amp; Keyboard Shortcuts</span>\n\n<b>Export Dialog &amp; Reusable Export Profiles</b>\n• Save up to <b>10 Export Profiles</b> storing your output folder/subfolder, filename prefix/suffix, format (<b>JPEG</b> or <b>PNG</b>), JPEG quality, PNG compression, max dimension resize, and <b>Lanczos3</b> resampling.\n• Automatically merges EXIF, GPS, and XMP tags from the source RAW, sibling JPEG, and <b>.xmp</b> sidecar.\n\n<b>Keyboard Shortcuts</b>\n• <b>Ctrl+O</b>: Open Folder (Lighttable) · <b>Ctrl+E</b>: Open Export dialog (Darkroom)\n• <b>Enter / Double-Click</b>: Open selected photo in Darkroom · <b>Double Left-Click</b>: Return to Lighttable\n• <b>Space / Page Down</b> &amp; <b>BackSpace / Page Up</b>: Next / Previous photo in Darkroom\n• <b>0–5</b>: Set star rating (0 clears rating) · <b>R</b>: Toggle Reject\n• <b>Ctrl+Shift+C / Ctrl+Shift+V</b>: Selective Copy / Paste Modules dialog (Darkroom)\n• <b>Z / Middle-Click</b>: Cycle Loupe zoom (<b>Fit → 100% → 400% → Fit</b>)\n• <b>X / Right Double-Click</b>: Reset zoom to <b>Fit</b> · <b>+ / - / Wheel</b>: Incremental zoom · <b>Arrow Keys</b>: Pan when zoomed\n• <b>\\ or B</b>: Toggle Before / After comparison\n• <b>O / Single Right-Click</b>: Toggle Highlight / Shadow Clipping overlay\n• <b>F</b>: Toggle Filmstrip · <b>D</b>: Toggle Right Module Panel · <b>F1</b>: Open this User Guide";
+        return """<span size="x-large" weight="bold">9. Export Profiles &amp; Complete Keyboard Shortcuts</span>
+
+<b>Export Dialog (<tt>Ctrl+E</tt>):</b>
+• Export selected photos from Lighttable or the active photo from Darkroom.
+• Choose <b>JPEG</b> (1–100% quality) or <b>16-bit TIFF</b>, optional long-edge resizing, output subfolder/directory, and collision policy (<i>Auto-number</i>, <i>Overwrite</i>, or <i>Skip</i>).
+• Preserves full EXIF exposure data (<tt>ExposureTime</tt>, <tt>FNumber</tt>, <tt>ISO</tt>, <tt>FocalLength</tt>, camera/lens tags), GPS coordinates, XMP ratings/keywords, and embeds the sRGB IEC61966-2.1 color profile.
+
+<b>Keyboard Shortcuts:</b>
+• <tt>Ctrl+O</tt> — Open Folder  |  <tt>Ctrl+E</tt> — Export  |  <tt>Ctrl+S</tt> — Save Sidecar  |  <tt>F1</tt> — User Guide  |  <tt>F11</tt> — Fullscreen
+• <tt>Space</tt> / <tt>Right Arrow</tt> — Next Photo  |  <tt>BackSpace</tt> / <tt>Left Arrow</tt> — Previous Photo
+• <tt>1–5</tt> — Set Star Rating  |  <tt>0</tt> / <tt>R</tt> — Clear Rating / Reject
+• <tt>Z</tt> / <tt>Middle-Click</tt> — Cycle Zoom (Fit / 100% / 200% / 400%)
+• <tt>\</tt> — Before / After Split  |  <tt>O</tt> — Clipping Warning
+• <tt>F</tt> — Toggle Bottom Filmstrip  |  <tt>D</tt> — Toggle Right Modules Panel
+• <tt>Ctrl+C</tt> / <tt>Ctrl+V</tt> — Copy / Paste Full Style  |  <tt>Ctrl+Shift+C</tt> / <tt>Ctrl+Shift+V</tt> — Selective Copy / Paste""";
     }
 }
 

@@ -3239,55 +3239,91 @@ namespace PhotoDenoise {
 
             content_label = new Label ("");
             content_label.use_markup = true;
-            content_label.selectable = true;
             content_label.wrap = true;
-            content_label.xalign = 0.0f; content_label.yalign = 0.0f;
-            content_label.margin_start = 24; content_label.margin_end = 24;
-            content_label.margin_top = 20; content_label.margin_bottom = 24;
+            content_label.xalign = 0.0f;
+            content_label.yalign = 0.0f;
+            content_label.margin_top = 18;
+            content_label.margin_bottom = 24;
+            content_label.margin_start = 24;
+            content_label.margin_end = 24;
+
             content_scroll.set_child (content_label);
+            paned.set_start_child (topic_list);
+            paned.set_end_child (content_scroll);
+            tv.set_content (paned);
+            this.set_content (tv);
 
             topic_list.row_selected.connect ((row) => {
                 if (row != null) {
                     int idx = row.get_index ();
                     if (idx >= 0 && idx < bodies.length) {
                         content_label.set_markup (bodies[idx]);
-                        content_scroll.vadjustment.value = 0;
+                        content_scroll.get_vadjustment ().set_value (0);
                     }
                 }
             });
 
-            paned.set_start_child (topic_list);
-            paned.set_end_child (content_scroll);
-            tv.set_content (paned);
-            set_content (tv);
-
-            var keys = new EventControllerKey ();
-            keys.key_pressed.connect ((keyval, keycode, state) => {
-                if (keyval == Gdk.Key.Escape) { this.close (); return true; }
-                return false;
-            });
-            tv.add_controller (keys);
-            topic_list.select_row (topic_list.get_row_at_index (0));
+            var first = topic_list.get_row_at_index (0);
+            if (first != null) topic_list.select_row (first);
         }
 
         private string build_ch1 () {
-            return "<span size='large' weight='bold'>1. Architecture &amp; GPU / CPU Acceleration</span>\n\nPhotoDenoise performs true pre-demosaic RAW sensor denoising directly on 14-bit/16-bit Bayer sensor data before color interpolation, eliminating color blotches, read noise, and row/column banding while preserving fine feather, fur, and foliage textures.\n\n<b>GPU &amp; CPU Compute Backends (Menu → Compute Backend)</b>\n• <b>GPU (CUDA / Accelerated):</b> Uses NVIDIA CUDA acceleration (via ONNX Runtime CUDAExecutionProvider for denoising and PyTorch CUDA for profile training) and displays live GPU utilization and VRAM usage via <tt>nvidia-smi</tt> in the top-left badge.\n• <b>CPU (OpenMP – Universal):</b> Works on any processor and on systems with AMD or Intel graphics—automatically falls back to multi-threaded OpenMP CPU execution when no NVIDIA CUDA GPU is active.\n\n<b>Shared PhotoStudio Sensor Profiles</b>\n• Calibrated camera profiles (<tt>Camera_Model.onnx</tt> + <tt>Camera_Model.pdcal</tt>) are saved in <tt>~/.config/photostudio/sensor_profiles/</tt> and shared automatically with <b>PhotoLab</b>.";
+            return """<span size="x-large" weight="bold">1. Architecture &amp; GPU/CPU Acceleration Backends</span>
+
+<b>PhotoDenoise</b> is a dedicated RAW neural denoising studio and sensor calibration trainer built for the <b>PhotoStudio Suite</b>. It removes high-ISO luminance and chroma noise directly in linear RAW space before demosaicing/tone-mapping while preserving fine feather, fur, and foliage detail.
+
+<b>Inference Backends:</b>
+• <b>NVIDIA CUDA GPU (ONNX Runtime):</b> Hardware-accelerated inference on NVIDIA GPUs (e.g., RTX 3060) via the isolated Python virtual environment (<tt>~/.local/share/photodenoise/venv</tt>), processing 24 MP RAW files in ~1–2 seconds.
+• <b>CPU Fallback:</b> Automatic multi-threaded CPU execution when no CUDA GPU is available.
+• <b>2-Step AI Environment Setup:</b> Use the header <b>Setup AI Env</b> button to install or update PyTorch + ONNX Runtime (CUDA or CPU) with live progress feedback.
+
+<b>Shared Ecosystem Integration:</b>
+• Trained neural models (<tt>.onnx</tt>) and camera sensor calibration files (<tt>.pdcal</tt>) are stored in <tt>~/.local/share/photodenoise/models/</tt> and are automatically discovered by <b>PhotoLab</b> (Module <i>0. AI Sensor Denoise</i>).""";
         }
 
         private string build_ch2 () {
-            return "<span size='large' weight='bold'>2. Batch Queue, Selection &amp; Filtering</span>\n\n<b>Loading &amp; Filtering RAW Files</b>\n• Click <b>Open Folder (Ctrl+O)</b> to scan a directory of camera RAW files (<i>.ARW, .CR2, .CR3, .NEF, .RAF, .ORF, .RW2, .DNG, .PEF, .SRW</i>).\n• Filter the grid using the two top-right dropdowns:\n  – <b>Profile Status:</b> <i>All Photos</i>, <i>Calibrated</i>, or <i>Uncalibrated</i>.\n  – <b>Star Rating:</b> <i>All Ratings</i>, <i>Unrated (0)</i>, <i>1+ ★</i> to <i>5 ★</i>, or <i>Rejected (✕)</i>.\n• Each thumbnail displays its <b>ISO</b>, profile badge (<b>AI ONNX</b>, <b>Profile OK</b>, or <b>No Profile</b>), and a green <b>DNG ✓</b> badge once exported.\n\n<b>Selecting Photos for Batch Export &amp; Rating</b>\n• Select cards in the grid via <b>Click</b>, <b>Ctrl+Click</b>, <b>Shift+Click</b>, <b>Ctrl+A</b>, or the toolbar buttons <b>Select All</b> / <b>Deselect All</b>—the top-right button updates live to <b>Export to DNG (N)</b>.\n• Rate selected cards with keys <b>0–5</b> or toggle Reject with <b>R</b> (or click the stars/✕ directly on a card).\n• Double-click any card (or press <b>Enter</b>) to open it in the <b>Denoise Inspector</b>.";
+            return """<span size="x-large" weight="bold">2. Lighttable Queue, Filtering &amp; Batch Selection</span>
+
+• <b>Open Folder (<tt>Ctrl+O</tt>):</b> Scans a directory for camera RAW files (<tt>.CR3</tt>, <tt>.CR2</tt>, <tt>.ARW</tt>, <tt>.NEF</tt>, <tt>.RAF</tt>, <tt>.ORF</tt>, <tt>.RW2</tt>, <tt>.DNG</tt>) and displays EXIF ISO, camera model, and rating badges.
+• <b>ISO &amp; Rating Filters:</b> Filter your shoot by star rating (<tt>All</tt>, <tt>1★+</tt> … <tt>5★</tt>) or high-ISO threshold (<tt>ISO 800+</tt>, <tt>1600+</tt>, <tt>3200+</tt>, <tt>6400+</tt>) to isolate noisy frames quickly.
+• <b>Multi-Selection:</b> Use <tt>Ctrl+Click</tt>, <tt>Shift+Click</tt>, or <tt>Ctrl+A</tt> to select multiple RAW files for batch denoising or parameter synchronization.
+• <b>Enter Darkroom Inspector:</b> Double-click any thumbnail (or press <tt>Enter</tt>) to inspect and tune denoising parameters at 100%–400% magnification.""";
         }
 
         private string build_ch3 () {
-            return "<span size='large' weight='bold'>3. Denoise Inspector &amp; Split Loupe</span>\n\n<b>Neural Denoising Controls</b>\n• <b>Denoise Strength (%):</b> Controls noise reduction intensity (0% to 100%, default <b>55%</b>; click <b>Reset Strength (55%)</b> to restore).\n• <b>Detail &amp; Edge Preservation (%):</b> Protects fine micro-contrast and sharp edges against over-smoothing (0% to 100%, default <b>65%</b>; click <b>Reset Details (65%)</b> to restore).\n\n<b>Interactive Split Comparison &amp; Loupe</b>\n• Toggle <b>Split Line</b> and drag the vertical white divider directly across the canvas to compare <b>Before (Raw)</b> on the left against <b>After (Denoised)</b> on the right, or toggle <b>Before (\\)</b>.\n• Press <b>Z</b> or <b>middle-click</b> the canvas to cycle zoom: <b>Fit → 100% → 200% → 400% → Fit</b>.\n• Use the <b>mouse wheel</b> or <b>+ / -</b> keys for smooth cursor-centered zoom (25% to 800%), drag to pan, and press <b>X</b> or <b>right double-click</b> to reset to <b>Fit</b>.\n• <b>Double left-click</b> the canvas (or press <b>Escape</b>) to return to <b>Batch Queue</b>.";
+            return """<span size="x-large" weight="bold">3. Denoise Inspector &amp; Split-Screen Loupe</span>
+
+• <b>Sensor Profile Selection:</b> Automatically matches your camera body and ISO to the best trained <tt>.onnx</tt> + <tt>.pdcal</tt> sensor profile, or lets you pick a profile manually.
+• <b>Strength &amp; Detail Recovery Sliders:</b>
+  – <b>Denoise Strength (%):</b> Controls the blend between raw sensor signal and neural clean prediction.
+  – <b>Detail &amp; Edges (%):</b> Restores micro-contrast and fine natural textures so surfaces never look plastic.
+• <b>Interactive Before / After Split:</b> Drag the vertical divider directly across the zoomed preview to compare the noisy original RAW (left) against the AI-denoised output (right).
+• <b>Navigation:</b> Zoom with the <b>Mouse Wheel</b> or <tt>Z</tt> (<tt>Fit / 100% / 200% / 400%</tt>), pan with <b>Left-Drag</b>, and <b>Double Left-Click</b> on the canvas (or press <tt>Esc</tt>) to return to Lighttable.""";
         }
 
         private string build_ch4 () {
-            return "<span size='large' weight='bold'>4. Camera Sensor Calibration &amp; AI Profile Training</span>\n\nSwitch to the <b>Sensor Calibration</b> tab to train a custom 6-channel Bayer neural profile tailored specifically to your camera sensor:\n\n<b>Step 1 — Capture Calibration Shots into One Folder</b>\n• <b>Dark Frames (5× per ISO):</b> Put the lens cap on in a dark room in Manual mode at 1/1000s and shoot <b>5 RAW frames per ISO</b> (e.g. ISO 100, 800, 1600, 3200, 6400, 12800).\n• <b>Multi-Shot Scene Series (5 Scenes × 5 Shots):</b> Mount your camera on a sturdy tripod in Manual exposure mode (adjusting shutter speed to keep brightness identical across ISOs) across <b>5 detailed scenes</b>. For each scene, shoot <b>5 frames at ISO 100</b> (clean ground truth) and <b>5 frames at each high ISO</b> (800–12800).\n\n<b>Step 2 — Prepare Python AI Environment &amp; Start Calibration</b>\n• Click <b>Setup AI Env</b> once to install isolated PyTorch + ONNX export dependencies into <tt>~/.local/share/photodenoise/venv</tt>.\n• Click <b>Select Calibration Folder…</b> and choose the folder containing all your calibration RAWs (the analyzer automatically separates dark frames from multi-shot scene groups), leave <b>Train Custom Perceptual AI Profile (.onnx, ~3.5 MB)</b> checked, and click <b>Start Sensor Calibration</b> (35 epochs).\n• Saved profiles appear in the <b>Saved Camera Profiles</b> list (<tt>~/.config/photostudio/sensor_profiles/</tt>, where you can also remove old profiles via <b>Delete Profile</b>) and activate automatically in both <b>PhotoDenoise</b> and <b>PhotoLab</b>.";
+            return """<span size="x-large" weight="bold">4. Camera Sensor Calibration &amp; Custom AI Model Training</span>
+
+<b>PhotoDenoise</b> includes a built-in calibration and training pipeline so you can train a custom neural network tailored specifically to your own camera sensor:
+
+1. <b>Capture Calibration Pairs:</b> Shoot a tripod pair of a detailed scene — one clean base-ISO reference frame (e.g. <tt>ISO 100</tt>) and one high-ISO noisy frame (e.g. <tt>ISO 6400</tt> or <tt>12800</tt>) with identical framing and aperture.
+2. <b>Measure Sensor Noise (<tt>.pdcal</tt>):</b> Open the <b>Calibrate &amp; Train</b> dialog to measure read-noise and shot-noise characteristics across ISO levels and save a <tt>.pdcal</tt> profile.
+3. <b>Train Sensor Neural Network (<tt>.onnx</tt>):</b> Train a residual U-Net / NAF-style denoiser on your camera's Bayer/X-Trans raw patches. Once exported to <tt>.onnx</tt>, the profile becomes immediately available in both <b>PhotoDenoise</b> and <b>PhotoLab</b>.""";
         }
 
         private string build_ch5 () {
-            return "<span size='large' weight='bold'>5. Batch Export to Linear DNG &amp; Shortcuts</span>\n\n<b>Lossless Linear DNG Export</b>\n• Click <b>Export to DNG (N)</b> in Batch Queue (or <b>Export Current DNG</b> in Denoise Inspector) to process selected RAW photos into uncompressed 16-bit linear <b>.dng</b> files ready for <b>PhotoLab</b>, Darktable, or Lightroom.\n• Configure the output subfolder (default <tt>denoised</tt>), filename prefix, suffix (default <tt>_denoised</tt>), optional sequence numbering (<tt>_001</tt>), and overwrite behavior.\n• Camera EXIF metadata, GPS coordinates, star ratings, and hierarchical XMP keywords (including <tt>.xmp</tt> sidecars) are preserved automatically.\n\n<b>Keyboard Shortcuts &amp; Configuration</b>\n• <b>Ctrl + O:</b> Open RAW Folder · <b>Ctrl + A:</b> Select All in Batch Queue · <b>F1:</b> Open User Guide\n• <b>Enter / Double-Click:</b> Open selected RAW in Denoise Inspector · <b>Escape / Double Left-Click:</b> Return to Batch Queue\n• <b>Left / Right Arrow:</b> Previous / Next photo · <b>0–5:</b> Set star rating · <b>R:</b> Toggle Reject\n• <b>\\ (Backslash):</b> Toggle Before / After comparison · <b>F:</b> Toggle Filmstrip\n• <b>Z / Middle-Click:</b> Cycle Loupe zoom (<b>Fit → 100% → 200% → 400%</b>) · <b>X / Right Double-Click:</b> Reset to <b>Fit</b>\n• <b>Settings File:</b> <tt>~/.config/photodenoise/settings.ini</tt> (stores theme, CPU/GPU backend, and last folder).";
+            return """<span size="x-large" weight="bold">5. Batch Export to Linear DNG &amp; Keyboard Shortcuts</span>
+
+<b>Batch Export (<tt>Ctrl+E</tt>):</b>
+• Processes all selected RAW files (or the active file) through the GPU/CPU neural denoiser and writes lossless <b>16-bit Linear DNG</b> files (<tt>*_denoised.dng</tt>) with complete EXIF/XMP camera metadata preserved.
+• Resulting DNG files can be opened directly in <b>PhotoLab</b>, Darktable, or any standard RAW workflow.
+
+<b>Keyboard Shortcuts:</b>
+• <tt>Ctrl+O</tt> — Open RAW Folder  |  <tt>Ctrl+E</tt> — Batch Export to DNG  |  <tt>F1</tt> — User Guide  |  <tt>F11</tt> — Fullscreen
+• <tt>Enter</tt> / <tt>Double Left-Click</tt> — Toggle Lighttable ↔ Darkroom Inspector
+• <tt>Space</tt> / <tt>Right Arrow</tt> — Next Photo  |  <tt>BackSpace</tt> / <tt>Left Arrow</tt> — Previous Photo
+• <tt>1–5</tt> — Set Star Rating  |  <tt>0</tt> — Clear Rating
+• <tt>Z</tt> — Cycle Zoom (<tt>Fit / 100% / 200% / 400%</tt>)  |  <tt>\</tt> — Toggle Before/After Split""";
         }
     }
 }
