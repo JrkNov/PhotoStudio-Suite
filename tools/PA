@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -e
+
+BASE="$HOME/Dokumenty/Debian/PhotoStudio-Suite"
+OUT="$BASE/Audit"
+mkdir -p "$OUT"
+
+APPS=(PhotoLab PhotoDenoise PhotoView PhotoPrint PhotoLeader PhotoSort)
+
+for app in "${APPS[@]}"; do
+    APP_DIR="$BASE/$app"
+    TARGET="$OUT/audit_${app}.txt"
+    if [ ! -d "$APP_DIR" ]; then
+        echo "Preskakuji $app (nenalezeno)"
+        continue
+    fi
+    mapfile -t FILES < <(find "$APP_DIR" -maxdepth 4 -not -path '*/build*' -not -path '*/.*' -type f \( -name '*.vala' -o -name '*.c' -o -name '*.h' -o -name '*.py' -o -name '*.vapi' \) | sort)
+    if [ ${#FILES[@]} -gt 0 ]; then
+        head -n 99999 "${FILES[@]}" > "$TARGET"
+        echo "OK: $TARGET (${#FILES[@]} souboru, $(du -h "$TARGET" | cut -f1))"
+    fi
+done
