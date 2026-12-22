@@ -4734,6 +4734,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             }
             if (!any_rated) effective_r = 1;
         }
+        ignore_fs_until_us = get_monotonic_time () + 2000000;
         var db = PhotoDatabase.get_default ();
         foreach (var m in sel) {
             m.rating = effective_r.clamp (0, 5);
