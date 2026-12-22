@@ -697,6 +697,17 @@ public class DarkroomView : Box {
             var meta = new GExiv2.Metadata ();
             meta.open_path (path);
             string[] parts = {};
+            int ew = meta.has_tag ("Exif.Photo.PixelXDimension") ? (int) meta.get_tag_long ("Exif.Photo.PixelXDimension") : 0;
+            int eh = meta.has_tag ("Exif.Photo.PixelYDimension") ? (int) meta.get_tag_long ("Exif.Photo.PixelYDimension") : 0;
+            if (ew <= 0 || eh <= 0) {
+                ew = meta.has_tag ("Exif.Image.ImageWidth") ? (int) meta.get_tag_long ("Exif.Image.ImageWidth") : meta.get_pixel_width ();
+                eh = meta.has_tag ("Exif.Image.ImageLength") ? (int) meta.get_tag_long ("Exif.Image.ImageLength") : meta.get_pixel_height ();
+            }
+            int fo = read_exif_orient_tag (path);
+            bool rot90 = (fo == 5 || fo == 6 || fo == 7 || fo == 8);
+            int rw = rot90 ? eh : ew;
+            int rh = rot90 ? ew : eh;
+            if (rw > 0 && rh > 0) parts += @"$rw × $rh px";
 
             double fl = meta.get_focal_length ();
             if (fl > 0.0) {
@@ -8699,6 +8710,7 @@ public class LighttableView : Box {
             card.append (rw);
             card.append (top_badges);
             card.append (lbl_name);
+            if (it.exif_tooltip != "") card.tooltip_text = it.exif_tooltip;
             var fbc = new FlowBoxChild ();
             fbc.set_child (card);
             grid.append (fbc);
@@ -9483,6 +9495,7 @@ public class LabItem : Object {
     public string base_name { get; set; }
     public bool is_raw { get; set; }
     public bool is_edited { get; set; default = false; }
+    public string exif_tooltip { get; set; default = ""; }
     public int rating { get; set; default = 0; }
     public uint crop_ratio_idx { get; set; default = 0; }
     public bool crop_flipped { get; set; default = false; }
@@ -9593,6 +9606,56 @@ public class LabItem : Object {
         reset_to_defaults (null);
         load_sidecar ();
         read_rating ();
+        build_exif_tooltip ();
+    }
+
+    public void build_exif_tooltip () {
+        string[] lines = { file_name };
+        try {
+            var meta = new GExiv2.Metadata ();
+            meta.open_path (file_path);
+            int ew = meta.has_tag ("Exif.Photo.PixelXDimension") ? (int) meta.get_tag_long ("Exif.Photo.PixelXDimension") : 0;
+            int eh = meta.has_tag ("Exif.Photo.PixelYDimension") ? (int) meta.get_tag_long ("Exif.Photo.PixelYDimension") : 0;
+            if (ew <= 0 || eh <= 0) {
+                ew = meta.has_tag ("Exif.Image.ImageWidth") ? (int) meta.get_tag_long ("Exif.Image.ImageWidth") : meta.get_pixel_width ();
+                eh = meta.has_tag ("Exif.Image.ImageLength") ? (int) meta.get_tag_long ("Exif.Image.ImageLength") : meta.get_pixel_height ();
+            }
+            int eo = resolve_effective_orientation ();
+            int fo = read_exif_orient_static (file_path);
+            int eff = (eo > 1) ? eo : fo;
+            bool rot90 = (eff == 5 || eff == 6 || eff == 7 || eff == 8);
+            int rw = rot90 ? eh : ew;
+            int rh = rot90 ? ew : eh;
+
+            string[] parts = {};
+            if (rw > 0 && rh > 0) parts += @"$rw × $rh px";
+            double fl = meta.get_focal_length ();
+            if (fl > 0.0) parts += "%.1f mm".printf (fl).replace (",", ".");
+            uint nom = 0, den = 0;
+            if (meta.get_exposure_time (out nom, out den) && nom > 0 && den > 0) {
+                if (nom >= den) {
+                    double sec = (double) nom / (double) den;
+                    parts += (Math.fabs (sec - Math.round (sec)) < 0.05) ? @"$((int) Math.round (sec)) s" : "%.1f s".printf (sec).replace (",", ".");
+                } else {
+                    double inv = (double) den / (double) nom;
+                    parts += (Math.fabs (inv - Math.round (inv)) < 0.05) ? @"1/$((int) Math.round (inv)) s" : @"$nom/$den s";
+                }
+            }
+            double fn = meta.get_fnumber ();
+            if (fn > 0.0) parts += (Math.fabs (fn - Math.round (fn)) < 0.05) ? @"F$((int) Math.round (fn))" : "F%.1f".printf (fn).replace (",", ".");
+            int iso = meta.get_iso_speed ();
+            if (iso > 0) parts += @"ISO $iso";
+            if (parts.length > 0) lines += string.joinv (" · ", parts);
+
+            string? cam = meta.try_get_tag_string ("Exif.Image.Model");
+            string? lens = meta.try_get_tag_string ("Exif.Photo.LensModel");
+            string[] gear = {};
+            if (cam != null && cam.strip () != "") gear += cam.strip ();
+            if (lens != null && lens.strip () != "") gear += lens.strip ();
+            if (gear.length > 0) lines += string.joinv (" · ", gear);
+        } catch (Error e) {}
+        exif_tooltip = string.joinv ("
+", lines);
     }
 
     public void reset_to_defaults (PhotoLabEngine.ImageBuffer? buf = null) {
