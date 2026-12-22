@@ -1,4 +1,4 @@
-# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.8.61)
+# PhotoStudio Suite — Projektový kontext a pravidla spolupráce (v3.8.62)
 
 ## 1. Prostředí a adresářová struktura
 - **OS:** Debian GNU/Linux (x86_64), GTK4 + Libadwaita, Vala + C/OpenCL, SQLite3, GExiv2, exiv2, LibRaw, LittleCMS2, LibShumate, ONNX Runtime.
@@ -15,8 +15,8 @@
   - Externí záloha: `/backup4tb/PhotoStudio-Suite/` (`PhotoStudio-Suite_<VERZE>_src.tar.gz`, `photostudio-suite_<VERZE>_amd64.deb`, `sensor_profiles/`).
 
 ## 2. Aktuální verze a stav
-- **Aktuální nainstalovaná a zálohovaná verze:** `3.8.61` (`photostudio-suite_3.8.61_amd64.deb`).
-- **Jádra AI Denoise:** `PhotoLab/src/engine/pl_onnx.c` a `PhotoDenoise/src/engine/pd_onnx.c` jsou ve verzi `3.8.61` matematicky i výpočetně 100% shodné.
+- **Aktuální nainstalovaná a zálohovaná verze:** `3.8.62` (`photostudio-suite_3.8.62_amd64.deb`).
+- **Jádra AI Denoise:** `PhotoLab/src/engine/pl_onnx.c` a `PhotoDenoise/src/engine/pd_onnx.c` jsou ve verzi `3.8.62` matematicky i výpočetně 100% shodné.
 
 ## 3. Povinný pracovní postup (Workflow) při každé změně
 1. **Délka příkazů:** Kvůli vkládání do terminálu ve Firefoxu držet příkazy krátké a kompaktní (delší úpravy rozdělit na 2–3 krátké bloky do ~30 řádků). Nikdy nespojovat `sudo` s `&&` na jednom řádku (příkaz se `sudo` posílat vždy samostatně kvůli zadání hesla).
@@ -37,7 +37,7 @@
      ```
 5. **Komunikace:** Odpovídat česky, věcně, prakticky a bez zbytečné omáčky.
 
-## Release v3.8.61 (2026-12-17)
+## Release v3.8.62 (2026-12-17)
 - **PhotoLab AI Denoise sjednocení s PhotoDenoise:** Odstraněn chaotický progress bar a nahrazen čistým otáčejícím se spinnerem v horní liště.
 - **Okamžité posuvníky Strength (%) a Detail & Edges (%):** Strength prolíná originál (`rgba_orig`) a 100% AI odšuměný buffer v reálném čase; Detail & Edges přepočítává Bayer AI detail se znovupoužitím `rgba_orig` (2x rychlejší).
 - **Oprava Before (\) a stabilní horní lišta:** `Before (\)` nyní zobrazuje skutečný 1:1 neodšuměný originál (`rgba_orig`); indikace `GPU: %` přesunuta vlevo s pevnou šířkou, aby neposkakovaly hvězdičky hodnocení.

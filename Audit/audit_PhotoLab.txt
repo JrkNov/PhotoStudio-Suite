@@ -6400,7 +6400,7 @@ static int find_worker_paths(char *py_out, size_t py_sz, char *wk_out, size_t wk
     snprintf(py_out, py_sz, "%s/.local/share/photodenoise/venv/bin/python3", home);
     if (access(py_out, X_OK) != 0) return 0;
 
-    snprintf(wk_out, wk_sz, "%s/Dokumenty/Debian/vala/PhotoDenoise/tools/onnx_gpu_worker.py", home);
+    snprintf(wk_out, wk_sz, "%s/Dokumenty/Debian/PhotoStudio-Suite/PhotoDenoise/tools/onnx_gpu_worker.py", home);
     if (access(wk_out, R_OK) == 0) return 1;
     snprintf(wk_out, wk_sz, "/usr/share/photodenoise/onnx_gpu_worker.py");
     return access(wk_out, R_OK) == 0;
