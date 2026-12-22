@@ -469,10 +469,13 @@ public class DarkroomView : Box {
             }
         });
         side_scroll.vadjustment.notify["upper"].connect (() => {
+            var va = side_scroll.vadjustment;
+            double max_v = double.max (0.0, va.upper - va.page_size);
             if (restoring_scroll) {
-                var va = side_scroll.vadjustment;
-                double max_v = double.max (0.0, va.upper - va.page_size);
                 va.set_value (last_panel_scroll.clamp (0.0, max_v));
+            } else if (va.value > max_v) {
+                va.set_value (max_v);
+                last_panel_scroll = max_v;
             }
         });
 
@@ -3213,16 +3216,16 @@ public class DarkroomView : Box {
         updating_ui = false;
         side_box.queue_resize ();
         side_scroll.queue_draw ();
-        if (saved_vscroll > 0.0 || last_bottom_offset >= 0.0) {
-            restoring_scroll = true;
+        restoring_scroll = false;
+        if (saved_vscroll > 0.0) {
             double target_v = saved_vscroll;
-            Timeout.add (180, () => {
+            Idle.add (() => {
                 if (side_scroll != null) {
                     var va = side_scroll.get_vadjustment ();
                     double max_v = double.max (0.0, va.upper - va.page_size);
                     va.set_value (target_v.clamp (0.0, max_v));
+                    last_panel_scroll = va.value;
                 }
-                restoring_scroll = false;
                 return false;
             });
         }
