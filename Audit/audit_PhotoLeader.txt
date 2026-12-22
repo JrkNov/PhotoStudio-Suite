@@ -4309,6 +4309,15 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         inspector_pic.can_shrink = true;
         inspector_pic.content_fit = ContentFit.COVER;
         inspector_pic.height_request = 260;
+        inspector_pic.tooltip_text = "Double-click to open in Detail & Loupe";
+        var insp_dbl = new GestureClick ();
+        insp_dbl.set_button (1);
+        insp_dbl.released.connect ((n_press, x, y) => {
+            if (n_press == 2) {
+                grid_view.activate_selected ();
+            }
+        });
+        inspector_pic.add_controller (insp_dbl);
 
         Timeout.add (80, () => {
             int pw = box.get_width () - box.margin_start - box.margin_end;
