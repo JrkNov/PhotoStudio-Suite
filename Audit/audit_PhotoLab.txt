@@ -4768,10 +4768,10 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     if (!pl_cl_run_tone_pipeline(work, w, h, p)) {
         if (pl_cl_end_frame(work, w, h)) { /* sincronizovano pro CPU fallback */ }
     if (p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f)) {
-        int rad = (int)clampf((float)w * 0.022f, 6.0f, 64.0f);
+        int rad = (int)clampf((float)w * 0.045f, 10.0f, 120.0f);
         exp_base = (float*)malloc(npix * 4 * sizeof(float));
         float *tmp = (float*)malloc(npix * 4 * sizeof(float));
-        if (exp_base && tmp) box_blur_rgb(work, exp_base, tmp, w, h, rad);
+        if (exp_base && tmp) { box_blur_rgb(work, exp_base, tmp, w, h, rad); box_blur_rgb(exp_base, exp_base, tmp, w, h, rad / 2 > 1 ? rad / 2 : 1); }
         free(tmp);
     }
     #pragma omp parallel for
@@ -4796,12 +4796,12 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 }
 
                 /* Hladka S-vaha ve svetlech a logaritmicka vaha ve stinech */
-                float hi_t = clampf((ref_l - 0.35f) / 1.45f, 0.0f, 1.0f);
+                float hi_t = clampf((ref_l - 0.22f) / 1.85f, 0.0f, 1.0f);
                 float hi_w = hi_t * hi_t * (3.0f - 2.0f * hi_t);
-                float sh_t = clampf((0.32f - ref_l) / 0.32f, 0.0f, 1.0f);
+                float sh_t = clampf((0.44f - ref_l) / 0.44f, 0.0f, 1.0f);
                 float sh_w = sh_t * sh_t * (3.0f - 2.0f * sh_t);
 
-                float adj = powf(2.0f, p->exp_highlights * hi_w * 1.45f + p->exp_shadows * sh_w * 1.45f);
+                float adj = powf(2.0f, p->exp_highlights * hi_w * 1.25f + p->exp_shadows * sh_w * 1.25f);
                 er *= adj; eg *= adj; eb *= adj;
 
                 r = r * (1.0f - mw) + er * mw;
@@ -6132,9 +6132,9 @@ static const char *PL_MATH_SHARED_SRC =
 "        float eg = PL_MAX(0.0f, (g - exp_black) * exp_mul);\n"
 "        float eb = PL_MAX(0.0f, (b - exp_black) * exp_mul);\n"
 "        float el = 0.2126f * er + 0.7152f * eg + 0.0722f * eb;\n"
-"        float hi_w = PL_CLAMP((el - 0.5f) / 1.5f, 0.0f, 1.0f);\n"
-"        float sh_w = PL_CLAMP((0.35f - el) / 0.35f, 0.0f, 1.0f);\n"
-"        float adj = PL_POW(2.0f, exp_hi * hi_w * 1.2f + exp_sh * sh_w * 1.2f);\n"
+"        float ht = PL_CLAMP((el - 0.25f) / 1.75f, 0.0f, 1.0f); float hi_w = ht * ht * (3.0f - 2.0f * ht);\n"
+"        float st = PL_CLAMP((0.42f - el) / 0.42f, 0.0f, 1.0f); float sh_w = st * st * (3.0f - 2.0f * st);\n"
+"        float adj = PL_POW(2.0f, exp_hi * hi_w * 1.15f + exp_sh * sh_w * 1.15f);\n"
 "        er *= adj; eg *= adj; eb *= adj;\n"
 "        r = r * (1.0f - mw) + er * mw;\n"
 "        g = g * (1.0f - mw) + eg * mw;\n"
@@ -6264,9 +6264,11 @@ PL_INLINE void pl_eval_tone_pixel_shared(
         float eg = PL_MAX(0.0f, (g - exp_black) * exp_mul);
         float eb = PL_MAX(0.0f, (b - exp_black) * exp_mul);
         float el = 0.2126f * er + 0.7152f * eg + 0.0722f * eb;
-        float hi_w = PL_CLAMP((el - 0.5f) / 1.5f, 0.0f, 1.0f);
-        float sh_w = PL_CLAMP((0.35f - el) / 0.35f, 0.0f, 1.0f);
-        float adj = PL_POW(2.0f, exp_hi * hi_w * 1.2f + exp_sh * sh_w * 1.2f);
+        float ht = PL_CLAMP((el - 0.25f) / 1.75f, 0.0f, 1.0f);
+        float hi_w = ht * ht * (3.0f - 2.0f * ht);
+        float st = PL_CLAMP((0.42f - el) / 0.42f, 0.0f, 1.0f);
+        float sh_w = st * st * (3.0f - 2.0f * st);
+        float adj = PL_POW(2.0f, exp_hi * hi_w * 1.15f + exp_sh * sh_w * 1.15f);
         er *= adj; eg *= adj; eb *= adj;
         r = r * (1.0f - mw) + er * mw;
         g = g * (1.0f - mw) + eg * mw;
@@ -7209,6 +7211,7 @@ bool pl_cl_apply_masked_layer(float *rgba, const float *mask_map, int w, int h, 
 }
 bool pl_cl_run_tone_pipeline(float *rgba, int w, int h, const PlParams *p) {
     if (!p || p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->cb_mask.type != 0 || p->cb_mask.param_enabled != 0) return false;
+    if (p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f)) return false;
     return pl_cl_apply_masked_layer(rgba, NULL, w, h, p->exp_enabled ? 1 : 0, powf(2.0f, p->exp_ev), p->exp_black, p->exp_highlights, p->exp_shadows, p->agx_enabled ? 1 : 0, p->agx_contrast, p->agx_white_ev, p->agx_black_ev, p->agx_punch, p->agx_shoulder, p->cb_enabled ? 1 : 0, p->cb_vibrance, p->cb_saturation, p->cb_shadows_warm, p->cb_highlights_warm);
 }
 
