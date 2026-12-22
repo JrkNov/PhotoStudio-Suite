@@ -2692,9 +2692,9 @@ public class DarkroomView : Box {
             cr.rectangle (x0, 1, double.max (2.0, x1 - x0), h - 2); cr.stroke (); double mid = (x0 + x1) * 0.5; cr.move_to (mid, 0); cr.line_to (mid, h); cr.stroke ();
         });
         box_p.append (jz_bar);
-        box_p.append (make_slider_row ("Jz Min", 0.0, 1.0, 0.02, m.luma_min, (v) => { m.luma_min = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); }));
-        box_p.append (make_slider_row ("Jz Max", 0.0, 1.0, 0.02, m.luma_max, (v) => { m.luma_max = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); }));
-        box_p.append (make_slider_row ("Jz Feather", 0.01, 0.50, 0.01, m.luma_feather, (v) => { m.luma_feather = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); }));
+        box_p.append (make_slider_row ("Jz Min", 0.0, 1.0, 0.02, m.luma_min, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.luma_min = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } }));
+        box_p.append (make_slider_row ("Jz Max", 0.0, 1.0, 0.02, m.luma_max, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.luma_max = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } }));
+        box_p.append (make_slider_row ("Jz Feather", 0.01, 0.50, 0.01, m.luma_feather, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.luma_feather = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } }));
         var chk_hz = new CheckButton.with_label ("Hue (hz) Filter"); chk_hz.active = m.hz_enabled; box_p.append (chk_hz);
         var box_hz = new Box (Orientation.VERTICAL, 4); box_hz.visible = m.hz_enabled;
         var hz_ring = new DrawingArea ();
@@ -2702,9 +2702,9 @@ public class DarkroomView : Box {
         hz_ring.height_request = 148; hz_ring.hexpand = true;
         hz_ring.tooltip_text = "Drag around the wheel for continuous 360° Hue Center. Scroll wheel for Hue Width.";
         hz_ring.set_draw_func ((area, cr, w, h) => { draw_hue_ring (cr, w, h, m); });
-        var row_c = make_slider_row ("Hue Center", 0.0, 360.0, 1.0, m.hz_center, (v) => { m.hz_center = (float) v; hz_ring.queue_draw (); sync_m (m); });
-        var row_w = make_slider_row ("Hue Width", 2.0, 180.0, 1.0, m.hz_width, (v) => { m.hz_width = (float) v; hz_ring.queue_draw (); sync_m (m); });
-        var row_f = make_slider_row ("Hue Feather", 0.01, 1.0, 0.02, m.hz_feather, (v) => { m.hz_feather = (float) v; hz_ring.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); });
+        var row_c = make_slider_row ("Hue Center", 0.0, 360.0, 1.0, m.hz_center, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_center = (float) v; hz_ring.queue_draw (); sync_m (m); } });
+        var row_w = make_slider_row ("Hue Width", 2.0, 180.0, 1.0, m.hz_width, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_width = (float) v; hz_ring.queue_draw (); sync_m (m); } });
+        var row_f = make_slider_row ("Hue Feather", 0.01, 1.0, 0.02, m.hz_feather, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_feather = (float) v; hz_ring.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } });
         Scale? sc_c = null; Scale? sc_w = null;
         for (Widget? c = row_c.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_c = (Scale) c; }
         for (Widget? c = row_w.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_w = (Scale) c; }
@@ -2733,8 +2733,8 @@ public class DarkroomView : Box {
         box_hz.append (hz_ring); box_hz.append (row_c); box_hz.append (row_w); box_hz.append (row_f);
         box_p.append (box_hz); sub.append (box_p);
 
-        sub.append (make_slider_row ("Mask Blur", 0.0, 40.0, 0.5, m.mask_blur, (v) => { m.mask_blur = (float) v; sync_m (m); }));
-        sub.append (make_slider_row ("Mask Opacity", 0.0, 1.0, 0.02, m.opacity, (v) => { m.opacity = (float) v; sync_m (m); }));
+        sub.append (make_slider_row ("Mask Blur", 0.0, 40.0, 0.5, m.mask_blur, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.mask_blur = (float) v; sync_m (m); } }));
+        sub.append (make_slider_row ("Mask Opacity", 0.0, 1.0, 0.02, m.opacity, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.opacity = (float) v; sync_m (m); } }));
         box.append (sub);
 
         drop.notify["selected"].connect (() => { if (!updating_ui) active_mask_module = mod_id;
