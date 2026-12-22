@@ -901,6 +901,17 @@ public class DarkroomView : Box {
         crop_px_lbl.label = @"Output crop: $cw × $ch px (%.1f Mpx)".printf (mpx);
     }
 
+    private double get_crop_base_aspect (uint idx) {
+        if (idx == 1) return 1.5;              /* 3:2 (10x15) */
+        if (idx == 2) return 4.0 / 3.0;        /* 4:3 */
+        if (idx == 3) return 1.25;             /* 5:4 (8x10) */
+        if (idx == 4) return 1.4;              /* 7:5 (13x18) */
+        if (idx == 5) return Math.sqrt (2.0);  /* ISO A4 / A5 */
+        if (idx == 6) return 16.0 / 9.0;       /* 16:9 */
+        if (idx == 7) return 1.0;              /* 1:1 */
+        return 0.0;
+    }
+
     private void load_index (int idx) {
         if (idx < 0 || idx >= items.length) return;
         rendered_surface = null;
@@ -912,7 +923,7 @@ public class DarkroomView : Box {
         var it = items[current_index];
         crop_ratio_idx = it.crop_ratio_idx;
         crop_flipped = it.crop_flipped;
-        double base_ar0 = (crop_ratio_idx == 1) ? 1.5 : ((crop_ratio_idx == 2) ? (4.0 / 3.0) : ((crop_ratio_idx == 3) ? (16.0 / 9.0) : ((crop_ratio_idx == 4) ? 1.0 : 0.0)));
+        double base_ar0 = get_crop_base_aspect (crop_ratio_idx);
         crop_aspect = (base_ar0 > 0.01) ? (crop_flipped ? (1.0 / base_ar0) : base_ar0) : 0.0;
         if (preset_drop != null) {
             updating_ui = true;
@@ -2890,11 +2901,7 @@ public class DarkroomView : Box {
         if (rendered_surface == null) return;
         double iw = (proxy_buf != null) ? (double) proxy_buf.get_width () : (double) rendered_surface.get_width ();
         double ih = (proxy_buf != null) ? (double) proxy_buf.get_height () : (double) rendered_surface.get_height ();
-        double base_ar = 0.0;
-        if (crop_ratio_idx == 1) base_ar = 1.5;
-        else if (crop_ratio_idx == 2) base_ar = 4.0 / 3.0;
-        else if (crop_ratio_idx == 3) base_ar = 16.0 / 9.0;
-        else if (crop_ratio_idx == 4) base_ar = 1.0;
+        double base_ar = get_crop_base_aspect (crop_ratio_idx);
 
         if (base_ar <= 0.01) {
             crop_aspect = 0.0;
@@ -3063,7 +3070,7 @@ public class DarkroomView : Box {
             rerender_preview ();
         });
         var b_cr = new Box (Orientation.VERTICAL, 6);
-        string[] ratios = { "Free Aspect", "3 : 2 (Photo)", "4 : 3", "16 : 9 (Widescreen)", "1 : 1 (Square)" };
+        string[] ratios = { "Free Aspect", "3 : 2 (Photo / 10×15)", "4 : 3 (Micro 4/3)", "5 : 4 (8×10 / Frame)", "7 : 5 (Photo 13×18)", "√2 : 1 (ISO A4 / A5)", "16 : 9 (Widescreen)", "1 : 1 (Square)" };
         var ratio_drop = new DropDown.from_strings (ratios);
         ratio_drop.selected = crop_ratio_idx;
         ratio_drop.hexpand = true;
@@ -5430,10 +5437,10 @@ bool pl_export_image_ex(const char *src_path, const char *dst_path, const PlPara
         if (!allow_upscale && sc > 1.0) sc = 1.0;
         if (fabs(sc - 1.0) > 1e-4) {
             double ar = (double)ow / (double)oh;
-            static const double std_num[] = { 3.0, 2.0, 4.0, 3.0, 16.0, 9.0, 1.0, 5.0, 4.0 };
-            static const double std_den[] = { 2.0, 3.0, 3.0, 4.0,  9.0, 16.0, 1.0, 4.0, 5.0 };
+            static const double std_num[] = { 3.0, 2.0, 4.0, 3.0, 16.0, 9.0, 1.0, 5.0, 4.0, 7.0, 5.0, 1.41421356237, 1.0 };
+            static const double std_den[] = { 2.0, 3.0, 3.0, 4.0,  9.0, 16.0, 1.0, 4.0, 5.0, 5.0, 7.0, 1.0, 1.41421356237 };
             bool snapped = false;
-            for (int k = 0; k < 9; k++) {
+            for (int k = 0; k < 13; k++) {
                 double sar = std_num[k] / std_den[k];
                 if (fabs(ar - sar) / sar < 0.004) {
                     if (ow >= oh) {
