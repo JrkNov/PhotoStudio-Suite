@@ -293,6 +293,8 @@ public class DarkroomView : Box {
     private GenericArray<Image> all_module_arrows = new GenericArray<Image> ();
     private GenericArray<Widget> all_module_cards = new GenericArray<Widget> ();
     private GenericArray<string> all_module_titles = new GenericArray<string> ();
+    private GenericArray<ToggleButton> all_mask_eyes = new GenericArray<ToggleButton> ();
+    private GenericArray<int> all_mask_eye_ids = new GenericArray<int> ();
 
     private double zoom_level = 1.0;
     private int zoom_step = 0; /* 0=Fit, 1=100%, 2=200% */
@@ -2344,7 +2346,7 @@ public class DarkroomView : Box {
         });
     }
 
-    private Box make_module_box (string title, bool enabled, out CheckButton chk, out Revealer rev, ResetCallback? on_reset = null, ResetCallback? on_add_instance = null) {
+    private Box make_module_box (string title, bool enabled, out CheckButton chk, out Revealer rev, ResetCallback? on_reset = null, ResetCallback? on_add_instance = null, int mask_mod_id = 0) {
         var outer = new Box (Orientation.VERTICAL, 0);
         outer.add_css_class ("card");
         outer.valign = Align.START;
@@ -2425,6 +2427,27 @@ public class DarkroomView : Box {
 
         hbox.append (chk);
         hbox.append (btn_toggle);
+        if (mask_mod_id > 0 && current_index >= 0 && current_index < items.length) {
+            var it_cur = items[current_index];
+            var cur_m = get_mask_by_id (it_cur, mask_mod_id);
+            bool has_m = (cur_m.type != 0 || cur_m.param_enabled);
+            var btn_hdr_eye = new ToggleButton ();
+            btn_hdr_eye.icon_name = "view-reveal-symbolic";
+            btn_hdr_eye.add_css_class ("flat");
+            btn_hdr_eye.can_focus = false;
+            btn_hdr_eye.focus_on_click = false;
+            btn_hdr_eye.tooltip_text = "Show / hide mask overlay (exclusive)";
+            btn_hdr_eye.visible = has_m;
+            btn_hdr_eye.active = has_m && (cur_m._show_mask != 0);
+            int cap_mid = mask_mod_id;
+            btn_hdr_eye.toggled.connect (() => {
+                if (updating_ui) return;
+                toggle_exclusive_mask_eye (cap_mid, btn_hdr_eye.active);
+            });
+            all_mask_eyes.add (btn_hdr_eye);
+            all_mask_eye_ids.add (cap_mid);
+            hbox.append (btn_hdr_eye);
+        }
         if (on_add_instance != null) {
             var btn_add = new Button.from_icon_name ("list-add-symbolic");
             btn_add.add_css_class ("flat");
@@ -2592,9 +2615,8 @@ public class DarkroomView : Box {
         drop.hexpand = true;
         int idx_map = (m.type == 5) ? 4 : ((m.type == 4) ? 5 : m.type);
         drop.selected = (uint) idx_map.clamp (0, 5);
-        var btn_show = new ToggleButton.with_label ("👁"); btn_show.active = (m._show_mask != 0); btn_show.tooltip_text = "Show mask overlay";
         var chk_inv = new CheckButton.with_label ("Inv"); chk_inv.active = m.inverted;
-        top.append (drop); top.append (btn_show); var btn_rm = new Button.from_icon_name ("edit-undo-symbolic"); btn_rm.add_css_class ("flat"); btn_rm.tooltip_text = "Reset Mask"; top.append (chk_inv); top.append (btn_rm); box.append (top);
+        top.append (drop); var btn_rm = new Button.from_icon_name ("edit-undo-symbolic"); btn_rm.add_css_class ("flat"); btn_rm.tooltip_text = "Reset Mask"; top.append (chk_inv); top.append (btn_rm); box.append (top);
 
         var sub = new Box (Orientation.VERTICAL, 4);
         sub.visible = (m.type != 0 || m.param_enabled);
@@ -2728,9 +2750,9 @@ public class DarkroomView : Box {
             sub.visible = (m.type != 0 || m.param_enabled);
             box_rad.visible = (m.type == 2); box_brush.visible = (m.type == 3); box_path.visible = (m.type == 5); box_p.visible = chk_p.active;
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
-            set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview ();
+            set_mask_for_module (items[current_index], mod_id, m); sync_m (m); refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview ();
         });
-        chk_p.toggled.connect (() => { if (!updating_ui) { m = get_mask_by_id (items[current_index], mod_id); m.param_enabled = chk_p.active; if (!m.param_enabled && m.type == 4) m.type = 0; box_p.visible = m.param_enabled; sub.visible = (m.type != 0 || m.param_enabled); active_mask_module = sub.visible ? mod_id : 0; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
+        chk_p.toggled.connect (() => { if (!updating_ui) { m = get_mask_by_id (items[current_index], mod_id); m.param_enabled = chk_p.active; if (!m.param_enabled && m.type == 4) m.type = 0; box_p.visible = m.param_enabled; sub.visible = (m.type != 0 || m.param_enabled); active_mask_module = sub.visible ? mod_id : 0; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         drop_c.notify["selected"].connect (() => { if (!updating_ui) { m.combine_mode = (int) drop_c.selected; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         chk_hz.toggled.connect (() => { if (!updating_ui) {
             double keep_s = (side_scroll != null) ? side_scroll.vadjustment.value : last_panel_scroll;
@@ -2751,15 +2773,6 @@ public class DarkroomView : Box {
                 return false;
             });
         } });
-        btn_show.toggled.connect (() => {
-            if (updating_ui || current_index < 0) return;
-            active_mask_module = mod_id;
-            var cur = get_mask_by_id (items[current_index], mod_id);
-            cur._show_mask = btn_show.active ? 1 : 0;
-            m = cur;
-            set_mask_for_module (items[current_index], mod_id, cur);
-            rerender_preview ();
-        });
         btn_rm.clicked.connect (() => { var f = PhotoLabEngine.ModuleMask (); f.opacity = 1.0f; f.rad_cx = 0.5f; f.rad_cy = 0.5f; f.rad_rx = 0.3f; f.rad_ry = 0.3f; f.rad_feather = 0.35f; f.grad_x1 = 0.5f; f.grad_y1 = 0.25f; f.grad_x2 = 0.5f; f.grad_y2 = 0.75f; f.brush_hardness = 0.5f; f.path_feather = 0.08f; f.luma_max = 1.0f; f.luma_feather = 0.15f; f.hz_center = 210.0f; f.hz_width = 35.0f; f.hz_feather = 0.25f; set_mask_for_module (items[current_index], mod_id, f); items[current_index].is_edited = true; items[current_index].save_sidecar (); rebuild_module_panels (); rerender_preview (); });
         chk_inv.toggled.connect (() => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.inverted = chk_inv.active; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         box.map.connect (() => {
@@ -2775,20 +2788,13 @@ public class DarkroomView : Box {
             }
         });
         box.unmap.connect (() => {
-            if (active_mask_module == mod_id) active_mask_module = 0;
             if (current_index >= 0 && current_index < items.length) {
                 var cur = get_mask_by_id (items[current_index], mod_id);
-                if (cur._show_mask != 0 || btn_show.active) {
-                    updating_ui = true;
-                    btn_show.active = false;
-                    updating_ui = false;
-                    cur._show_mask = 0;
-                    set_mask_for_module (items[current_index], mod_id, cur);
-                    rerender_preview ();
-                } else {
-                    canvas.queue_draw ();
-                }
+                if (active_mask_module == mod_id && cur._show_mask == 0) active_mask_module = 0;
+            } else if (active_mask_module == mod_id) {
+                active_mask_module = 0;
             }
+            canvas.queue_draw ();
         });
         return box;
     }
@@ -2799,6 +2805,48 @@ public class DarkroomView : Box {
         var res = get_active_mask (it);
         active_mask_module = saved;
         return res;
+    }
+
+    private bool module_has_mask (LabItem it, int mod_id) {
+        var m = get_mask_by_id (it, mod_id);
+        return (m.type != 0 || m.param_enabled);
+    }
+
+    private void refresh_mask_eye_visibility (int mod_id) {
+        if (current_index < 0 || current_index >= items.length) return;
+        var it = items[current_index];
+        bool has_m = module_has_mask (it, mod_id);
+        var m = get_mask_by_id (it, mod_id);
+        for (int i = 0; i < all_mask_eye_ids.length; i++) {
+            if (all_mask_eye_ids[i] == mod_id) {
+                all_mask_eyes[i].visible = has_m;
+                updating_ui = true;
+                all_mask_eyes[i].active = has_m && (m._show_mask != 0);
+                updating_ui = false;
+            }
+        }
+    }
+
+    private void toggle_exclusive_mask_eye (int mod_id, bool show) {
+        if (current_index < 0 || current_index >= items.length) return;
+        var it = items[current_index];
+        int[] base_ids = { 1, 2, 3, 4, 5, 6 };
+        foreach (int bid in base_ids) {
+            var bm = get_mask_by_id (it, bid);
+            bm._show_mask = (show && bid == mod_id) ? 1 : 0;
+            set_mask_for_module (it, bid, bm);
+        }
+        for (int ei = 0; ei < it.extra_layers.length; ei++) {
+            int eid = 100 + ei;
+            it.extra_layers[ei].mask._show_mask = (show && eid == mod_id) ? 1 : 0;
+        }
+        updating_ui = true;
+        for (int i = 0; i < all_mask_eye_ids.length; i++) {
+            all_mask_eyes[i].active = (show && all_mask_eye_ids[i] == mod_id);
+        }
+        updating_ui = false;
+        active_mask_module = show ? mod_id : 0;
+        rerender_preview ();
     }
 
 
@@ -2812,7 +2860,7 @@ public class DarkroomView : Box {
             string kname = (k == 1) ? "Exposure" : (k == 2) ? "AgX Tone" : (k == 3) ? "Local Contrast" : (k == 4) ? "Denoise" : (k == 6) ? "Color Balance" : "Sharpen";
             CheckButton chk_ex;
             Revealer rev_ex;
-            var m_ex = make_module_box (@"  ↳ + $kname #$(inst_num)", it.extra_layers[idx].enabled, out chk_ex, out rev_ex, () => remove_extra_instance (it, idx));
+            var m_ex = make_module_box (@"  ↳ + $kname #$(inst_num)", it.extra_layers[idx].enabled, out chk_ex, out rev_ex, () => remove_extra_instance (it, idx), null, 100 + idx);
             chk_ex.toggled.connect (() => { it.extra_layers[idx].enabled = chk_ex.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
             var b_ex = new Box (Orientation.VERTICAL, 6);
             if (k == 1) {
@@ -2892,6 +2940,8 @@ public class DarkroomView : Box {
         all_module_arrows.remove_range (0, all_module_arrows.length);
         all_module_cards.remove_range (0, all_module_cards.length);
         all_module_titles.remove_range (0, all_module_titles.length);
+        all_mask_eyes.remove_range (0, all_mask_eyes.length);
+        all_mask_eye_ids.remove_range (0, all_mask_eye_ids.length);
         double saved_vscroll = last_panel_scroll;
         restoring_scroll = true;
         if (canvas != null) canvas.grab_focus ();
@@ -3124,7 +3174,7 @@ public class DarkroomView : Box {
 
         /* 1. Exposure */
         CheckButton chk_exp; Revealer rev_exp;
-        var m_exp = make_module_box ("5. Exposure", it.params.exp_enabled, out chk_exp, out rev_exp, () => { it.params.exp_enabled = true; it.params.exp_ev = 0.0f; it.params.exp_highlights = 0.0f; it.params.exp_shadows = 0.0f; it.params.exp_black = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 1));
+        var m_exp = make_module_box ("5. Exposure", it.params.exp_enabled, out chk_exp, out rev_exp, () => { it.params.exp_enabled = true; it.params.exp_ev = 0.0f; it.params.exp_highlights = 0.0f; it.params.exp_shadows = 0.0f; it.params.exp_black = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 1), 1);
         chk_exp.toggled.connect (() => { it.params.exp_enabled = chk_exp.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_exp = new Box (Orientation.VERTICAL, 6);
         b_exp.append (make_slider_row ("Exposure (EV)", -4.0, 4.0, 0.05, it.params.exp_ev, (v) => { it.params.exp_ev = (float) v; }));
@@ -3138,7 +3188,7 @@ public class DarkroomView : Box {
 
         /* 2. AgX Tone Mapping */
         CheckButton chk_agx; Revealer rev_agx;
-        var m_agx = make_module_box ("6. AgX Tone Mapping", it.params.agx_enabled, out chk_agx, out rev_agx, () => { it.params.agx_enabled = true; it.params.agx_contrast = 1.06f; it.params.agx_white_ev = 4.0f; it.params.agx_black_ev = -8.0f; it.params.agx_punch = 0.22f; it.params.agx_shoulder = 0.50f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); });
+        var m_agx = make_module_box ("6. AgX Tone Mapping", it.params.agx_enabled, out chk_agx, out rev_agx, () => { it.params.agx_enabled = true; it.params.agx_contrast = 1.06f; it.params.agx_white_ev = 4.0f; it.params.agx_black_ev = -8.0f; it.params.agx_punch = 0.22f; it.params.agx_shoulder = 0.50f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, null, 2);
         chk_agx.toggled.connect (() => { it.params.agx_enabled = chk_agx.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_agx = new Box (Orientation.VERTICAL, 6);
         var btn_auto_agx = new Button.with_label ("Auto Range (Black / White EV)");
@@ -3164,7 +3214,7 @@ public class DarkroomView : Box {
 
         /* 4. Color Balance */
         CheckButton chk_cb; Revealer rev_cb;
-        var m_cb = make_module_box ("7. Color Balance", it.params.cb_enabled, out chk_cb, out rev_cb, () => { it.params.cb_enabled = false; it.params.cb_vibrance = 0.0f; it.params.cb_saturation = 0.0f; it.params.cb_shadows_warm = 0.0f; it.params.cb_highlights_warm = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 6));
+        var m_cb = make_module_box ("7. Color Balance", it.params.cb_enabled, out chk_cb, out rev_cb, () => { it.params.cb_enabled = false; it.params.cb_vibrance = 0.0f; it.params.cb_saturation = 0.0f; it.params.cb_shadows_warm = 0.0f; it.params.cb_highlights_warm = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 6), 6);
         chk_cb.toggled.connect (() => { it.params.cb_enabled = chk_cb.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_cb = new Box (Orientation.VERTICAL, 6);
         b_cb.append (make_slider_row ("Vibrance", -1.0, 1.0, 0.05, it.params.cb_vibrance, (v) => { it.params.cb_vibrance = (float) v; }));
@@ -3178,7 +3228,7 @@ public class DarkroomView : Box {
 
         /* 8. Local Contrast */
         CheckButton chk_lc; Revealer rev_lc;
-        var m_lc = make_module_box ("8. Local Contrast", it.params.lc_enabled, out chk_lc, out rev_lc, () => { it.params.lc_enabled = true; it.params.lc_amount = 0.25f; it.params.lc_radius = 25.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 3));
+        var m_lc = make_module_box ("8. Local Contrast", it.params.lc_enabled, out chk_lc, out rev_lc, () => { it.params.lc_enabled = true; it.params.lc_amount = 0.25f; it.params.lc_radius = 25.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 3), 4);
         chk_lc.toggled.connect (() => { it.params.lc_enabled = chk_lc.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_lc = new Box (Orientation.VERTICAL, 6);
         b_lc.append (make_slider_row ("Clarity / Amount", -2.5, 2.5, 0.05, it.params.lc_amount, (v) => { it.params.lc_amount = (float) v; }));
@@ -3190,7 +3240,7 @@ public class DarkroomView : Box {
 
         /* 9. Denoise */
         CheckButton chk_dn; Revealer rev_dn;
-        var m_dn = make_module_box ("9. Denoise", it.params.denoise_enabled, out chk_dn, out rev_dn, () => { it.params.denoise_enabled = true; it.params.denoise_luma = 0.12f; it.params.denoise_chroma = 0.18f; it.params.denoise_blotches = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 4));
+        var m_dn = make_module_box ("9. Denoise", it.params.denoise_enabled, out chk_dn, out rev_dn, () => { it.params.denoise_enabled = true; it.params.denoise_luma = 0.12f; it.params.denoise_chroma = 0.18f; it.params.denoise_blotches = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 4), 3);
         chk_dn.toggled.connect (() => { it.params.denoise_enabled = chk_dn.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_dn = new Box (Orientation.VERTICAL, 6);
         b_dn.append (make_slider_row ("Luma Denoise", 0.0, 1.0, 0.02, it.params.denoise_luma, (v) => { it.params.denoise_luma = (float) v; }));
@@ -3202,7 +3252,7 @@ public class DarkroomView : Box {
 
         /* 10. Sharpen */
         CheckButton chk_sh; Revealer rev_sh;
-        var m_sh = make_module_box ("10. Sharpen", it.params.sharp_enabled, out chk_sh, out rev_sh, () => { it.params.sharp_enabled = true; it.params.sharp_amount = 0.45f; it.params.sharp_radius = 1.2f; it.params.sharp_threshold = 0.015f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 5));
+        var m_sh = make_module_box ("10. Sharpen", it.params.sharp_enabled, out chk_sh, out rev_sh, () => { it.params.sharp_enabled = true; it.params.sharp_amount = 0.45f; it.params.sharp_radius = 1.2f; it.params.sharp_threshold = 0.015f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, () => add_extra_instance (it, 5), 5);
         chk_sh.toggled.connect (() => { it.params.sharp_enabled = chk_sh.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_sh = new Box (Orientation.VERTICAL, 6);
         b_sh.append (make_slider_row ("Amount", 0.0, 2.0, 0.05, it.params.sharp_amount, (v) => { it.params.sharp_amount = (float) v; }));
