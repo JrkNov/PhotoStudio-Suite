@@ -1332,7 +1332,9 @@ public class DarkroomView : Box {
             rerender_preview ();
             if (zoom_level > 1.15 && full_buf != null) trigger_full_res_worker ();
             it.is_edited = true; it.save_sidecar ();
-            if (rendered_surface != null && !btn_clip.active && !btn_before.active) sync_item_live_thumb (it, rendered_surface);
+            bool any_mask_vis = (it.params.exp_mask._show_mask != 0 || it.params.agx_mask._show_mask != 0 || it.params.cb_mask._show_mask != 0 || it.params.lc_mask._show_mask != 0 || it.params.denoise_mask._show_mask != 0 || it.params.sharp_mask._show_mask != 0);
+            for (int ei = 0; ei < it.extra_layers.length; ei++) if (it.extra_layers[ei].mask._show_mask != 0) any_mask_vis = true;
+            if (rendered_surface != null && !btn_clip.active && !btn_before.active && !any_mask_vis) sync_item_live_thumb (it, rendered_surface);
             return false;
         });
     }
@@ -2690,9 +2692,9 @@ public class DarkroomView : Box {
             cr.rectangle (x0, 1, double.max (2.0, x1 - x0), h - 2); cr.stroke (); double mid = (x0 + x1) * 0.5; cr.move_to (mid, 0); cr.line_to (mid, h); cr.stroke ();
         });
         box_p.append (jz_bar);
-        box_p.append (make_slider_row ("Jz Min", 0.0, 1.0, 0.02, m.luma_min, (v) => { m.luma_min = (float) v; jz_bar.queue_draw (); sync_m (m); }));
-        box_p.append (make_slider_row ("Jz Max", 0.0, 1.0, 0.02, m.luma_max, (v) => { m.luma_max = (float) v; jz_bar.queue_draw (); sync_m (m); }));
-        box_p.append (make_slider_row ("Jz Feather", 0.01, 0.50, 0.01, m.luma_feather, (v) => { m.luma_feather = (float) v; jz_bar.queue_draw (); sync_m (m); }));
+        box_p.append (make_slider_row ("Jz Min", 0.0, 1.0, 0.02, m.luma_min, (v) => { m.luma_min = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); }));
+        box_p.append (make_slider_row ("Jz Max", 0.0, 1.0, 0.02, m.luma_max, (v) => { m.luma_max = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); }));
+        box_p.append (make_slider_row ("Jz Feather", 0.01, 0.50, 0.01, m.luma_feather, (v) => { m.luma_feather = (float) v; jz_bar.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); }));
         var chk_hz = new CheckButton.with_label ("Hue (hz) Filter"); chk_hz.active = m.hz_enabled; box_p.append (chk_hz);
         var box_hz = new Box (Orientation.VERTICAL, 4); box_hz.visible = m.hz_enabled;
         var hz_ring = new DrawingArea ();
@@ -2702,7 +2704,7 @@ public class DarkroomView : Box {
         hz_ring.set_draw_func ((area, cr, w, h) => { draw_hue_ring (cr, w, h, m); });
         var row_c = make_slider_row ("Hue Center", 0.0, 360.0, 1.0, m.hz_center, (v) => { m.hz_center = (float) v; hz_ring.queue_draw (); sync_m (m); });
         var row_w = make_slider_row ("Hue Width", 2.0, 180.0, 1.0, m.hz_width, (v) => { m.hz_width = (float) v; hz_ring.queue_draw (); sync_m (m); });
-        var row_f = make_slider_row ("Hue Feather", 0.01, 1.0, 0.02, m.hz_feather, (v) => { m.hz_feather = (float) v; hz_ring.queue_draw (); sync_m (m); });
+        var row_f = make_slider_row ("Hue Feather", 0.01, 1.0, 0.02, m.hz_feather, (v) => { m.hz_feather = (float) v; hz_ring.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); });
         Scale? sc_c = null; Scale? sc_w = null;
         for (Widget? c = row_c.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_c = (Scale) c; }
         for (Widget? c = row_w.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_w = (Scale) c; }
@@ -2847,6 +2849,9 @@ public class DarkroomView : Box {
         updating_ui = false;
         active_mask_module = show ? mod_id : 0;
         rerender_preview ();
+        if (!show && rendered_surface != null && !btn_clip.active && !btn_before.active) {
+            sync_item_live_thumb (it, rendered_surface);
+        }
     }
 
 
@@ -5969,14 +5974,17 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
     }
     free(path_sx);
     free(path_sy);
-    if (m->mask_blur > 0.5f) {
+    bool has_param = (m->param_enabled != 0) || (m->type == PL_MASK_LUMA_RANGE);
+    float eff_blur = m->mask_blur;
+    if (has_param && eff_blur < 2.2f) eff_blur = 2.2f;
+    if (eff_blur > 0.5f) {
         int dw = w / 2, dh = h / 2;
         if (dw > 32 && dh > 32) {
             float *small = (float*)malloc((size_t)dw * dh * sizeof(float));
             float *tmp = (float*)malloc((size_t)dw * dh * sizeof(float));
             if (small && tmp) {
                 for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) small[y * dw + x] = map[(y * 2) * w + (x * 2)];
-                int rad = (int)clampf_m(m->mask_blur * ((float)dw / 700.0f), 1.0f, 60.0f);
+                int rad = (int)clampf_m(eff_blur * ((float)dw / 700.0f), 1.0f, 60.0f);
                 box_blur_1ch(small, tmp, dw, dh, rad);
                 #pragma omp parallel for
                 for (int y = 0; y < h; y++) {
