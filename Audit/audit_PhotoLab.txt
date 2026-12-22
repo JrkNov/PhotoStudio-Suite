@@ -2597,8 +2597,8 @@ public class DarkroomView : Box {
         sub.visible = (m.type != 0 || m.param_enabled);
 
         var box_rad = new Box (Orientation.VERTICAL, 4); box_rad.visible = (m.type == 2);
-        var row_ew = make_slider_row ("Ellipse Width", 0.03, 1.50, 0.01, m.rad_rx, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_active_mask (items[current_index]); m.rad_rx = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } });
-        var row_eh = make_slider_row ("Ellipse Height", 0.03, 1.50, 0.01, m.rad_ry, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_active_mask (items[current_index]); m.rad_ry = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } });
+        var row_ew = make_slider_row ("Ellipse Width", 0.03, 1.50, 0.01, m.rad_rx, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_rx = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } });
+        var row_eh = make_slider_row ("Ellipse Height", 0.03, 1.50, 0.01, m.rad_ry, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_ry = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } });
         if (mod_id == active_mask_module) {
             active_rad_rx_scale = row_ew.get_last_child () as Scale;
             active_rad_rx_lbl = (row_ew.get_first_child () as Box).get_last_child () as Label;
@@ -2607,8 +2607,8 @@ public class DarkroomView : Box {
         }
         box_rad.append (row_ew);
         box_rad.append (row_eh);
-        box_rad.append (make_slider_row ("Ellipse Rotation", -180.0, 180.0, 1.0, m.rad_angle, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_active_mask (items[current_index]); m.rad_angle = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } }));
-        box_rad.append (make_slider_row ("Ellipse Feather", 0.02, 1.0, 0.02, m.rad_feather, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_active_mask (items[current_index]); m.rad_feather = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } }));
+        box_rad.append (make_slider_row ("Ellipse Rotation", -180.0, 180.0, 1.0, m.rad_angle, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_angle = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } }));
+        box_rad.append (make_slider_row ("Ellipse Feather", 0.02, 1.0, 0.02, m.rad_feather, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_feather = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } }));
         sub.append (box_rad);
 
         var box_brush = new Box (Orientation.VERTICAL, 4); box_brush.visible = (m.type == 3);
@@ -2617,7 +2617,7 @@ public class DarkroomView : Box {
         var row_ba = new Box (Orientation.HORIZONTAL, 4);
         var btn_ub = new Button.with_label ("Undo Stroke"); btn_ub.hexpand = true;
         btn_ub.clicked.connect (() => {
-            var cur = get_active_mask (items[current_index]);
+            var cur = get_mask_by_id (items[current_index], mod_id);
             unowned float[] br = (float[]) (&cur.brush_r);
             int k = cur.brush_count - 1;
             while (k >= 0 && br[k] > 0.0f) k--;
@@ -2634,7 +2634,7 @@ public class DarkroomView : Box {
         var row_pa = new Box (Orientation.HORIZONTAL, 4);
         var btn_up = new Button.with_label ("Undo Point"); btn_up.hexpand = true;
         btn_up.clicked.connect (() => {
-            var cur = get_active_mask (items[current_index]);
+            var cur = get_mask_by_id (items[current_index], mod_id);
             if (cur.path_count > 0) { cur.path_count--; m = cur; set_mask_for_module (items[current_index], mod_id, cur); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); }
         });
         var btn_cp = new Button.with_label ("Clear Path"); btn_cp.hexpand = true;
@@ -2727,13 +2727,13 @@ public class DarkroomView : Box {
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
             set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview ();
         });
-        chk_p.toggled.connect (() => { if (!updating_ui) { m = get_active_mask (items[current_index]); m.param_enabled = chk_p.active; if (!m.param_enabled && m.type == 4) m.type = 0; box_p.visible = m.param_enabled; sub.visible = (m.type != 0 || m.param_enabled); active_mask_module = sub.visible ? mod_id : 0; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
+        chk_p.toggled.connect (() => { if (!updating_ui) { m = get_mask_by_id (items[current_index], mod_id); m.param_enabled = chk_p.active; if (!m.param_enabled && m.type == 4) m.type = 0; box_p.visible = m.param_enabled; sub.visible = (m.type != 0 || m.param_enabled); active_mask_module = sub.visible ? mod_id : 0; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         drop_c.notify["selected"].connect (() => { if (!updating_ui) { m.combine_mode = (int) drop_c.selected; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         chk_hz.toggled.connect (() => { if (!updating_ui) {
             double keep_s = (side_scroll != null) ? side_scroll.vadjustment.value : last_panel_scroll;
             last_panel_scroll = keep_s;
             restoring_scroll = true;
-            m = get_active_mask (items[current_index]);
+            m = get_mask_by_id (items[current_index], mod_id);
             m.hz_enabled = chk_hz.active;
             box_hz.visible = m.hz_enabled;
             set_mask_for_module (items[current_index], mod_id, m);
@@ -2751,7 +2751,7 @@ public class DarkroomView : Box {
         btn_show.toggled.connect (() => {
             if (updating_ui || current_index < 0) return;
             active_mask_module = mod_id;
-            var cur = get_active_mask (items[current_index]);
+            var cur = get_mask_by_id (items[current_index], mod_id);
             cur._show_mask = btn_show.active ? 1 : 0;
             m = cur;
             set_mask_for_module (items[current_index], mod_id, cur);
