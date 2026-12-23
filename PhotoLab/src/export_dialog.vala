@@ -503,6 +503,22 @@ public class ExportDialog : Adw.Window {
                     }
                 } catch (Error e) {}
             }
+            if (sp.has_suffix (".xmp") && !has_gps) {
+                string xml2 = "";
+                if (FileUtils.get_contents (sp, out xml2) && xml2 != "") {
+                    int la0 = xml2.index_of ("exif:GPSLatitude=\"");
+                    int lo0 = xml2.index_of ("exif:GPSLongitude=\"");
+                    if (la0 >= 0 && lo0 >= 0) {
+                        int la1 = xml2.index_of_char ('"', la0 + 18);
+                        int lo1 = xml2.index_of_char ('"', lo0 + 19);
+                        if (la1 > la0 && lo1 > lo0) {
+                            double xla = parse_xmp_coord_ed (xml2.substring (la0 + 18, la1 - la0 - 18));
+                            double xlo = parse_xmp_coord_ed (xml2.substring (lo0 + 19, lo1 - lo0 - 19));
+                            if (Math.fabs (xla) > 1e-6 || Math.fabs (xlo) > 1e-6) { glat = xla; glon = xlo; has_gps = true; }
+                        }
+                    }
+                }
+            }
             try {
                 var m = new GExiv2.Metadata ();
                 m.open_path (sp);
@@ -550,6 +566,26 @@ public class ExportDialog : Adw.Window {
         } catch (Error e) {}
     }
 
+    private static double parse_num_inv_ed (string s) {
+        string t = s.strip ();
+        int dot = t.index_of_char ('.');
+        if (dot < 0) dot = t.index_of_char (',');
+        if (dot < 0) return (double) int64.parse (t);
+        double w = (double) int64.parse (t.substring (0, dot));
+        string fs = t.substring (dot + 1);
+        double f = 0.0, d = 10.0;
+        for (int i = 0; i < fs.length && fs[i].isdigit (); i++) { f += (double) (fs[i] - '0') / d; d *= 10.0; }
+        return w + f;
+    }
+    private static double parse_xmp_coord_ed (string raw) {
+        string t = raw.strip ();
+        if (t.length < 3) return 0.0;
+        char h = t[t.length - 1];
+        double sg = (h == 'S' || h == 's' || h == 'W' || h == 'w') ? -1.0 : 1.0;
+        if (h.isalpha ()) t = t.substring (0, t.length - 1);
+        int c = t.index_of_char (',');
+        return (c > 0) ? sg * (parse_num_inv_ed (t.substring (0, c)) + parse_num_inv_ed (t.substring (c + 1)) / 60.0) : sg * parse_num_inv_ed (t);
+    }
     private void update_name_preview () {
         string sample = (export_items.length > 0) ? Path.get_basename (export_items[0].file_path) : "2026-10-11_08-30-03.cr3";
         int dot = sample.last_index_of_char ('.');

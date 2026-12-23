@@ -761,6 +761,13 @@ public class LibraryGridView : Box {
                         foreach (var kn in known_nodes) {
                             if (kn.full_path == clean_t) { tid = kn.id; break; }
                         }
+                        if (tid == 0 && !clean_t.contains ("/")) {
+                            int matches = 0; int64 found_id = 0;
+                            foreach (var kn in known_nodes) {
+                                if (kn.name == clean_t) { found_id = kn.id; matches++; }
+                            }
+                            if (matches == 1) tid = found_id;
+                        }
                     }
                     if (tid > 0) db.assign_tag_to_photos (tid, pid_arr);
                 }
