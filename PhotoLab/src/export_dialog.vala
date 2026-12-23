@@ -505,15 +505,49 @@ public class ExportDialog : Adw.Window {
                 dm.save_file (dst_path);
             }
 
+            // Pokud GExiv2 nenasel tagy v .xmp, nacteme je primo z XML sidecaru
+            foreach (unowned string xp_direct in new string[] { it.file_path + ".xmp", base2 + ".xmp" }) {
+                if (!FileUtils.test (xp_direct, FileTest.EXISTS)) continue;
+                string xml = "";
+                if (FileUtils.get_contents (xp_direct, out xml) && xml != "") {
+                    foreach (unowned string bname in new string[] { "lr:hierarchicalSubject", "dc:subject" }) {
+                        int p0 = xml.index_of ("<" + bname);
+                        int p1 = (p0 >= 0) ? xml.index_of ("</" + bname + ">", p0) : -1;
+                        if (p0 >= 0 && p1 > p0) {
+                            string sub = xml.substring (p0, p1 - p0);
+                            int cur = 0;
+                            while (true) {
+                                int li0 = sub.index_of ("<rdf:li", cur);
+                                if (li0 < 0) break;
+                                int gt = sub.index_of_char ('>', li0);
+                                int li1 = (gt > 0) ? sub.index_of ("</rdf:li>", gt) : -1;
+                                if (gt < 0 || li1 < 0) break;
+                                string val = sub.substring (gt + 1, li1 - gt - 1).strip ();
+                                if (val != "") {
+                                    if (bname == "lr:hierarchicalSubject" && !(val in found_hier)) found_hier += val;
+                                    if (bname == "dc:subject" && !(val in found_flat)) found_flat += val;
+                                }
+                                cur = li1 + 9;
+                            }
+                        }
+                    }
+                }
+            }
+
             if (found_flat.length > 0 || found_hier.length > 0) {
                 string[] cmd = { "exiv2", "-M", "del Xmp.dc.subject", "-M", "del Xmp.lr.hierarchicalSubject", "-M", "del Iptc.Application2.Keywords" };
                 foreach (unowned string kw in found_flat) {
-                    string c = kw.strip ();
-                    if (c != "") { cmd += "-M"; cmd += @"add Xmp.dc.subject $c"; cmd += "-M"; cmd += @"add Iptc.Application2.Keywords $c"; }
+                    string c = kw.strip ().replace ("\"", "\\\"");
+                    if (c != "") {
+                        cmd += "-M"; cmd += @"set Xmp.dc.subject XmpBag \"$c\"";
+                        cmd += "-M"; cmd += @"add Iptc.Application2.Keywords $c";
+                    }
                 }
                 foreach (unowned string hk in found_hier) {
-                    string c = hk.strip ();
-                    if (c != "") { cmd += "-M"; cmd += @"add Xmp.lr.hierarchicalSubject $c"; }
+                    string c = hk.strip ().replace ("\"", "\\\"");
+                    if (c != "") {
+                        cmd += "-M"; cmd += @"set Xmp.lr.hierarchicalSubject XmpBag \"$c\"";
+                    }
                 }
                 cmd += "-M"; cmd += @"set Xmp.xmp.Rating $(it.rating)";
                 cmd += dst_path;
