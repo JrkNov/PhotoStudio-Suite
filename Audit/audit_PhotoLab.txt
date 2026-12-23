@@ -291,6 +291,10 @@ public class DarkroomView : Box {
     private CheckButton? current_module_chk = null;
     private GenericArray<Revealer> all_module_revealers = new GenericArray<Revealer> ();
     private GenericArray<Image> all_module_arrows = new GenericArray<Image> ();
+    private struct UndoSnap { public PhotoLabEngine.Params p; public PhotoLabEngine.ExtraLayer[] l; }
+    private GenericArray<UndoSnap?> undo_stack = new GenericArray<UndoSnap?> ();
+    private int undo_idx = -1;
+    private bool in_undo = false;
     private GenericArray<Widget> all_module_cards = new GenericArray<Widget> ();
     private GenericArray<string> all_module_titles = new GenericArray<string> ();
     private GenericArray<ToggleButton> all_mask_eyes = new GenericArray<ToggleButton> ();
@@ -1316,7 +1320,25 @@ public class DarkroomView : Box {
         }
     }
 
+    private void push_undo (LabItem it) {
+        if (in_undo) return;
+        if (undo_idx != current_index) { undo_stack.remove_range (0, undo_stack.length); undo_idx = current_index; }
+        it.sync_layers_to_params ();
+        PhotoLabEngine.ExtraLayer[] lc = new PhotoLabEngine.ExtraLayer[it.extra_layers.length];
+        for (int i = 0; i < it.extra_layers.length; i++) lc[i] = it.extra_layers[i];
+        if (undo_stack.length >= 25) undo_stack.remove_index (0);
+        undo_stack.add (UndoSnap () { p = it.params, l = (owned) lc });
+    }
+    private void do_undo () {
+        if (current_index < 0 || undo_idx != current_index || undo_stack.length == 0) return;
+        var sn = undo_stack[undo_stack.length - 1]; undo_stack.remove_index (undo_stack.length - 1);
+        if (sn == null) return;
+        in_undo = true; var it = items[current_index]; it.params = sn.p; it.extra_layers = sn.l;
+        it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
+        rebuild_module_panels (); rerender_preview (); in_undo = false;
+    }
     private void schedule_live_update (LabItem it) {
+        if (!in_undo && render_timer_id == 0 && save_timer_id == 0) push_undo (it);
         it.is_edited = true;
         if (!updating_ui && preset_drop != null && preset_drop.selected != 0) {
             updating_ui = true;
@@ -2165,6 +2187,7 @@ public class DarkroomView : Box {
             selective_paste_modules ();
             return true;
         }
+        if (ctrl && (keyval == Gdk.Key.z || keyval == Gdk.Key.Z)) { do_undo (); return true; }
         if (ctrl && (keyval == Gdk.Key.s || keyval == Gdk.Key.S) && current_index >= 0 && current_index < items.length) {
             var it = items[current_index];
             it.is_edited = true;
@@ -3199,7 +3222,7 @@ public class DarkroomView : Box {
 
         /* 2. AgX Tone Mapping */
         CheckButton chk_agx; Revealer rev_agx;
-        var m_agx = make_module_box ("6. AgX Tone Mapping", it.params.agx_enabled, out chk_agx, out rev_agx, () => { it.params.agx_enabled = true; it.params.agx_contrast = 1.06f; it.params.agx_white_ev = 4.0f; it.params.agx_black_ev = -8.0f; it.params.agx_punch = 0.22f; it.params.agx_shoulder = 0.50f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, null, 2);
+        var m_agx = make_module_box ("6. AgX Tone Mapping", it.params.agx_enabled, out chk_agx, out rev_agx, () => { it.params.agx_enabled = true; it.params.agx_contrast = 1.06f; it.params.agx_white_ev = 4.0f; it.params.agx_black_ev = -8.0f; it.params.agx_punch = 0.22f; it.params.agx_shoulder = 0.50f; it.params.agx_vignette = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); }, null, 2);
         chk_agx.toggled.connect (() => { it.params.agx_enabled = chk_agx.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
         var b_agx = new Box (Orientation.VERTICAL, 6);
         var btn_auto_agx = new Button.with_label ("Auto Range (Black / White EV)");
@@ -3218,6 +3241,7 @@ public class DarkroomView : Box {
         b_agx.append (make_slider_row ("White Relative EV", 1.0, 6.5, 0.1, it.params.agx_white_ev, (v) => { it.params.agx_white_ev = (float) v; }));
         b_agx.append (make_slider_row ("Black Relative EV", -12.0, -2.0, 0.2, it.params.agx_black_ev, (v) => { it.params.agx_black_ev = (float) v; }));
         b_agx.append (make_slider_row ("Saturation Punch", 0.0, 1.0, 0.02, it.params.agx_punch, (v) => { it.params.agx_punch = (float) v; }));
+        b_agx.append (make_slider_row ("Vignette", -1.0, 0.5, 0.02, it.params.agx_vignette, (v) => { it.params.agx_vignette = (float) v; }));
         b_agx.append (make_mask_controls (2, it.params.agx_mask, (m) => { it.params.agx_mask = m; }));
         rev_agx.set_child (b_agx);
         side_box.append (m_agx);
@@ -3724,6 +3748,7 @@ void pl_params_init_defaults(PlParams *p) {
     p->agx_black_ev = -10.0f;
     p->agx_punch = 0.22f;
     p->agx_shoulder = 0.50f;
+    p->agx_vignette = 0.0f;
     init_default_mask(&p->agx_mask);
     p->lc_enabled = false;
     p->lc_amount = 0.25f;
@@ -4863,11 +4888,15 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 if (mw <= 0.001f) continue;
 
                 if (p->lc_amount < 0.0f) {
-                    /* Zaporne Clarity = prime mekke prolnuti s rozostrenym okolim (zadne deleni nulou v ocich/stinech!) */
-                    float blend = (-p->lc_amount) * 0.65f * mw;
-                    *(px + 0) = clampf(r + (*(bl + 0) - r) * blend, 0.0f, 1.0f);
-                    *(px + 1) = clampf(g + (*(bl + 1) - g) * blend, 0.0f, 1.0f);
-                    *(px + 2) = clampf(b + (*(bl + 2) - b) * blend, 0.0f, 1.0f);
+                    float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
+                    float detail = luma - bl_l;
+                    float edge_keep = 1.0f / (1.0f + fabsf(detail) * 14.0f);
+                    float bld = 0.78f * (1.0f - expf(p->lc_amount * 0.85f)) * edge_keep * mw;
+                    float new_l = fmaxf(luma - detail * bld, 0.0f);
+                    float gain = (luma > 1e-5f) ? (new_l / luma) : 1.0f;
+                    *(px + 0) = clampf(r * gain, 0.0f, 1.0f);
+                    *(px + 1) = clampf(g * gain, 0.0f, 1.0f);
+                    *(px + 2) = clampf(b * gain, 0.0f, 1.0f);
                 } else {
                     if (luma <= 0.008f) continue;
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
@@ -5195,6 +5224,22 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
     run_tone_and_detail_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params);
     apply_extra_layers_filtered_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, false);
     pl_cl_end_frame(work, w, h);
+
+    if (params->agx_enabled && fabsf(params->agx_vignette) > 0.005f) {
+        float vig = clampf(params->agx_vignette, -1.0f, 0.6f);
+        float cx_v = (float)w * 0.5f, cy_v = (float)h * 0.5f;
+        float inv_rx = 1.0f / fmaxf(cx_v, 1.0f), inv_ry = 1.0f / fmaxf(cy_v, 1.0f);
+        #pragma omp parallel for collapse(2)
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float dx = ((float)x - cx_v) * inv_rx, dy = ((float)y - cy_v) * inv_ry;
+                float t = clampf((dx * dx + dy * dy - 0.18f) / 1.45f, 0.0f, 1.0f);
+                float gain = powf(2.0f, vig * (t * t * (3.0f - 2.0f * t)) * 1.65f);
+                float *px = work + ((size_t)y * (size_t)w + (size_t)x) * 4;
+                px[0] *= gain; px[1] *= gain; px[2] *= gain;
+            }
+        }
+    }
 
     float cx0 = params->crop_enabled ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
     float cy0 = params->crop_enabled ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
@@ -5655,8 +5700,6 @@ typedef struct {
     float agx_black_ev;     /* -12.0 .. -2.0 EV, vychozi -8.0 */
     float agx_punch;        /* 0.0 .. 1.0 (zachovani sytosti) */
     float agx_shoulder;
-        float agx_vignette;
-    float agx_vignette;
     float agx_vignette;     /* 0.0 .. 1.0 (mekkost dojezdu svetel) */
     PlModuleMask agx_mask;
 
@@ -10026,6 +10069,7 @@ public class LabItem : Object {
         b.set_member_name ("agx_black_ev"); b.add_double_value (params.agx_black_ev);
         b.set_member_name ("agx_punch"); b.add_double_value (params.agx_punch);
         b.set_member_name ("agx_shoulder"); b.add_double_value (params.agx_shoulder);
+        b.set_member_name ("agx_vignette"); b.add_double_value (params.agx_vignette);
 
         b.set_member_name ("lc_enabled"); b.add_boolean_value (params.lc_enabled);
         b.set_member_name ("lc_amount"); b.add_double_value (params.lc_amount);
