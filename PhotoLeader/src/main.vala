@@ -503,8 +503,11 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         grid_view.print_requested.connect (() => launch_photoprint ());
         grid_view.delete_requested.connect (() => delete_selected_photos_dialog ());
 
+        var gv_click = new GestureClick ();
+        gv_click.set_button (0);
+        gv_click.pressed.connect ((n, x, y) => { folder_tree_focused = false; });
+        grid_view.add_controller (gv_click);
         grid_view.selection_changed.connect ((sel_items) => {
-            folder_tree_focused = false;
             tag_meta_panel.set_selection (sel_items);
             mini_map_panel.update_selection (sel_items);
             update_inspector_info (sel_items);
@@ -643,7 +646,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 return true;
             }
             if (keyval == Gdk.Key.F2 && main_stack.visible_child_name == "library" && !(this.get_focus () is Gtk.Editable)) { if (folder_tree_focused) sidebar_view.trigger_rename_selected_folder (); else open_single_rename_dialog (); return true; }
-            if (keyval == Gdk.Key.Delete && main_stack.visible_child_name == "library" && folder_tree_focused && !(this.get_focus () is Gtk.Editable)) { string sf = sidebar_view.get_selected_folder (); if (sf != "") delete_folder_dialog (sf); return true; }
+            if ((keyval == Gdk.Key.Delete || keyval == Gdk.Key.KP_Delete) && main_stack.visible_child_name == "library" && folder_tree_focused && !(this.get_focus () is Gtk.Editable)) { string sf = sidebar_view.get_selected_folder (); if (sf != "") delete_folder_dialog (sf); return true; }
             if (keyval == Gdk.Key.F5) {
                 if (current_folder != "" && search_query == "" && filter_tag_id == 0 && current_album_id == 0) {
                     grid_view.load_folder (current_folder, filter_min_rating, filter_only_unrated, current_recursive, true);
