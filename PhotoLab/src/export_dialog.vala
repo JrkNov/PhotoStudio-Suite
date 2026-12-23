@@ -437,6 +437,16 @@ public class ExportDialog : Adw.Window {
                     sm.open_path (it.file_path);
                     vals = sm.try_get_tag_multiple (btag);
                 }
+                if (vals == null || vals.length == 0) {
+                    foreach (string ext_j in new string[] { ".jpg", ".JPG", ".jpeg", ".JPEG" }) {
+                        if (FileUtils.test (base_p + ext_j, FileTest.EXISTS)) {
+                            var jm = new GExiv2.Metadata ();
+                            jm.open_path (base_p + ext_j);
+                            vals = jm.try_get_tag_multiple (btag);
+                            if (vals != null && vals.length > 0) break;
+                        }
+                    }
+                }
                 if (vals != null && vals.length > 0) {
                     try { dst_meta.try_set_tag_multiple (btag, vals); } catch (Error e) {}
                 }

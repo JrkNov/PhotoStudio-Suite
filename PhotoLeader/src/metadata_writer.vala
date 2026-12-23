@@ -90,7 +90,9 @@ public class MetadataWriter : Object {
                     xmeta.try_set_tag_string ("Xmp.exif.DateTimeOriginal", m.capture_date);
                 }
                 if (m.has_gps) {
-                    xmeta.set_gps_info (m.longitude, m.latitude, 0.0);
+                    double ex_lon = 0, ex_lat = 0, ex_alt = 0;
+                    xmeta.get_gps_info (out ex_lon, out ex_lat, out ex_alt);
+                    xmeta.set_gps_info (m.longitude, m.latitude, ex_alt);
                 }
                 xmeta.save_file (xmp_path);
             } catch (Error e) {}

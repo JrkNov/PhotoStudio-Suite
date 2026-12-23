@@ -456,7 +456,6 @@ public class LabItem : Object {
     public void write_rating (int new_rating) {
         this.rating = new_rating.clamp (-1, 5);
         try {
-            var meta = new GExiv2.Metadata ();
             string target = is_raw ? get_xmp_sidecar_path () : file_path;
             if (is_raw && !FileUtils.test (target, FileTest.EXISTS)) {
                 string sch = "http" + "://";
@@ -466,19 +465,37 @@ public class LabItem : Object {
                     "  <rdf:Description rdf:about=\"\" xmlns:xmp=\"" + sch + "ns.adobe." + "com/xap/1.0/\"/>\n" +
                     " </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
                 FileUtils.set_contents (target, empty_xmp);
+                // Zkopirovat pripadne stitky a GPS z paroveho JPG do noveho XMP sidecaru
+                int dot = file_path.last_index_of_char ('.');
+                if (dot > 0) {
+                    string stem = file_path.substring (0, dot);
+                    foreach (string ext in new string[] { ".jpg", ".JPG", ".jpeg", ".JPEG" }) {
+                        if (FileUtils.test (stem + ext, FileTest.EXISTS)) {
+                            var jm = new GExiv2.Metadata ();
+                            jm.open_path (stem + ext);
+                            var xm = new GExiv2.Metadata ();
+                            xm.open_path (target);
+                            string[] subs = jm.try_get_tag_multiple ("Xmp.dc.subject");
+                            if (subs != null && subs.length > 0) xm.try_set_tag_multiple ("Xmp.dc.subject", subs);
+                            string[] hsubs = jm.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
+                            if (hsubs != null && hsubs.length > 0) xm.try_set_tag_multiple ("Xmp.lr.hierarchicalSubject", hsubs);
+                            double lon = 0, lat = 0, alt = 0;
+                            if (jm.get_gps_info (out lon, out lat, out alt) && (Math.fabs (lon) > 1e-6 || Math.fabs (lat) > 1e-6)) {
+                                xm.set_gps_info (lon, lat, alt);
+                            }
+                            xm.save_file (target);
+                            break;
+                        }
+                    }
+                }
             }
-            meta.open_path (target);
-            meta.try_set_tag_string ("Xmp.xmp.Rating", this.rating.to_string ());
-            if (this.rating == -1) {
-                meta.try_set_tag_string ("Xmp.xmp.Label", "Rejected");
-            } else if (meta.has_tag ("Xmp.xmp.Label") && meta.try_get_tag_string ("Xmp.xmp.Label") == "Rejected") {
-                meta.clear_tag ("Xmp.xmp.Label");
-            }
+            string[] cmd = { "exiv2", "-M", @"set Xmp.xmp.Rating $(this.rating)", target };
+            Process.spawn_sync (null, cmd, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
             if (!is_raw) {
                 int exif_r = (this.rating > 0) ? this.rating : 0;
-                meta.try_set_tag_string ("Exif.Image.Rating", exif_r.to_string ());
+                string[] cmd2 = { "exiv2", "-M", @"set Exif.Image.Rating $exif_r", target };
+                Process.spawn_sync (null, cmd2, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
             }
-            meta.save_file (target);
         } catch (Error e) {}
     }
 
