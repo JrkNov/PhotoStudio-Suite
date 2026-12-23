@@ -253,10 +253,10 @@ public class PhotoDatabase : Object {
 
     private string get_order_by_sql () {
         switch (AppConfig.get_default ().sort_mode) {
-            case 1: return "p.capture_date DESC, p.base_name DESC";
+            case 1: return "CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date DESC, p.base_name DESC";
             case 2: return "p.base_name ASC";
-            case 3: return "p.rating DESC, p.capture_date ASC, p.base_name ASC";
-            default: return "p.capture_date ASC, p.base_name ASC";
+            case 3: return "p.rating DESC, CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date ASC, p.base_name ASC";
+            default: return "CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date ASC, p.base_name ASC";
         }
     }
 
