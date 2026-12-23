@@ -143,6 +143,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
         var meta_section = new Menu ();
         meta_section.append ("Write XMP Sidecars for RAW", "win.write_raw_xmp");
+        meta_section.append ("Import Embedded Tags When Scanning", "win.import_embedded_tags");
         menu.append_section ("Metadata", meta_section);
 
         var backup_section = new Menu ();
@@ -1104,6 +1105,13 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         var cfg_xmp = AppConfig.get_default ();
         var act_xmp = new PropertyAction ("write_raw_xmp", cfg_xmp, "write-raw-xmp");
         this.add_action (act_xmp);
+        var act_imp_tags = new PropertyAction ("import_embedded_tags", cfg_xmp, "import-embedded-tags");
+        this.add_action (act_imp_tags);
+        cfg_xmp.notify["import-embedded-tags"].connect (() => {
+            cfg_xmp.save ();
+            string st = cfg_xmp.import_embedded_tags ? "Enabled (imports XMP/IPTC keywords from scanned photos)" : "Disabled (keeps your tag tree clean from foreign photo tags)";
+            toast_overlay.add_toast (new Adw.Toast (@"Import Embedded Tags: $st"));
+        });
         cfg_xmp.notify["write-raw-xmp"].connect (() => {
             cfg_xmp.save ();
             string st = cfg_xmp.write_raw_xmp ? "Enabled (writes .xmp next to RAW)" : "Disabled (writes only to DB and JPEG)";

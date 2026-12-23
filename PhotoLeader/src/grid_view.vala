@@ -739,7 +739,7 @@ public class LibraryGridView : Box {
             string[] embedded_tags = {};
             int64 fsize = extract_full_metadata (m, out embedded_tags);
             db.upsert_photo (m, fsize);
-            if (m.id > 0 && embedded_tags.length > 0) {
+            if (m.id > 0 && embedded_tags.length > 0 && AppConfig.get_default ().import_embedded_tags) {
                 int64[] pid_arr = { m.id };
                 foreach (string raw_tag in embedded_tags) {
                     string clean_t = raw_tag.replace ("|", "/").strip ();

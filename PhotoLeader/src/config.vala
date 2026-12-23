@@ -17,6 +17,7 @@ public class AppConfig : Object {
     public string backup_folder { get; set; default = ""; }
     public string last_auto_backup_date { get; set; default = ""; }
     public bool write_raw_xmp { get; set; default = true; }
+    public bool import_embedded_tags { get; set; default = false; }
     public int slideshow_seconds { get; set; default = 3; }
     public string[] rename_presets { get; set; }
 
@@ -81,6 +82,7 @@ public class AppConfig : Object {
                 if (obj.has_member ("backup_folder")) backup_folder = obj.get_string_member ("backup_folder");
                 if (obj.has_member ("last_auto_backup_date")) last_auto_backup_date = obj.get_string_member ("last_auto_backup_date");
                 if (obj.has_member ("write_raw_xmp")) write_raw_xmp = obj.get_boolean_member ("write_raw_xmp");
+                if (obj.has_member ("import_embedded_tags")) import_embedded_tags = obj.get_boolean_member ("import_embedded_tags");
                 if (obj.has_member ("slideshow_seconds")) slideshow_seconds = ((int) obj.get_int_member ("slideshow_seconds")).clamp (1, 10);
                 if (obj.has_member ("rename_presets")) {
                     var arr = obj.get_array_member ("rename_presets");
@@ -126,6 +128,8 @@ public class AppConfig : Object {
             builder.add_string_value (last_auto_backup_date);
             builder.set_member_name ("write_raw_xmp");
             builder.add_boolean_value (write_raw_xmp);
+            builder.set_member_name ("import_embedded_tags");
+            builder.add_boolean_value (import_embedded_tags);
             builder.set_member_name ("slideshow_seconds");
             builder.add_int_value (slideshow_seconds);
 
