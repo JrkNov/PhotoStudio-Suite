@@ -1036,6 +1036,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             if (!ctrl) return false;
             uint low = Gdk.keyval_to_lower (keyval);
             if (low == Gdk.Key.a) {
+                if (folder_tree_focused) return true;
                 grid_view.select_all ();
                 return true;
             } else if (low == Gdk.Key.c) {
