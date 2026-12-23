@@ -1347,15 +1347,22 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             if (resp != "trash" && resp != "perm") return;
             bool use_trash = (resp == "trash");
             var db = PhotoDatabase.get_default ();
-            bool need_root = false;
+            bool need_fallback = (current_multi_folders.length > 0);
+            string fallback_dir = Path.get_dirname (targets[0]);
             foreach (string sd in targets) {
                 delete_folder_recursive_disk (sd, use_trash);
                 db.delete_folder_records (sd);
-                if (current_folder == sd || current_folder.has_prefix (sd + "/")) need_root = true;
+                if (current_folder == sd || current_folder.has_prefix (sd + "/")) need_fallback = true;
             }
+            current_multi_folders = {};
             sidebar_view.rebuild_folder_tree ();
-            if (need_root) open_folder (cfg.library_root);
-            else reload_current_view ();
+            if (need_fallback) {
+                string target_open = (fallback_dir != "" && FileUtils.test (fallback_dir, FileTest.IS_DIR)) ? fallback_dir : cfg.library_root;
+                sidebar_view.select_folder (target_open);
+                open_folder (target_open);
+            } else {
+                reload_current_view ();
+            }
             toast_overlay.add_toast (new Adw.Toast (@"Removed $(targets.length) folder(s)."));
         });
         dlg.present (this);
