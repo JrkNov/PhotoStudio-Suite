@@ -464,31 +464,57 @@ public class ExportDialog : Adw.Window {
             dst_meta.save_file (dst_path);
         } catch (Error e) {}
 
-        // Spolehlivy zapis klicovych slov (XMP + IPTC) a GPS primo pres exiv2 (stejne jako PhotoLeader)
-        try {
-            int dot2 = it.file_path.last_index_of_char ('.');
-            string base2 = (dot2 > 0) ? it.file_path.substring (0, dot2) : it.file_path;
-            string[] all_srcs = { it.file_path + ".xmp", base2 + ".xmp", it.file_path, base2 + ".jpg", base2 + ".JPG", base2 + ".jpeg", base2 + ".JPEG" };
-            string[] found_flat = {};
-            string[] found_hier = {};
-            bool has_gps = false;
-            double glon = 0.0, glat = 0.0, galt = 0.0;
+        // Spolehlivy prenos klicovych slov (XMP + IPTC) a GPS ze vsech zdroju paru
+        int dot2 = it.file_path.last_index_of_char ('.');
+        string base2 = (dot2 > 0) ? it.file_path.substring (0, dot2) : it.file_path;
+        string[] all_srcs = { it.file_path + ".xmp", base2 + ".xmp", base2 + ".jpg", base2 + ".JPG", base2 + ".jpeg", base2 + ".JPEG", it.file_path };
+        string[] found_flat = {};
+        string[] found_hier = {};
+        bool has_gps = false;
+        double glon = 0.0, glat = 0.0, galt = 0.0;
 
-            foreach (unowned string sp in all_srcs) {
-                if (!FileUtils.test (sp, FileTest.EXISTS)) continue;
+        foreach (unowned string sp in all_srcs) {
+            if (!FileUtils.test (sp, FileTest.EXISTS)) continue;
+            if (sp.has_suffix (".xmp")) {
+                string xml = "";
+                try {
+                    if (FileUtils.get_contents (sp, out xml) && xml != "") {
+                        foreach (unowned string bname in new string[] { "lr:hierarchicalSubject", "dc:subject" }) {
+                            int p0 = xml.index_of ("<" + bname);
+                            int p1 = (p0 >= 0) ? xml.index_of ("</" + bname + ">", p0) : -1;
+                            if (p0 >= 0 && p1 > p0) {
+                                string sub = xml.substring (p0, p1 - p0);
+                                int cur = 0;
+                                while (true) {
+                                    int li0 = sub.index_of ("<rdf:li", cur);
+                                    if (li0 < 0) break;
+                                    int gt = sub.index_of_char ('>', li0);
+                                    int li1 = (gt > 0) ? sub.index_of ("</rdf:li>", gt) : -1;
+                                    if (gt < 0 || li1 < 0) break;
+                                    string val = sub.substring (gt + 1, li1 - gt - 1).strip ();
+                                    if (val != "") {
+                                        if (bname == "lr:hierarchicalSubject" && !(val in found_hier)) found_hier += val;
+                                        if (bname == "dc:subject" && !(val in found_flat)) found_flat += val;
+                                    }
+                                    cur = li1 + 9;
+                                }
+                            }
+                        }
+                    }
+                } catch (Error e) {}
+            }
+            try {
                 var m = new GExiv2.Metadata ();
                 m.open_path (sp);
                 if (found_flat.length == 0) {
                     var f1 = m.try_get_tag_multiple ("Xmp.dc.subject");
-                    if (f1 != null && f1.length > 0) found_flat = f1;
-                    else {
-                        var f2 = m.try_get_tag_multiple ("Iptc.Application2.Keywords");
-                        if (f2 != null && f2.length > 0) found_flat = f2;
-                    }
+                    if (f1 != null) foreach (string x in f1) if (x.strip () != "" && !(x.strip () in found_flat)) found_flat += x.strip ();
+                    var f2 = m.try_get_tag_multiple ("Iptc.Application2.Keywords");
+                    if (f2 != null) foreach (string x in f2) if (x.strip () != "" && !(x.strip () in found_flat)) found_flat += x.strip ();
                 }
                 if (found_hier.length == 0) {
                     var h1 = m.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
-                    if (h1 != null && h1.length > 0) found_hier = h1;
+                    if (h1 != null) foreach (string x in h1) if (x.strip () != "" && !(x.strip () in found_hier)) found_hier += x.strip ();
                 }
                 if (!has_gps) {
                     double lo = 0, la = 0, al = 0;
@@ -496,61 +522,33 @@ public class ExportDialog : Adw.Window {
                         glon = lo; glat = la; galt = al; has_gps = true;
                     }
                 }
-            }
+            } catch (Error e) {}
+        }
 
-            if (has_gps) {
-                var dm = new GExiv2.Metadata ();
-                dm.open_path (dst_path);
-                dm.set_gps_info (glon, glat, galt);
-                dm.save_file (dst_path);
+        if (found_flat.length == 0 && found_hier.length > 0) {
+            foreach (string h in found_hier) {
+                string[] parts = h.replace ("|", "/").split ("/");
+                string leaf = parts[parts.length - 1].strip ();
+                if (leaf != "" && !(leaf in found_flat)) found_flat += leaf;
             }
+        }
 
-            // Pokud GExiv2 nenasel tagy v .xmp, nacteme je primo z XML sidecaru
-            foreach (unowned string xp_direct in new string[] { it.file_path + ".xmp", base2 + ".xmp" }) {
-                if (!FileUtils.test (xp_direct, FileTest.EXISTS)) continue;
-                string xml = "";
-                if (FileUtils.get_contents (xp_direct, out xml) && xml != "") {
-                    foreach (unowned string bname in new string[] { "lr:hierarchicalSubject", "dc:subject" }) {
-                        int p0 = xml.index_of ("<" + bname);
-                        int p1 = (p0 >= 0) ? xml.index_of ("</" + bname + ">", p0) : -1;
-                        if (p0 >= 0 && p1 > p0) {
-                            string sub = xml.substring (p0, p1 - p0);
-                            int cur = 0;
-                            while (true) {
-                                int li0 = sub.index_of ("<rdf:li", cur);
-                                if (li0 < 0) break;
-                                int gt = sub.index_of_char ('>', li0);
-                                int li1 = (gt > 0) ? sub.index_of ("</rdf:li>", gt) : -1;
-                                if (gt < 0 || li1 < 0) break;
-                                string val = sub.substring (gt + 1, li1 - gt - 1).strip ();
-                                if (val != "") {
-                                    if (bname == "lr:hierarchicalSubject" && !(val in found_hier)) found_hier += val;
-                                    if (bname == "dc:subject" && !(val in found_flat)) found_flat += val;
-                                }
-                                cur = li1 + 9;
-                            }
-                        }
-                    }
-                }
+        try {
+            var tm = new GExiv2.Metadata ();
+            tm.open_path (dst_path);
+            if (has_gps) tm.set_gps_info (glon, glat, galt);
+            if (found_flat.length > 0) {
+                tm.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
+                tm.try_set_tag_multiple ("Xmp.dc.subject", found_flat);
+                tm.try_set_tag_multiple ("Iptc.Application2.Keywords", found_flat);
             }
-
-            if (found_flat.length > 0 || found_hier.length > 0) {
-                var tm = new GExiv2.Metadata ();
-                tm.open_path (dst_path);
-                if (found_flat.length > 0) {
-                    tm.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
-                    tm.try_set_tag_multiple ("Xmp.dc.subject", found_flat);
-                    tm.try_set_tag_multiple ("Iptc.Application2.Keywords", found_flat);
-                }
-                if (found_hier.length > 0) {
-                    tm.try_set_tag_multiple ("Xmp.lr.hierarchicalSubject", found_hier);
-                }
-                tm.try_set_tag_long ("Xmp.xmp.Rating", it.rating);
-                tm.save_file (dst_path);
+            if (found_hier.length > 0) {
+                tm.try_set_tag_multiple ("Xmp.lr.hierarchicalSubject", found_hier);
             }
+            tm.try_set_tag_long ("Xmp.xmp.Rating", it.rating);
+            tm.save_file (dst_path);
         } catch (Error e) {}
     }
-
 
     private void update_name_preview () {
         string sample = (export_items.length > 0) ? Path.get_basename (export_items[0].file_path) : "2026-10-11_08-30-03.cr3";
