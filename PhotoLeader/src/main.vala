@@ -76,6 +76,9 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private string current_folder = "";
     private MediaItem[] clipboard_items = {};
     private bool clipboard_is_cut = false;
+    private string[] clipboard_folders = {};
+    private bool clipboard_folders_is_cut = false;
+    private bool folder_tree_focused = false;
     private string[] current_multi_folders = {};
     private bool current_recursive = false;
     private int64 current_album_id = 0;
@@ -411,12 +414,14 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
     private void connect_signals () {
         sidebar_view.folders_multi_selected.connect ((paths, recursive) => {
+            folder_tree_focused = true;
             current_multi_folders = paths;
             current_album_id = 0;
             current_recursive = recursive;
             reload_current_view ();
         });
         sidebar_view.folder_selected.connect ((path, recursive) => {
+            folder_tree_focused = true;
             current_multi_folders = {};
             search_query = "";
             sidebar_view.clear_search_silently ();
@@ -499,6 +504,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         grid_view.delete_requested.connect (() => delete_selected_photos_dialog ());
 
         grid_view.selection_changed.connect ((sel_items) => {
+            folder_tree_focused = false;
             tag_meta_panel.set_selection (sel_items);
             mini_map_panel.update_selection (sel_items);
             update_inspector_info (sel_items);
@@ -636,7 +642,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 tag_meta_panel.focus_tag_entry ();
                 return true;
             }
-            if (keyval == Gdk.Key.F2 && main_stack.visible_child_name == "library") { open_single_rename_dialog (); return true; }
+            if (keyval == Gdk.Key.F2 && main_stack.visible_child_name == "library" && !(this.get_focus () is Gtk.Editable)) { if (folder_tree_focused) sidebar_view.trigger_rename_selected_folder (); else open_single_rename_dialog (); return true; }
             if (keyval == Gdk.Key.F5) {
                 if (current_folder != "" && search_query == "" && filter_tag_id == 0 && current_album_id == 0) {
                     grid_view.load_folder (current_folder, filter_min_rating, filter_only_unrated, current_recursive, true);
@@ -1029,21 +1035,21 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 grid_view.select_all ();
                 return true;
             } else if (low == Gdk.Key.c) {
+                if (folder_tree_focused) { copy_folders_to_clipboard (false); return true; }
                 var sel = grid_view.get_selected_items ();
-                if (sel.length > 0) {
-                    copy_items_to_system_clipboard (sel, false);
-                }
+                if (sel.length > 0) copy_items_to_system_clipboard (sel, false);
                 return true;
             } else if (low == Gdk.Key.x) {
+                if (folder_tree_focused) { copy_folders_to_clipboard (true); return true; }
                 var sel = grid_view.get_selected_items ();
-                if (sel.length > 0) {
-                    copy_items_to_system_clipboard (sel, true);
-                }
+                if (sel.length > 0) copy_items_to_system_clipboard (sel, true);
                 return true;
             } else if (low == Gdk.Key.v) {
+                if (folder_tree_focused && clipboard_folders.length > 0) { paste_clipboard_folders (); return true; }
                 paste_clipboard_items ();
                 return true;
             } else if (low == Gdk.Key.m) {
+                if (folder_tree_focused) { move_folder_dialog (sidebar_view.get_selected_folder ()); return true; }
                 move_selected_dialog ();
                 return true;
             }
@@ -1529,6 +1535,54 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     alert.present (this);
                 }
             } catch (Error e) {}
+        });
+    }
+
+    private void copy_folders_to_clipboard (bool is_cut) {
+        string root_dir = AppConfig.get_default ().library_root;
+        string[] sel = sidebar_view.get_selected_folders (), valid = {};
+        foreach (string d in sel) if (d != "" && (!is_cut || d != root_dir) && FileUtils.test (d, FileTest.IS_DIR)) valid += d;
+        if (valid.length == 0) return;
+        clipboard_folders = valid;
+        clipboard_folders_is_cut = is_cut;
+        clipboard_items = {};
+        var disp = Gdk.Display.get_default ();
+        if (disp != null) disp.get_clipboard ().set_content (new PhotoClipboardProvider (valid, is_cut));
+        string verb = is_cut ? "Cut to clipboard" : "Copied to clipboard";
+        toast_overlay.add_toast (new Adw.Toast (@"$verb: $(valid.length) folder(s)."));
+    }
+
+    private void paste_clipboard_folders () {
+        string target_parent = sidebar_view.get_selected_folder ();
+        if (target_parent == "" || !FileUtils.test (target_parent, FileTest.IS_DIR) || clipboard_folders.length == 0) return;
+        string[] src_dirs = clipboard_folders;
+        bool is_cut = clipboard_folders_is_cut;
+        if (is_cut) { clipboard_folders = {}; clipboard_folders_is_cut = false; }
+
+        toast_overlay.add_toast (new Adw.Toast (is_cut ? "Moving folder(s)..." : "Copying folder(s) in background..."));
+        new Thread<void> ("folder-clip-worker", () => {
+            var db = PhotoDatabase.get_default ();
+            int done = 0; string last_dst = "";
+            foreach (string sd in src_dirs) {
+                string dst = Path.build_filename (target_parent, Path.get_basename (sd));
+                if (dst == sd || dst.has_prefix (sd + "/") || FileUtils.test (dst, FileTest.EXISTS)) continue;
+                if (is_cut) {
+                    bool ok = (FileUtils.rename (sd, dst) == 0);
+                    if (!ok) { try { ok = File.new_for_path (sd).move (File.new_for_path (dst), FileCopyFlags.NONE); } catch (Error e) {} }
+                    if (ok) { db.update_folder_prefix (sd, dst); last_dst = dst; done++; }
+                } else {
+                    int fc = 0;
+                    copy_folder_recursive_sync (sd, dst, ref fc);
+                    last_dst = dst; done++;
+                }
+            }
+            Idle.add (() => {
+                sidebar_view.rebuild_folder_tree ();
+                if (last_dst != "") open_folder (last_dst);
+                string act_lbl = is_cut ? "Moved" : "Copied";
+                toast_overlay.add_toast (new Adw.Toast (@"$act_lbl $done folder(s) into $(Path.get_basename (target_parent))."));
+                return false;
+            });
         });
     }
 

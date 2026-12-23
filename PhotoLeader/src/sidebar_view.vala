@@ -789,6 +789,8 @@ public class LibrarySidebarView : Box {
         });
     }
 
+    public void trigger_rename_selected_folder () { prompt_rename_folder (); }
+
     private void prompt_rename_folder () {
         if (selected_folder == "" || selected_folder == root_folder) return;
         string old_name = Path.get_basename (selected_folder);
