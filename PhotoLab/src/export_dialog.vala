@@ -535,23 +535,18 @@ public class ExportDialog : Adw.Window {
             }
 
             if (found_flat.length > 0 || found_hier.length > 0) {
-                string[] cmd = { "exiv2", "-M", "del Xmp.dc.subject", "-M", "del Xmp.lr.hierarchicalSubject", "-M", "del Iptc.Application2.Keywords" };
-                foreach (unowned string kw in found_flat) {
-                    string c = kw.strip ().replace ("\"", "\\\"");
-                    if (c != "") {
-                        cmd += "-M"; cmd += @"set Xmp.dc.subject XmpBag \"$c\"";
-                        cmd += "-M"; cmd += @"add Iptc.Application2.Keywords $c";
-                    }
+                var tm = new GExiv2.Metadata ();
+                tm.open_path (dst_path);
+                if (found_flat.length > 0) {
+                    tm.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
+                    tm.try_set_tag_multiple ("Xmp.dc.subject", found_flat);
+                    tm.try_set_tag_multiple ("Iptc.Application2.Keywords", found_flat);
                 }
-                foreach (unowned string hk in found_hier) {
-                    string c = hk.strip ().replace ("\"", "\\\"");
-                    if (c != "") {
-                        cmd += "-M"; cmd += @"set Xmp.lr.hierarchicalSubject XmpBag \"$c\"";
-                    }
+                if (found_hier.length > 0) {
+                    tm.try_set_tag_multiple ("Xmp.lr.hierarchicalSubject", found_hier);
                 }
-                cmd += "-M"; cmd += @"set Xmp.xmp.Rating $(it.rating)";
-                cmd += dst_path;
-                Process.spawn_sync (null, cmd, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
+                tm.try_set_tag_long ("Xmp.xmp.Rating", it.rating);
+                tm.save_file (dst_path);
             }
         } catch (Error e) {}
     }
