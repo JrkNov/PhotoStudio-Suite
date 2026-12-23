@@ -739,14 +739,22 @@ public class LibraryGridView : Box {
             string[] embedded_tags = {};
             int64 fsize = extract_full_metadata (m, out embedded_tags);
             db.upsert_photo (m, fsize);
-            if (m.id > 0 && embedded_tags.length > 0 && AppConfig.get_default ().import_embedded_tags) {
+            if (m.id > 0 && embedded_tags.length > 0) {
+                bool allow_create = AppConfig.get_default ().import_embedded_tags;
+                var known_nodes = allow_create ? new PhotoDatabase.TagNode[0] : db.get_tag_tree_flat ();
                 int64[] pid_arr = { m.id };
                 foreach (string raw_tag in embedded_tags) {
                     string clean_t = raw_tag.replace ("|", "/").strip ();
-                    if (clean_t != "") {
-                        int64 tid = db.ensure_tag_path (clean_t);
-                        if (tid > 0) db.assign_tag_to_photos (tid, pid_arr);
+                    if (clean_t == "") continue;
+                    int64 tid = 0;
+                    if (allow_create) {
+                        tid = db.ensure_tag_path (clean_t);
+                    } else {
+                        foreach (var kn in known_nodes) {
+                            if (kn.full_path == clean_t) { tid = kn.id; break; }
+                        }
                     }
+                    if (tid > 0) db.assign_tag_to_photos (tid, pid_arr);
                 }
             }
         }
@@ -822,13 +830,38 @@ public class LibraryGridView : Box {
                 }
             }
 
-            extracted_tags = tags_buf;
             double lat = 0.0, lon = 0.0, alt = 0.0;
-            if (meta.try_get_gps_info (out lon, out lat, out alt)) {
+            if (meta.try_get_gps_info (out lon, out lat, out alt) && (Math.fabs (lat) > 1e-6 || Math.fabs (lon) > 1e-6)) {
                 m.has_gps = true;
                 m.latitude = lat;
                 m.longitude = lon;
             }
+            string clean_b = m.base_name;
+            int h_pos = clean_b.index_of_char ('#');
+            if (h_pos > 0) clean_b = clean_b.substring (0, h_pos);
+            string[] sidecars = { Path.build_filename (m.folder_path, clean_b + ".xmp") };
+            if (m.raw_path != null) sidecars += (m.raw_path + ".xmp");
+            foreach (string xp in sidecars) {
+                if (!FileUtils.test (xp, FileTest.EXISTS)) continue;
+                try {
+                    var xm = new GExiv2.Metadata ();
+                    xm.open_path (xp);
+                    if (!m.has_gps && xm.try_get_gps_info (out lon, out lat, out alt) && (Math.fabs (lat) > 1e-6 || Math.fabs (lon) > 1e-6)) {
+                        m.has_gps = true;
+                        m.latitude = lat;
+                        m.longitude = lon;
+                    }
+                    if (m.rating == 0) {
+                        long xr = xm.try_get_tag_long ("Xmp.xmp.Rating");
+                        if (xr > 0 && xr <= 5) m.rating = (int) xr;
+                    }
+                    string[]? xh = xm.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
+                    if (xh != null) foreach (string ht in xh) if (ht.strip () != "" && !(ht.strip () in tags_buf)) tags_buf += ht.strip ();
+                    string[]? xd = xm.try_get_tag_multiple ("Xmp.dc.subject");
+                    if (xd != null) foreach (string dt_s in xd) if (dt_s.strip () != "" && !(dt_s.strip () in tags_buf)) tags_buf += dt_s.strip ();
+                } catch (Error e) {}
+            }
+            extracted_tags = tags_buf;
 
             double focal = meta.try_get_focal_length ();
             double fnum = meta.try_get_fnumber ();
