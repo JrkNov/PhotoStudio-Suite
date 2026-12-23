@@ -3,9 +3,9 @@
     <linearGradient id="plb_ring" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#f6f5f4"/><stop offset="100%" stop-color="#c0bfbc"/>
     </linearGradient>
-    <linearGradient id="plb_core" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c2836"/><stop offset="100%" stop-color="#14111c"/>
-    </linearGradient>
+    <radialGradient id="plb_lens" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#242030"/><stop offset="100%" stop-color="#0e0c14"/>
+    </radialGradient>
     <clipPath id="plb_clip">
       <circle cx="62" cy="62" r="41"/>
     </clipPath>
@@ -13,22 +13,22 @@
   <!-- Adwaita 3D zakladna kruhu -->
   <circle cx="62" cy="66" r="50" fill="#77767b"/>
   <circle cx="62" cy="62" r="50" fill="url(#plb_ring)"/>
-  <circle cx="62" cy="62" r="41" fill="url(#plb_core)"/>
-  <!-- 7-lamelova fotograficka clona -->
+  <circle cx="62" cy="62" r="41" fill="url(#plb_lens)"/>
+  <!-- Vyrazna 7-lamelova fotograficka clona -->
   <g clip-path="url(#plb_clip)">
-    <path d="M 62.00 45.50 L 74.90 51.71 L 103.63 51.23 L 98.91 84.05 Z" fill="#453f52" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
-    <path d="M 74.90 51.71 L 78.09 65.67 L 96.38 87.83 L 67.77 104.61 Z" fill="#3b3647" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
-    <path d="M 78.09 65.67 L 69.16 76.87 L 63.24 104.98 L 32.28 93.08 Z" fill="#4a4358" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
-    <path d="M 69.16 76.87 L 54.84 76.87 L 29.17 89.77 L 19.17 58.15 Z" fill="#353040" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
-    <path d="M 54.84 76.87 L 45.91 65.67 L 19.82 53.64 L 38.31 26.11 Z" fill="#423c4e" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
-    <path d="M 45.91 65.67 L 49.10 51.71 L 42.24 23.81 L 75.29 21.10 Z" fill="#383344" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
-    <path d="M 49.10 51.71 L 62.00 45.50 L 79.53 22.74 L 102.26 46.89 Z" fill="#474154" stroke="#6c647d" stroke-width="1.25" stroke-linejoin="round"/>
+    <path d="M 62.00 42.00 L 77.64 49.53 L 103.64 49.43 L 101.19 80.87 Z" fill="#5e5573" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 77.64 49.53 L 81.50 66.45 L 97.79 86.72 L 71.68 104.41 Z" fill="#363044" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 81.50 66.45 L 70.68 80.02 L 64.99 105.40 L 34.88 96.01 Z" fill="#524a66" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 70.68 80.02 L 53.32 80.02 L 29.94 91.40 L 18.50 62.00 Z" fill="#2e293b" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 53.32 80.02 L 42.50 66.45 L 19.03 55.26 L 34.88 27.99 Z" fill="#58506d" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 42.50 66.45 L 46.36 49.53 L 40.48 24.20 L 71.68 19.59 Z" fill="#322d40" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 46.36 49.53 L 62.00 42.00 L 78.14 21.60 L 101.19 43.13 Z" fill="#4b435e" stroke="#1a1724" stroke-width="1.4" stroke-linejoin="round"/>
   </g>
-  <!-- Jemny vnitrni lem tubusu objektivu -->
-  <circle cx="62" cy="62" r="41" fill="none" stroke="#1c1926" stroke-width="1.5"/>
-  <!-- Filmova S-krivka tonoveho mapovani -->
-  <path d="M 30 82 C 48 82, 54 38, 92 38" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
-  <circle cx="61" cy="60" r="4.5" fill="#f9f06b"/>
+  <!-- Vnitrni lem tubusu objektivu -->
+  <circle cx="62" cy="62" r="41" fill="none" stroke="#181522" stroke-width="2.0"/>
+  <!-- Jemnejsi S-krivka tonoveho mapovani -->
+  <path d="M 32 80 C 48 80, 54 40, 90 40" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round"/>
+  <circle cx="61" cy="60" r="4.0" fill="#f9f06b"/>
   <!-- RGB barevne koule se stinem -->
   <circle cx="82" cy="94" r="14" fill="#1a5fb4"/>
   <circle cx="82" cy="91" r="14" fill="#3584e4"/>
