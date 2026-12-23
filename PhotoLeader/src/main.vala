@@ -643,6 +643,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 return true;
             }
             if (keyval == Gdk.Key.F2 && main_stack.visible_child_name == "library" && !(this.get_focus () is Gtk.Editable)) { if (folder_tree_focused) sidebar_view.trigger_rename_selected_folder (); else open_single_rename_dialog (); return true; }
+            if (keyval == Gdk.Key.Delete && main_stack.visible_child_name == "library" && folder_tree_focused && !(this.get_focus () is Gtk.Editable)) { string sf = sidebar_view.get_selected_folder (); if (sf != "") delete_folder_dialog (sf); return true; }
             if (keyval == Gdk.Key.F5) {
                 if (current_folder != "" && search_query == "" && filter_tag_id == 0 && current_album_id == 0) {
                     grid_view.load_folder (current_folder, filter_min_rating, filter_only_unrated, current_recursive, true);
