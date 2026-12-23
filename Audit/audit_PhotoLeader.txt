@@ -3201,7 +3201,7 @@ PhotoLeader integrates native GTK4 OpenStreetMap views powered by <b>libshumate<
     private string build_ch5 () {
         return """<span size='140%' weight='bold'>5. Detail View, Loupe &amp; Slideshow</span>
 
-Double-click any photo in the Library grid (or press <b>Enter</b>) to open the full-screen <b>Detail &amp; Loupe</b> view:
+Double-click any photo in the Library grid, double-click the top-right preview image in the inspector, or press <b>Enter</b> to open the full-screen <b>Detail &amp; Loupe</b> view:
 
 <b>Loupe Zoom, Panning &amp; Clipping</b>
 • <b>Press Z or Middle-Click:</b> Toggles <b>Loupe (Z)</b> mode (100% pixel-accurate zoom centered on the cursor) or returns to <b>Fit</b>.
@@ -4174,8 +4174,6 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         var detail_section = new Menu ();
         detail_section.append ("Toggle Info Bar in Detail (I)", "win.toggle_detail_info");
         detail_section.append ("Toggle Details Panel in Detail (D)", "win.toggle_detail_sidebar");
-        var ss_sub = new Menu ();
-        detail_section.append_submenu ("Slideshow Interval", ss_sub);
         menu.append_section ("Detail & Slideshow", detail_section);
 
         var help_section = new Menu ();

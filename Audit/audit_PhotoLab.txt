@@ -5654,7 +5654,10 @@ typedef struct {
     float agx_white_ev;     /* +1.0 .. +6.5 EV, vychozi 4.0 */
     float agx_black_ev;     /* -12.0 .. -2.0 EV, vychozi -8.0 */
     float agx_punch;        /* 0.0 .. 1.0 (zachovani sytosti) */
-    float agx_shoulder;     /* 0.0 .. 1.0 (mekkost dojezdu svetel) */
+    float agx_shoulder;
+        float agx_vignette;
+    float agx_vignette;
+    float agx_vignette;     /* 0.0 .. 1.0 (mekkost dojezdu svetel) */
     PlModuleMask agx_mask;
 
     /* 6. Local Contrast */
@@ -7259,8 +7262,8 @@ static const char *CL_SPATIAL_SRC =
 "        img[idx] = (float4)(r * (1.0f - mw) + cr * mw, g * (1.0f - mw) + cg * mw, b * (1.0f - mw) + cb * mw, px.w);\n"
 "    } else if (mode == 2) {\n"
 "        if (p1 < 0.0f) {\n"
-"            float bld = (-p1) * 0.65f * mw;\n"
-"            img[idx] = (float4)(clampf_sp(r + (bl.x - r) * bld, 0.0f, 1.0f), clampf_sp(g + (bl.y - g) * bld, 0.0f, 1.0f), clampf_sp(b + (bl.z - b) * bld, 0.0f, 1.0f), px.w);\n"
+"            float detail = luma - bl_l; float edge_keep = 1.0f / (1.0f + fabs(detail) * 14.0f); float bld = 0.78f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
+"            float new_l = fmax(luma - detail * bld, 0.0f); float sc = (luma > 1e-5f) ? (new_l / luma) : 1.0f; img[idx] = (float4)(r * sc, g * sc, b * sc, px.w);\n"
 "        } else if (luma > 0.008f) {\n"
 "            float diff = luma - bl_l, es = native_exp(-(diff * diff) * 110.0f);\n"
 "            float hg = clampf_sp(1.0f - fmax(luma, bl_l) * 1.15f, 0.0f, 1.0f);\n"
@@ -8317,7 +8320,7 @@ public class PhotoLabHelpDialog : Adw.Window {
 • <b>Zoom &amp; Pan:</b> Use the <b>Mouse Wheel</b> to zoom smoothly toward the cursor, or press <tt>Z</tt> / <b>Middle-Click</b> to cycle <i>Fit → 100% → 200% → 400%</i>. Drag with the <b>Left Mouse Button</b> to pan.
 • <b>Before / After Split (<tt>\</tt>):</b> Toggle split-screen comparison against the unedited base image; drag the vertical divider line directly on the canvas.
 • <b>Clipping Indicator (<tt>O</tt>):</b> Highlight blown highlights in red and crushed blacks in blue.
-• <b>Histogram &amp; GPU Telemetry:</b> Live RGB histogram at the top of the right panel with real-time OpenCL GPU load readout in the header bar.
+• <b>Resolution, EXIF &amp; GPU Telemetry:</b> Live RGB histogram in the right panel, image pixel dimensions and EXIF settings in the Darkroom header bar, hover EXIF tooltips on Lighttable thumbnails, and real-time OpenCL GPU load readout.
 • <b>Scrolling Modules &amp; Sliders:</b> Scroll the mouse wheel over any slider (or the 360° Hue wheel) to adjust values in calibrated steps; scroll over module headers/gaps to scroll the module list smoothly.""";
     }
 
@@ -8345,7 +8348,7 @@ public class PhotoLabHelpDialog : Adw.Window {
   – <i>Note:</i> AI Sensor Denoise operates on raw sensor data (<tt>.CR3</tt>, <tt>.ARW</tt>, <tt>.NEF</tt>, <tt>.DNG</tt>, etc.) and is automatically bypassed when editing already-developed JPEG/TIFF files.
   – Choose <b>Off</b>, <b>Export Only</b> (zero preview overhead while editing), or <b>Active in Preview</b> (live neural denoising on canvas).
 • <b>1. Lens Correction (Lensfun):</b> Automatic optical profile lookup by camera and lens EXIF with manual TCA, vignetting, and distortion sliders.
-• <b>2. Crop &amp; 3. Rotate / Perspective:</b> Interactive on-canvas crop handles with aspect ratio presets (<tt>Free</tt>, <tt>Original</tt>, <tt>1:1</tt>, <tt>4:3</tt>, <tt>3:2</tt>, <tt>16:9</tt>) plus rotation and vertical/horizontal keystone correction.
+• <b>2. Crop &amp; 3. Rotate / Perspective:</b> Interactive on-canvas crop handles with aspect ratio presets (<tt>Free Aspect</tt>, <tt>3:2 (10×15)</tt>, <tt>4:3</tt>, <tt>5:4 (8×10)</tt>, <tt>7:5 (13×18)</tt>, <tt>√2:1 (ISO A4/A5)</tt>, <tt>16:9</tt>, <tt>1:1</tt> plus <b>Flip</b>) plus rotation and vertical/horizontal keystone correction.
 • <b>9. Denoise &amp; 10. Sharpen:</b> Secondary luma/chroma smoothing and edge-aware sharpening with threshold protection against amplifying background grain.""";
     }
 
@@ -9402,6 +9405,7 @@ namespace PhotoLabEngine {
         public float agx_black_ev;
         public float agx_punch;
         public float agx_shoulder;
+        float agx_vignette;
         public ModuleMask agx_mask;
 
         public bool lc_enabled;
