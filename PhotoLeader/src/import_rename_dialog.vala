@@ -165,7 +165,10 @@ public class BatchRenameDialog : Adw.Window {
     private void update_preview () {
         if (targets.length == 0) return;
         var first = targets[0];
-        string sample = RenameEngine.render_pattern (entry_pattern.text, first.capture_date, first.base_name, entry_text.text, 1);
+        string clean_b = first.base_name;
+        int h_pos = clean_b.index_of_char ('#');
+        if (h_pos > 0) clean_b = clean_b.substring (0, h_pos);
+        string sample = RenameEngine.render_pattern (entry_pattern.text, first.capture_date, clean_b, entry_text.text, 1);
         string ext = ".jpg";
         string p = first.get_primary_path ();
         int dot = p.last_index_of_char ('.');
@@ -182,6 +185,15 @@ public class BatchRenameDialog : Adw.Window {
         if (dot < 0) return "";
         string e = bn.substring (dot);
         return lower ? e.down () : e;
+    }
+
+    private static bool is_stem_taken_in_dir (string dir, string stem) {
+        string[] check_exts = { ".jpg", ".jpeg", ".png", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".dng", ".pef", ".srw" };
+        foreach (string e in check_exts) {
+            if (FileUtils.test (Path.build_filename (dir, stem + e), FileTest.EXISTS)) return true;
+            if (FileUtils.test (Path.build_filename (dir, stem + e.up ()), FileTest.EXISTS)) return true;
+        }
+        return false;
     }
 
     private void execute_rename () {
@@ -225,10 +237,16 @@ public class BatchRenameDialog : Adw.Window {
                         string tdx = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_dx.xmp");
                         if (FileUtils.rename (m.raw_path + ".xmp", tdx) == 0) tmp_dtxmp[i] = tdx;
                     }
+                } else if (tmp_jpg[i] != null && m.jpeg_path != null) {
+                    // Rollback JPG pri selhani RAW, aby par zustal neroztrzeny
+                    FileUtils.rename (tmp_jpg[i], m.jpeg_path);
+                    tmp_jpg[i] = null;
                 }
             }
         }
+
         int count = 0;
+        db.begin_transaction ();
         for (int i = 0; i < n; i++) {
             var m = targets[i];
             if (tmp_jpg[i] == null && tmp_raw[i] == null) continue;
@@ -236,11 +254,7 @@ public class BatchRenameDialog : Adw.Window {
             string desired = RenameEngine.render_pattern (entry_pattern.text, m.capture_date, clean_orig_base[i], entry_text.text, i + 1);
             string resolved = desired;
             int dup_idx = 2;
-            while (true) {
-                bool taken = false;
-                if (tmp_jpg[i] != null && FileUtils.test (Path.build_filename (m.folder_path, resolved + jpg_ext[i]), FileTest.EXISTS)) taken = true;
-                if (tmp_raw[i] != null && FileUtils.test (Path.build_filename (m.folder_path, resolved + raw_ext[i]), FileTest.EXISTS)) taken = true;
-                if (!taken) break;
+            while (is_stem_taken_in_dir (m.folder_path, resolved)) {
                 resolved = @"$(desired)_$dup_idx";
                 dup_idx++;
             }
@@ -261,10 +275,14 @@ public class BatchRenameDialog : Adw.Window {
             }
 
             if (final_jpg != null || final_raw != null) {
-                db.update_photo_paths (m.id, m.folder_path, final_jpg, final_raw, resolved + suffix_tag[i]);
+                m.jpeg_path = final_jpg;
+                m.raw_path = final_raw;
+                m.base_name = resolved + suffix_tag[i];
+                db.update_photo_paths (m.id, m.folder_path, final_jpg, final_raw, m.base_name);
                 count++;
             }
         }
+        db.commit_transaction ();
 
         rename_completed (count);
         this.close ();
