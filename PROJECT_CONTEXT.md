@@ -72,3 +72,10 @@ Obě aplikace (`PhotoDenoise` i `PhotoLab`) sdílejí totožný C/Python engine 
 ## Infrastruktura projektu a příkaz `PA` (2026-12-21)
 - **Cesta repozitáře:** `~/Dokumenty/Debian/PhotoStudio-Suite`
 - **Auditní export (`PA`):** Systémový příkaz `/usr/local/bin/PA` jedním spuštěním vygeneruje do `~/Dokumenty/Debian/PhotoStudio-Suite/Audit/` kompletní sloučené zdrojové soubory `audit_PhotoLab.txt`, `audit_PhotoDenoise.txt`, `audit_PhotoView.txt`, `audit_PhotoPrint.txt`, `audit_PhotoLeader.txt` a `audit_PhotoSort.txt`.
+
+## GitHub & Backup Release Workflow
+- Po kazde overene uprave a instalaci `.deb` balicku (`sudo dpkg -i ...`) obsahuje zaverecny zálohovaci krok automaticky:
+  1. `git add -A && git commit` + `git tag -f vX.Y.Z`
+  2. `git push origin main --tags`
+  3. `gh release create vX.Y.Z photostudio-suite_X.Y.Z_amd64.deb` (pro funkcni vydani)
+  4. Kopii `.deb`, dokumentace a zdrojoveho archivu na `/backup4tb/PhotoStudio-Suite/vX.Y.Z/`
