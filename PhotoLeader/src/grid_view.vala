@@ -474,6 +474,16 @@ public class LibraryGridView : Box {
                 bool paths_changed = (fresh_items.length != cached_items.length);
                 if (!paths_changed) {
                     for (int i = 0; i < cached_items.length; i++) {
+                        if (cached_items[i].has_gps != fresh_items[i].has_gps ||
+                            cached_items[i].tag_count != fresh_items[i].tag_count ||
+                            cached_items[i].rating != fresh_items[i].rating) {
+                            paths_changed = true;
+                            break;
+                        }
+                    }
+                }
+                if (!paths_changed) {
+                    for (int i = 0; i < cached_items.length; i++) {
                         if ((cached_items[i].jpeg_path ?? "") != (fresh_items[i].jpeg_path ?? "") ||
                             (cached_items[i].raw_path ?? "") != (fresh_items[i].raw_path ?? "")) {
                             paths_changed = true;
@@ -728,13 +738,10 @@ public class LibraryGridView : Box {
             return;
         }
 
-        if (gen != load_generation) return;
-
         var db = PhotoDatabase.get_default ();
         db.begin_transaction ();
         db.remove_missing_in_folder (folder_path, map);
         foreach (string k in keys) {
-            if (gen != load_generation) break;
             var m = map.lookup (k);
             if (m == null) continue;
             string[] embedded_tags = {};
@@ -846,11 +853,21 @@ public class LibraryGridView : Box {
     }
 
     private static string? extract_xml_attr_or_tag (string xml, string key) {
-        int a0 = xml.index_of (key + "=\"");
-        if (a0 >= 0) {
-            int v0 = a0 + key.length + 2;
-            int v1 = xml.index_of_char ('"', v0);
-            if (v1 > v0) return xml.substring (v0, v1 - v0);
+        int k0 = xml.index_of (key);
+        while (k0 >= 0) {
+            int eq = k0 + key.length;
+            while (eq < xml.length && xml[eq].isspace ()) eq++;
+            if (eq < xml.length && xml[eq] == '=') {
+                eq++;
+                while (eq < xml.length && xml[eq].isspace ()) eq++;
+                if (eq < xml.length && (xml[eq] == '"' || xml[eq] == '\'')) {
+                    char q = xml[eq];
+                    int v0 = eq + 1;
+                    int v1 = xml.index_of_char (q, v0);
+                    if (v1 > v0) return xml.substring (v0, v1 - v0);
+                }
+            }
+            k0 = xml.index_of (key, k0 + key.length);
         }
         int t0 = xml.index_of ("<" + key + ">");
         if (t0 >= 0) {
