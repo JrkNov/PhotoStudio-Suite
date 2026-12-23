@@ -1,4 +1,4 @@
-# PhotoStudio Suite — Complete User Guide (v3.8.73)
+# PhotoStudio Suite — Complete User Guide (v3.8.74)
 
 ## 1. End-to-End Photography Workflow
 
@@ -39,9 +39,9 @@ PhotoStudio Suite is designed around open standard files (RAW, JPEG, DNG, .xmp, 
 3. **2. Crop & 3. Rotate / Perspective:** Interactive framing handles with aspect ratio presets (Free Aspect, 3:2 10×15, 4:3, 5:4 8×10, 7:5 13×18, √2:1 ISO A4/A5, 16:9, 1:1) plus Flip, horizon rotation, and keystone tilt.
 4. **4. White Balance:** Linear Temperature (1400 K – 12000 K) and Tint with point/area neutral eyedropper.
 5. **5. Exposure & Highlights:** Linear EV exposure, spatially smoothed highlight compression and shadow lift (halo-free), and black point (supports multiple stacked layers via +).
-6. **6. AgX Tone Mapping:** Filmic S-curve dynamic range compression with natural highlight desaturation.
+6. **6. AgX Tone Mapping & Vignette:** Filmic S-curve dynamic range compression with natural highlight desaturation and post-crop creative **Vignette** (-1.0 to +0.5).
 7. **7. Color Balance:** Vibrance, saturation, and shadow/highlight split warmth (supports multiple layers via +).
-8. **8. Local Contrast:** Positive clarity for crisp detail, or negative clarity (-0.25 to -0.85) on masked backgrounds for creamy bokeh / Orton glow (supports multiple layers via +).
+8. **8. Local Contrast:** Perceptual positive clarity for crisp detail without tonal banding, or edge-preserving negative clarity (-0.05 to -2.50) across the full slider range for smooth skin/background softening (supports multiple layers via +).
 9. **9. Denoise & 10. Sharpen:** Secondary luma/chroma cleanup and edge-aware deconvolution sharpening (supports multiple layers via +).
 
 ### Local Masks & Exclusive Header Eye Toggle
@@ -51,7 +51,7 @@ PhotoStudio Suite is designed around open standard files (RAW, JPEG, DNG, .xmp, 
 
 ### Custom User Presets & Preset Manager
 - **Save Preset (+):** Select which of the 11 modules to save and toggle **Reset unchecked modules to default when applying** (keeps full-look presets clean without carrying over old crops or masks).
-- **Preset Manager (⚙):** Update an existing preset from the currently open photo, rename it, or delete obsolete presets.
+- **Preset Manager (⚙) & Undo (↶ / Ctrl+Z):** Update, rename, or delete saved presets, or step backward through up to 25 edit states using the top-right **Undo (↶)** button or **Ctrl+Z**.
 
 ---
 

@@ -4899,16 +4899,17 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                     *(px + 1) = clampf(g + (*(bl + 1) - g) * bld, 0.0f, 1.0f);
                     *(px + 2) = clampf(b + (*(bl + 2) - b) * bld, 0.0f, 1.0f);
                 } else {
-                    if (luma <= 0.008f) continue;
+                    if (luma <= 0.004f) continue;
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
-                    float diff = luma - bl_l;
-                    float edge_suppress = expf(-(diff * diff) * 110.0f);
-                    float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.15f, 0.0f, 1.0f);
-                    float tone_guard = 4.0f * luma * (1.0f - luma);
-                    float soft_diff = tanhf(diff * 3.5f) * 0.11f * edge_suppress * hg;
-                    float delta = soft_diff * (p->lc_amount * 1.35f) * (0.35f + 0.65f * tone_guard);
-                    float target_l = clampf(luma + delta * mw, luma * 0.45f, fminf(1.0f, luma * 2.0f + 0.04f));
-                    float gain = clampf(target_l / luma, 0.45f, 2.2f);
+                    float pl = sqrtf(luma), pbl = sqrtf(fmaxf(bl_l, 0.0f));
+                    float pdiff = pl - pbl;
+                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 14.0f);
+                    float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.10f, 0.0f, 1.0f);
+                    float tone_guard = 4.0f * pl * (1.0f - pl);
+                    float soft_diff = tanhf(pdiff * 2.6f) * 0.14f * edge_suppress * hg;
+                    float npl = clampf(pl + soft_diff * (p->lc_amount * 1.15f) * (0.35f + 0.65f * tone_guard) * mw, 0.0f, 1.0f);
+                    float target_l = npl * npl;
+                    float gain = clampf(target_l / luma, 0.50f, 2.0f);
                     *(px + 0) = clampf(r * gain, 0.0f, 1.0f);
                     *(px + 1) = clampf(g * gain, 0.0f, 1.0f);
                     *(px + 2) = clampf(b * gain, 0.0f, 1.0f);
@@ -7308,12 +7309,12 @@ static const char *CL_SPATIAL_SRC =
 "        if (p1 < 0.0f) {\n"
 "            float diff_rgb = fabs(r - bl.x) + fabs(g - bl.y) + fabs(b - bl.z); float edge_keep = 1.0f / (1.0f + diff_rgb * 5.5f); float bld = 0.78f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
 "            img[idx] = (float4)(r + (bl.x - r) * bld, g + (bl.y - g) * bld, b + (bl.z - b) * bld, px.w);\n"
-"        } else if (luma > 0.008f) {\n"
-"            float diff = luma - bl_l, es = native_exp(-(diff * diff) * 110.0f);\n"
+"        } else if (luma > 0.004f) {\n"
+"            float pl = sqrt(luma), pbl = sqrt(fmax(bl_l, 0.0f)); float pdiff = pl - pbl, es = 1.0f / (1.0f + (pdiff * pdiff) * 14.0f);\n"
 "            float hg = clampf_sp(1.0f - fmax(luma, bl_l) * 1.15f, 0.0f, 1.0f);\n"
-"            float tg = 4.0f * luma * (1.0f - luma), sd = tanh(diff * 3.5f) * 0.11f * es * hg;\n"
-"            float dl = sd * (p1 * 1.35f) * (0.35f + 0.65f * tg);\n"
-"            float tl = clampf_sp(luma + dl * mw, luma * 0.45f, fmin(1.0f, luma * 2.0f + 0.04f));\n"
+"            float tg = 4.0f * pl * (1.0f - pl), sd = tanh(pdiff * 2.6f) * 0.14f * es * hg;\n"
+"            float npl = clampf_sp(pl + sd * (p1 * 1.15f) * (0.35f + 0.65f * tg) * mw, 0.0f, 1.0f);\n"
+"            float tl = npl * npl;\n"
 "            float gn = clampf_sp(tl / luma, 0.45f, 2.2f);\n"
 "            img[idx] = (float4)(clampf_sp(r * gn, 0.0f, 1.0f), clampf_sp(g * gn, 0.0f, 1.0f), clampf_sp(b * gn, 0.0f, 1.0f), px.w);\n"
 "        }\n"

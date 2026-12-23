@@ -1,4 +1,4 @@
-# PhotoStudio Suite — Kompletní uživatelská příručka (v3.8.73)
+# PhotoStudio Suite — Kompletní uživatelská příručka (v3.8.74)
 
 ## 1. Celý fotografický postup krok za krokem
 
@@ -39,9 +39,9 @@
 3. **2. Crop & 3. Rotate / Perspective:** Interaktivní ořez s předvolbami poměru stran (Free Aspect, 3:2 10×15, 4:3, 5:4 8×10, 7:5 13×18, √2:1 ISO A4/A5, 16:9, 1:1) včetně otočení na výšku/šířku (Flip), narovnání horizontu i perspektivy.
 4. **4. White Balance:** Vyvážení bílé v lineárním prostoru (1400 K – 12000 K a Tint) s bodovým i plošným kapátkem.
 5. **5. Exposure & Highlights:** Expozice v EV, prostorově vyhlazená komprese přepalů a prokreslení stínů bez haló artefaktů a černý bod (podporuje více vrstev přes +).
-6. **6. AgX Tone Mapping:** Filmová tonální křivka s přirozenou desaturací jasných světel a oblohy.
+6. **6. AgX Tone Mapping & Vignette:** Filmová tonální křivka s přirozenou desaturací jasných světel a kreativní post-crop vinětací (**Vignette** -1,0 až +0,5) pro jemné ztmavení či zesvětlení rohů.
 7. **7. Color Balance:** Živost (Vibrance), sytost a tónování stínů a světel (podporuje více vrstev přes +).
-8. **8. Local Contrast:** Kladné hodnoty zvýrazní kresbu peří/srsti, záporné hodnoty (-0,25 až -0,85) na invertované masce kolem objektu jemně rozpustí rušivé pozadí do krémového bokehu (podporuje více vrstev přes +).
+8. **8. Local Contrast:** Perceptuální kladný mikrokontrast pro čistou kresbu detailů bez vrstevnic v sytých tónech a plynulé záporné změkčení (-0,05 až -2,50) se zachováním hlavních kontur v celém rozsahu posuvníku (podporuje více vrstev přes +).
 9. **9. Denoise & 10. Sharpen:** Dočištění jasového/barevného šumu a doostření hran bez zvýraznění šumu v pozadí (podporuje více vrstev přes +).
 
 ### Lokální masky a oko viditelnosti v hlavičce modulu
@@ -51,7 +51,7 @@
 
 ### Uživatelské presety a Správce presetů
 - **Uložení presetu (+):** Vyberte, které z 11 modulů se mají uložit, a ponechte zaškrtnutou volbu **Reset unchecked modules to default when applying** (při aplikaci presetu se nezaškrtnuté moduly vrátí do výchozího stavu, takže se nepřenáší starý ořez ani masky).
-- **Správce presetů (⚙):** Umožňuje jedním kliknutím **aktualizovat** uložený preset podle právě otevřené fotky, **přejmenovat** ho nebo **smazat**.
+- **Správce presetů (⚙) a krok zpět Undo (↶ / Ctrl+Z):** Umožňuje jedním kliknutím **aktualizovat**, **přejmenovat** nebo **smazat** uložený preset a kdykoli se vrátit až o 25 kroků úprav zpět tlačítkem **Undo (↶)** vedle Reset All nebo klávesou **Ctrl+Z**.
 
 ---
 
