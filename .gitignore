@@ -11,3 +11,7 @@ Audit/
 *.tmp
 *~
 .DS_Store
+
+Audit*
+.~lock*
+PhotoStudio-Suite_help_CZ.txt
