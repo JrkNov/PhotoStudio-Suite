@@ -176,67 +176,98 @@ public class BatchRenameDialog : Adw.Window {
         lbl_preview.set_markup (@"<b>Preview:</b> $(Markup.escape_text (sample + ext))");
     }
 
+    private static string get_ext (string path, bool lower) {
+        string bn = Path.get_basename (path);
+        int dot = bn.last_index_of_char ('.');
+        if (dot < 0) return "";
+        string e = bn.substring (dot);
+        return lower ? e.down () : e;
+    }
+
     private void execute_rename () {
         var db = PhotoDatabase.get_default ();
-        int count = 0;
+        int n = targets.length;
+        if (n == 0) { this.close (); return; }
 
-        for (int i = 0; i < targets.length; i++) {
+        string?[] tmp_jpg = new string?[n];
+        string?[] tmp_raw = new string?[n];
+        string?[] tmp_xmp = new string?[n];
+        string?[] tmp_dtxmp = new string?[n];
+        string[] jpg_ext = new string[n];
+        string[] raw_ext = new string[n];
+        string[] clean_orig_base = new string[n];
+        string[] suffix_tag = new string[n];
+
+        string token = "%lld".printf (get_monotonic_time ());
+        for (int i = 0; i < n; i++) {
             var m = targets[i];
-            string new_base = RenameEngine.render_pattern (entry_pattern.text, m.capture_date, m.base_name, entry_text.text, i + 1);
-            if (new_base == m.base_name && !chk_lower_ext.active) continue;
-
-            string? new_jpg = null;
-            string? new_raw = null;
+            string b = m.base_name;
+            int h_idx = b.index_of_char ('#');
+            suffix_tag[i] = (h_idx > 0) ? b.substring (h_idx) : "";
+            clean_orig_base[i] = (h_idx > 0) ? b.substring (0, h_idx) : b;
 
             if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
-                string ext = get_ext (m.jpeg_path, chk_lower_ext.active);
-                string dst = make_unique_path (m.folder_path, new_base, ext, m.jpeg_path);
-                if (FileUtils.rename (m.jpeg_path, dst) == 0) new_jpg = dst;
+                jpg_ext[i] = get_ext (m.jpeg_path, chk_lower_ext.active);
+                string t = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_j$(jpg_ext[i])");
+                if (FileUtils.rename (m.jpeg_path, t) == 0) tmp_jpg[i] = t;
             }
             if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
-                string ext = get_ext (m.raw_path, chk_lower_ext.active);
-                string dst = make_unique_path (m.folder_path, new_base, ext, m.raw_path);
-                if (FileUtils.rename (m.raw_path, dst) == 0) {
-                    new_raw = dst;
-                    string old_xmp = Path.build_filename (m.folder_path, m.base_name + ".xmp");
-                    if (FileUtils.test (old_xmp, FileTest.EXISTS)) {
-                        string final_base = Path.get_basename (dst);
-                        int d = final_base.last_index_of_char ('.');
-                        if (d > 0) final_base = final_base.substring (0, d);
-                        FileUtils.rename (old_xmp, Path.build_filename (m.folder_path, final_base + ".xmp"));
+                raw_ext[i] = get_ext (m.raw_path, chk_lower_ext.active);
+                string t = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_r$(raw_ext[i])");
+                if (FileUtils.rename (m.raw_path, t) == 0) {
+                    tmp_raw[i] = t;
+                    string ox = Path.build_filename (m.folder_path, clean_orig_base[i] + ".xmp");
+                    if (FileUtils.test (ox, FileTest.EXISTS)) {
+                        string tx = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_x.xmp");
+                        if (FileUtils.rename (ox, tx) == 0) tmp_xmp[i] = tx;
                     }
                     if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
-                        FileUtils.rename (m.raw_path + ".xmp", dst + ".xmp");
+                        string tdx = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_dx.xmp");
+                        if (FileUtils.rename (m.raw_path + ".xmp", tdx) == 0) tmp_dtxmp[i] = tdx;
                     }
                 }
             }
+        }
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            var m = targets[i];
+            if (tmp_jpg[i] == null && tmp_raw[i] == null) continue;
 
-            if (new_jpg != null || new_raw != null) {
-                db.update_photo_paths (m.id, m.folder_path, new_jpg, new_raw);
+            string desired = RenameEngine.render_pattern (entry_pattern.text, m.capture_date, clean_orig_base[i], entry_text.text, i + 1);
+            string resolved = desired;
+            int dup_idx = 2;
+            while (true) {
+                bool taken = false;
+                if (tmp_jpg[i] != null && FileUtils.test (Path.build_filename (m.folder_path, resolved + jpg_ext[i]), FileTest.EXISTS)) taken = true;
+                if (tmp_raw[i] != null && FileUtils.test (Path.build_filename (m.folder_path, resolved + raw_ext[i]), FileTest.EXISTS)) taken = true;
+                if (!taken) break;
+                resolved = @"$(desired)_$dup_idx";
+                dup_idx++;
+            }
+
+            string? final_jpg = null;
+            string? final_raw = null;
+            if (tmp_jpg[i] != null) {
+                string dst = Path.build_filename (m.folder_path, resolved + jpg_ext[i]);
+                if (FileUtils.rename (tmp_jpg[i], dst) == 0) final_jpg = dst;
+            }
+            if (tmp_raw[i] != null) {
+                string dst = Path.build_filename (m.folder_path, resolved + raw_ext[i]);
+                if (FileUtils.rename (tmp_raw[i], dst) == 0) {
+                    final_raw = dst;
+                    if (tmp_xmp[i] != null) FileUtils.rename (tmp_xmp[i], Path.build_filename (m.folder_path, resolved + ".xmp"));
+                    if (tmp_dtxmp[i] != null) FileUtils.rename (tmp_dtxmp[i], dst + ".xmp");
+                }
+            }
+
+            if (final_jpg != null || final_raw != null) {
+                db.update_photo_paths (m.id, m.folder_path, final_jpg, final_raw, resolved + suffix_tag[i]);
                 count++;
             }
         }
 
         rename_completed (count);
         this.close ();
-    }
-
-    private static string get_ext (string path, bool lower) {
-        int dot = path.last_index_of_char ('.');
-        if (dot < 0) return "";
-        string ext = path.substring (dot);
-        return lower ? ext.down () : ext;
-    }
-
-    private static string make_unique_path (string dir, string base_n, string ext, string self_path) {
-        string candidate = Path.build_filename (dir, base_n + ext);
-        if (candidate == self_path || !FileUtils.test (candidate, FileTest.EXISTS)) return candidate;
-        int n = 2;
-        while (true) {
-            candidate = Path.build_filename (dir, @"$(base_n)_$n$ext");
-            if (!FileUtils.test (candidate, FileTest.EXISTS)) return candidate;
-            n++;
-        }
     }
 }
 

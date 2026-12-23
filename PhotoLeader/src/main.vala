@@ -826,6 +826,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         }
         var dlg = new BatchRenameDialog (this, targets);
         dlg.rename_completed.connect ((count) => {
+            ignore_fs_until_us = get_monotonic_time () + 2000000;
             reload_current_view ();
             toast_overlay.add_toast (new Adw.Toast (@"Renamed $count photo pair(s)."));
         });
