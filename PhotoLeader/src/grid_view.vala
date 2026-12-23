@@ -762,6 +762,26 @@ public class LibraryGridView : Box {
         db.commit_transaction ();
     }
 
+    private static double parse_num_invariant (string s) {
+        string t = s.strip ();
+        bool neg = false;
+        if (t.has_prefix ("-")) { neg = true; t = t.substring (1); }
+        else if (t.has_prefix ("+")) { t = t.substring (1); }
+        int dot = t.index_of_char ('.');
+        if (dot < 0) dot = t.index_of_char (',');
+        if (dot < 0) return (neg ? -1.0 : 1.0) * (double) int64.parse (t);
+        double whole = (double) int64.parse (t.substring (0, dot));
+        string frac_s = t.substring (dot + 1);
+        double frac = 0.0, div = 10.0;
+        for (int i = 0; i < frac_s.length; i++) {
+            char c = frac_s[i];
+            if (!c.isdigit ()) break;
+            frac += (double) (c - '0') / div;
+            div *= 10.0;
+        }
+        return (neg ? -1.0 : 1.0) * (whole + frac);
+    }
+
     private static double parse_xmp_gps_coord (string? raw) {
         if (raw == null) return 0.0;
         string t = raw.strip ();
@@ -771,11 +791,74 @@ public class LibraryGridView : Box {
         if (hemi.isalpha ()) t = t.substring (0, t.length - 1);
         int comma = t.index_of_char (',');
         if (comma > 0) {
-            double deg = double.parse (t.substring (0, comma).replace (",", "."));
-            double min = double.parse (t.substring (comma + 1).replace (",", "."));
+            double deg = parse_num_invariant (t.substring (0, comma));
+            double min = parse_num_invariant (t.substring (comma + 1));
             return sign * (deg + min / 60.0);
         }
-        return sign * double.parse (t.replace (",", "."));
+        return sign * parse_num_invariant (t);
+    }
+
+    private static void parse_xmp_sidecar_direct (string xmp_path, MediaItem m, ref string[] tags_buf) {
+        string xml = "";
+        try {
+            if (!FileUtils.get_contents (xmp_path, out xml) || xml == "") return;
+        } catch (Error e) { return; }
+
+        if (!m.has_gps) {
+            string? lat_s = extract_xml_attr_or_tag (xml, "exif:GPSLatitude");
+            string? lon_s = extract_xml_attr_or_tag (xml, "exif:GPSLongitude");
+            double xlat = parse_xmp_gps_coord (lat_s);
+            double xlon = parse_xmp_gps_coord (lon_s);
+            if (Math.fabs (xlat) > 1e-6 || Math.fabs (xlon) > 1e-6) {
+                m.has_gps = true;
+                m.latitude = xlat;
+                m.longitude = xlon;
+            }
+        }
+        if (m.rating == 0) {
+            string? rs = extract_xml_attr_or_tag (xml, "xmp:Rating");
+            if (rs != null) {
+                int rv = int.parse (rs.strip ());
+                if (rv > 0 && rv <= 5) m.rating = rv;
+            }
+        }
+        string[] local_tags = tags_buf;
+        string[] bag_names = { "lr:hierarchicalSubject", "dc:subject" };
+        foreach (string bname in bag_names) {
+            int p0 = xml.index_of ("<" + bname);
+            int p1 = (p0 >= 0) ? xml.index_of ("</" + bname + ">", p0) : -1;
+            if (p0 >= 0 && p1 > p0) {
+                string sub = xml.substring (p0, p1 - p0);
+                int cur = 0;
+                while (true) {
+                    int li0 = sub.index_of ("<rdf:li", cur);
+                    if (li0 < 0) break;
+                    int gt = sub.index_of_char ('>', li0);
+                    int li1 = (gt > 0) ? sub.index_of ("</rdf:li>", gt) : -1;
+                    if (gt < 0 || li1 < 0) break;
+                    string item_txt = sub.substring (gt + 1, li1 - gt - 1).strip ();
+                    if (item_txt != "" && !(item_txt in local_tags)) local_tags += item_txt;
+                    cur = li1 + 9;
+                }
+            }
+        }
+        tags_buf = local_tags;
+    }
+
+    private static string? extract_xml_attr_or_tag (string xml, string key) {
+        int a0 = xml.index_of (key + "=\"");
+        if (a0 >= 0) {
+            int v0 = a0 + key.length + 2;
+            int v1 = xml.index_of_char ('"', v0);
+            if (v1 > v0) return xml.substring (v0, v1 - v0);
+        }
+        int t0 = xml.index_of ("<" + key + ">");
+        if (t0 >= 0) {
+            int v0 = t0 + key.length + 2;
+            int v1 = xml.index_of ("</" + key + ">", v0);
+            if (v1 > v0) return xml.substring (v0, v1 - v0);
+        }
+        return null;
     }
 
     private int64 extract_full_metadata (MediaItem m, out string[] extracted_tags) {
@@ -860,33 +943,7 @@ public class LibraryGridView : Box {
             if (m.raw_path != null) sidecars += (m.raw_path + ".xmp");
             foreach (string xp in sidecars) {
                 if (!FileUtils.test (xp, FileTest.EXISTS)) continue;
-                try {
-                    var xm = new GExiv2.Metadata ();
-                    xm.open_path (xp);
-                    if (!m.has_gps) {
-                        if (xm.try_get_gps_info (out lon, out lat, out alt) && (Math.fabs (lat) > 1e-6 || Math.fabs (lon) > 1e-6)) {
-                            m.has_gps = true;
-                            m.latitude = lat;
-                            m.longitude = lon;
-                        } else {
-                            double xlat = parse_xmp_gps_coord (xm.try_get_tag_string ("Xmp.exif.GPSLatitude"));
-                            double xlon = parse_xmp_gps_coord (xm.try_get_tag_string ("Xmp.exif.GPSLongitude"));
-                            if (Math.fabs (xlat) > 1e-6 || Math.fabs (xlon) > 1e-6) {
-                                m.has_gps = true;
-                                m.latitude = xlat;
-                                m.longitude = xlon;
-                            }
-                        }
-                    }
-                    if (m.rating == 0) {
-                        long xr = xm.try_get_tag_long ("Xmp.xmp.Rating");
-                        if (xr > 0 && xr <= 5) m.rating = (int) xr;
-                    }
-                    string[]? xh = xm.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
-                    if (xh != null) foreach (string ht in xh) if (ht.strip () != "" && !(ht.strip () in tags_buf)) tags_buf += ht.strip ();
-                    string[]? xd = xm.try_get_tag_multiple ("Xmp.dc.subject");
-                    if (xd != null) foreach (string dt_s in xd) if (dt_s.strip () != "" && !(dt_s.strip () in tags_buf)) tags_buf += dt_s.strip ();
-                } catch (Error e) {}
+                parse_xmp_sidecar_direct (xp, m, ref tags_buf);
             }
             extracted_tags = tags_buf;
 
