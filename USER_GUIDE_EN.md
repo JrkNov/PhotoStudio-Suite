@@ -8,7 +8,7 @@ PhotoStudio Suite is designed around open standard files (RAW, JPEG, DNG, .xmp, 
 2. **Rapid Culling (PhotoSort):** Open the shoot folder, inspect sharpness with the 1:1 Loupe (Z), star keepers (1–5★), and purge unrated rejects (Shift+Del) in seconds.
 3. **Catalog, Tag & Geotag (PhotoLeader):** Assign hierarchical keywords, adjust capture timestamps, geotag on OpenStreetMap, present slideshows in fullscreen (F11), and launch selected shots into PhotoLab or PhotoPrint.
 4. **Neural Denoise & Develop (PhotoLab / PhotoDenoise):** Apply sensor-calibrated neural denoising (0. AI Sensor Denoise), Lensfun optical corrections, scene-referred Exposure + AgX Tone Mapping, local masked layers, and export color-managed sRGB JPEGs or 16-bit TIFFs.
-5. **Print & Quick View (PhotoPrint / PhotoView):** Print borderless or bordered sheets (10×15 cm, 13×18 cm, A4) with live DPI verification or inspect folders at instant speed.
+5. **Print & Quick View (PhotoPrint / PhotoView):** Print sheets using Fill & Crop or Fit Entire Photo (10×15 cm, 13×18 cm, A4) with live DPI verification or inspect folders at instant speed.
 
 ---
 
@@ -68,7 +68,7 @@ PhotoStudio Suite is designed around open standard files (RAW, JPEG, DNG, .xmp, 
 
 - **Select Photos Grid & Selection Assistant:** Browse folders (or launch from PhotoLeader), select photos individually (M / 0) or by orientation (Landscape + Square / Portrait + Square), and check live **Theoretical DPI** for your selected paper size.
 - **Detail & Loupe:** Double-click any thumbnail to inspect full resolution with Wheel Loupe (Z) and Clipping Alerts (O); double left-click or Esc returns to Select Photos.
-- **WYSIWYG Print Preview (One Photo per Sheet):** Configure **10 × 15 cm**, **13 × 18 cm**, or **A4** paper, **Fill & Crop (Borderless 1:1)** or **Fit Entire Photo (White Borders)**, optional **Date & Time**, **EXIF Metadata**, and **Custom Watermark**, inspect every sheet in Print Preview (exclude sheets with Del / K), and print via **PRINT NOW (P)**.
+- **WYSIWYG Print Preview (One Photo per Sheet):** Configure **10 × 15 cm**, **13 × 18 cm**, or **A4** paper, **Fill & Crop (Borderless 1:1)** or **Fit Entire Photo**, optional **Date & Time**, **EXIF Metadata**, and **Custom Watermark**, inspect every sheet in Print Preview (exclude sheets with Del / K), and print via **PRINT NOW (P)**.
 
 ---
 

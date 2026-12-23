@@ -68,7 +68,7 @@
 
 - **Výběr snímků (Select Photos):** Procházení složek (nebo odeslání z PhotoLeader), označování jednotlivých fotek (M / 0) nebo hromadně podle orientace (Landscape + Square / Portrait + Square) s živým výpočtem **Theoretical DPI** pro zvolený papír.
 - **Detail & Loupe:** Dvojklikem na miniaturu otevřete 1:1 kontrolu ostrosti s lupou (Z) a detekcí přepalů (O); dvojklikem LMB nebo Esc se vrátíte zpět do výběru.
-- **WYSIWYG Náhled tisku (1 fotografie na arch):** Nastavte formát papíru (**10 × 15 cm**, **13 × 18 cm**, **A4**), styl **Fill & Crop (Borderless 1:1)** nebo **Fit Entire Photo (White Borders)**, volitelné datum, EXIF a vodoznak, zkontrolujte archy v Print Preview (vyřazení archu přes Del / K) a vytiskněte přes **PRINT NOW (P)**.
+- **WYSIWYG Náhled tisku (1 fotografie na arch):** Nastavte formát papíru (**10 × 15 cm**, **13 × 18 cm**, **A4**), styl **Fill & Crop (Borderless 1:1)** nebo **Fit Entire Photo**, volitelné datum, EXIF a vodoznak, zkontrolujte archy v Print Preview (vyřazení archu přes Del / K) a vytiskněte přes **PRINT NOW (P)**.
 
 ---
 
