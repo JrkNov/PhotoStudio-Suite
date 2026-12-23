@@ -379,10 +379,12 @@ public class ExportDialog : Adw.Window {
                 try { dst_meta.try_set_tag_string ("Exif.Photo.FocalLength", @"$fl10/10"); } catch (Error e) {}
             }
             foreach (unowned string tag in src_meta.get_xmp_tags ()) {
+                if (tag == "Xmp.dc.subject" || tag == "Xmp.lr.hierarchicalSubject") continue;
                 string? val = src_meta.try_get_tag_string (tag);
                 if (val != null) { try { dst_meta.try_set_tag_string (tag, val); } catch (Error e) {} }
             }
             foreach (unowned string tag in src_meta.get_iptc_tags ()) {
+                if (tag == "Iptc.Application2.Keywords") continue;
                 string? val = src_meta.try_get_tag_string (tag);
                 if (val != null) { try { dst_meta.try_set_tag_string (tag, val); } catch (Error e) {} }
             }
@@ -460,6 +462,63 @@ public class ExportDialog : Adw.Window {
             } catch (Error e) {}
 
             dst_meta.save_file (dst_path);
+        } catch (Error e) {}
+
+        // Spolehlivy zapis klicovych slov (XMP + IPTC) a GPS primo pres exiv2 (stejne jako PhotoLeader)
+        try {
+            int dot2 = it.file_path.last_index_of_char ('.');
+            string base2 = (dot2 > 0) ? it.file_path.substring (0, dot2) : it.file_path;
+            string[] all_srcs = { it.file_path + ".xmp", base2 + ".xmp", it.file_path, base2 + ".jpg", base2 + ".JPG", base2 + ".jpeg", base2 + ".JPEG" };
+            string[] found_flat = {};
+            string[] found_hier = {};
+            bool has_gps = false;
+            double glon = 0.0, glat = 0.0, galt = 0.0;
+
+            foreach (unowned string sp in all_srcs) {
+                if (!FileUtils.test (sp, FileTest.EXISTS)) continue;
+                var m = new GExiv2.Metadata ();
+                m.open_path (sp);
+                if (found_flat.length == 0) {
+                    var f1 = m.try_get_tag_multiple ("Xmp.dc.subject");
+                    if (f1 != null && f1.length > 0) found_flat = f1;
+                    else {
+                        var f2 = m.try_get_tag_multiple ("Iptc.Application2.Keywords");
+                        if (f2 != null && f2.length > 0) found_flat = f2;
+                    }
+                }
+                if (found_hier.length == 0) {
+                    var h1 = m.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
+                    if (h1 != null && h1.length > 0) found_hier = h1;
+                }
+                if (!has_gps) {
+                    double lo = 0, la = 0, al = 0;
+                    if (m.get_gps_info (out lo, out la, out al) && (Math.fabs (lo) > 1e-6 || Math.fabs (la) > 1e-6)) {
+                        glon = lo; glat = la; galt = al; has_gps = true;
+                    }
+                }
+            }
+
+            if (has_gps) {
+                var dm = new GExiv2.Metadata ();
+                dm.open_path (dst_path);
+                dm.set_gps_info (glon, glat, galt);
+                dm.save_file (dst_path);
+            }
+
+            if (found_flat.length > 0 || found_hier.length > 0) {
+                string[] cmd = { "exiv2", "-M", "del Xmp.dc.subject", "-M", "del Xmp.lr.hierarchicalSubject", "-M", "del Iptc.Application2.Keywords" };
+                foreach (unowned string kw in found_flat) {
+                    string c = kw.strip ();
+                    if (c != "") { cmd += "-M"; cmd += @"add Xmp.dc.subject $c"; cmd += "-M"; cmd += @"add Iptc.Application2.Keywords $c"; }
+                }
+                foreach (unowned string hk in found_hier) {
+                    string c = hk.strip ();
+                    if (c != "") { cmd += "-M"; cmd += @"add Xmp.lr.hierarchicalSubject $c"; }
+                }
+                cmd += "-M"; cmd += @"set Xmp.xmp.Rating $(it.rating)";
+                cmd += dst_path;
+                Process.spawn_sync (null, cmd, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
+            }
         } catch (Error e) {}
     }
 
