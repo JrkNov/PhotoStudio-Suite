@@ -503,6 +503,7 @@ public class LibraryGridView : Box {
                         if (current_gen != load_generation) return false;
                         foreach (var it in cached_items) {
                             if (it.badge_area != null) it.badge_area.queue_draw ();
+                            if (it.card_widget != null) it.card_widget.queue_draw ();
                         }
                         var sel = get_selected_items ();
                         if (sel.length > 0) selection_changed (sel);
@@ -761,6 +762,22 @@ public class LibraryGridView : Box {
         db.commit_transaction ();
     }
 
+    private static double parse_xmp_gps_coord (string? raw) {
+        if (raw == null) return 0.0;
+        string t = raw.strip ();
+        if (t.length < 3) return 0.0;
+        char hemi = t[t.length - 1];
+        double sign = (hemi == 'S' || hemi == 's' || hemi == 'W' || hemi == 'w') ? -1.0 : 1.0;
+        if (hemi.isalpha ()) t = t.substring (0, t.length - 1);
+        int comma = t.index_of_char (',');
+        if (comma > 0) {
+            double deg = double.parse (t.substring (0, comma).replace (",", "."));
+            double min = double.parse (t.substring (comma + 1).replace (",", "."));
+            return sign * (deg + min / 60.0);
+        }
+        return sign * double.parse (t.replace (",", "."));
+    }
+
     private int64 extract_full_metadata (MediaItem m, out string[] extracted_tags) {
         string[] tags_buf = {};
         string path = m.get_primary_path ();
@@ -846,10 +863,20 @@ public class LibraryGridView : Box {
                 try {
                     var xm = new GExiv2.Metadata ();
                     xm.open_path (xp);
-                    if (!m.has_gps && xm.try_get_gps_info (out lon, out lat, out alt) && (Math.fabs (lat) > 1e-6 || Math.fabs (lon) > 1e-6)) {
-                        m.has_gps = true;
-                        m.latitude = lat;
-                        m.longitude = lon;
+                    if (!m.has_gps) {
+                        if (xm.try_get_gps_info (out lon, out lat, out alt) && (Math.fabs (lat) > 1e-6 || Math.fabs (lon) > 1e-6)) {
+                            m.has_gps = true;
+                            m.latitude = lat;
+                            m.longitude = lon;
+                        } else {
+                            double xlat = parse_xmp_gps_coord (xm.try_get_tag_string ("Xmp.exif.GPSLatitude"));
+                            double xlon = parse_xmp_gps_coord (xm.try_get_tag_string ("Xmp.exif.GPSLongitude"));
+                            if (Math.fabs (xlat) > 1e-6 || Math.fabs (xlon) > 1e-6) {
+                                m.has_gps = true;
+                                m.latitude = xlat;
+                                m.longitude = xlon;
+                            }
+                        }
                     }
                     if (m.rating == 0) {
                         long xr = xm.try_get_tag_long ("Xmp.xmp.Rating");
