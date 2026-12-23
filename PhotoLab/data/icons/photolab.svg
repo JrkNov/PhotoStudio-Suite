@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="plb_ring" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6f5f4"/><stop offset="100%" stop-color="#c0bfbc"/>
+    </linearGradient>
+    <linearGradient id="plb_core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3d3846"/><stop offset="100%" stop-color="#191622"/>
+    </linearGradient>
+  </defs>
+  <!-- Adwaita 3D zakladna kruhu -->
+  <circle cx="62" cy="66" r="50" fill="#77767b"/>
+  <circle cx="62" cy="62" r="50" fill="url(#plb_ring)"/>
+  <circle cx="62" cy="62" r="41" fill="url(#plb_core)"/>
+  <!-- Jemne lamely clony na pozadi -->
+  <g stroke="#4f495c" stroke-width="2" opacity="0.55">
+    <line x1="62" y1="21" x2="88" y2="46"/>
+    <line x1="103" y1="62" x2="78" y2="88"/>
+    <line x1="62" y1="103" x2="36" y2="78"/>
+    <line x1="21" y1="62" x2="46" y2="36"/>
+  </g>
+  <!-- Filmova S-krivka tonoveho mapovani -->
+  <path d="M 30 82 C 48 82, 54 38, 92 38" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+  <circle cx="61" cy="60" r="4.5" fill="#f9f06b"/>
+  <!-- RGB barevne koule se stinem -->
+  <circle cx="82" cy="94" r="14" fill="#1a5fb4"/>
+  <circle cx="82" cy="91" r="14" fill="#3584e4"/>
+  <circle cx="104" cy="94" r="14" fill="#a51d24"/>
+  <circle cx="104" cy="91" r="14" fill="#e01b24"/>
+  <circle cx="93" cy="110" r="14" fill="#26a269"/>
+  <circle cx="93" cy="107" r="14" fill="#33d17a"/>
+</svg>

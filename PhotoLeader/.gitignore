@@ -1,0 +1,6 @@
+build/
+build-release/
+deb-pkg/
+*.deb
+*.o
+__pycache__/

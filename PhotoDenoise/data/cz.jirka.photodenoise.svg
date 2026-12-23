@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="pdn_rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#deddda"/>
+    </linearGradient>
+    <linearGradient id="pdn_left" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#613583"/><stop offset="100%" stop-color="#241f31"/>
+    </linearGradient>
+    <linearGradient id="pdn_right" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a51d24"/><stop offset="50%" stop-color="#9141ac"/><stop offset="100%" stop-color="#3584e4"/>
+    </linearGradient>
+    <clipPath id="pdn_shield_clip">
+      <path d="M 64 18 L 106 34 L 106 66 C 106 91, 87 107, 64 114 C 41 107, 22 91, 22 66 L 22 34 Z"/>
+    </clipPath>
+  </defs>
+  <!-- Adwaita 3D stit (tvarove zcela odlisny od obdelniku i kruhu) -->
+  <path d="M 64 16 L 112 34 L 112 68 C 112 96, 91 114, 64 122 C 37 114, 16 96, 16 68 L 16 34 Z" fill="#3d3846"/>
+  <path d="M 64 12 L 112 30 L 112 64 C 112 92, 91 110, 64 118 C 37 110, 16 92, 16 64 L 16 30 Z" fill="url(#pdn_rim)"/>
+  <g clip-path="url(#pdn_shield_clip)">
+    <!-- Leva zasumena polovina -->
+    <rect x="16" y="12" width="48" height="110" fill="url(#pdn_left)"/>
+    <g fill="#ffffff" opacity="0.55">
+      <circle cx="32" cy="40" r="2.2"/><circle cx="48" cy="34" r="1.8"/><circle cx="38" cy="54" r="2.4"/>
+      <circle cx="54" cy="48" r="1.7"/><circle cx="30" cy="68" r="2.0"/><circle cx="46" cy="64" r="2.3"/>
+      <circle cx="56" cy="76" r="1.9"/><circle cx="36" cy="84" r="2.1"/><circle cx="50" cy="92" r="2.2"/>
+      <circle cx="42" cy="44" r="1.5"/><circle cx="28" cy="52" r="1.6"/><circle cx="55" cy="60" r="1.5"/>
+    </g>
+    <!-- Prava cista AI polovina -->
+    <rect x="64" y="12" width="48" height="110" fill="url(#pdn_right)"/>
+    <!-- Delici linie -->
+    <line x1="64" y1="14" x2="64" y2="116" stroke="#ffffff" stroke-width="3"/>
+    <!-- AI jiskry v prave polovine -->
+    <path d="M 85 46 L 88 55 L 97 58 L 88 61 L 85 70 L 82 61 L 73 58 L 82 55 Z" fill="#f9f06b"/>
+    <path d="M 94 74 L 96 79 L 101 81 L 96 83 L 94 88 L 92 83 L 87 81 L 92 79 Z" fill="#ffffff"/>
+  </g>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="pld_bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff7800"/><stop offset="100%" stop-color="#c64600"/>
+    </linearGradient>
+    <linearGradient id="pld_sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#99c1f1"/><stop offset="100%" stop-color="#3584e4"/>
+    </linearGradient>
+    <linearGradient id="pld_star" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f9f06b"/><stop offset="100%" stop-color="#e5a50a"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-10.5, -10.5) scale(1.16)">
+  <rect x="22" y="18" width="84" height="98" rx="12" fill="#862e00"/>
+  <rect x="22" y="14" width="84" height="96" rx="12" fill="url(#pld_bg)"/>
+  <rect x="22" y="14" width="14" height="96" rx="6" fill="#862e00" opacity="0.45"/>
+  <g fill="#deddda">
+    <rect x="16" y="28" width="12" height="6" rx="3"/><rect x="16" y="46" width="12" height="6" rx="3"/>
+    <rect x="16" y="64" width="12" height="6" rx="3"/><rect x="16" y="82" width="12" height="6" rx="3"/>
+  </g>
+  <rect x="44" y="28" width="50" height="44" rx="6" fill="#ffffff"/>
+  <rect x="48" y="32" width="42" height="32" rx="3" fill="url(#pld_sky)"/>
+  <circle cx="80" cy="41" r="4.5" fill="#f6d32d"/>
+  <path d="M48 64 L62 48 L72 58 L80 51 L90 64 Z" fill="#2ec27e"/>
+  <path d="M92 68 L97.5 80 L111 81.5 L101 90.5 L103.5 104 L92 97.5 L80.5 104 L83 90.5 L73 81.5 L86.5 80 Z"
+        fill="#c64600" transform="translate(0,3)"/>
+  <path d="M92 68 L97.5 80 L111 81.5 L101 90.5 L103.5 104 L92 97.5 L80.5 104 L83 90.5 L73 81.5 L86.5 80 Z"
+        fill="url(#pld_star)"/>
+  </g>
+</svg>

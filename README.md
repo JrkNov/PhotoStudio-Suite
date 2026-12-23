@@ -19,6 +19,28 @@
 
 ---
 
+## Screenshots
+
+### PhotoLab — Darkroom (32-bit Linear RAW Editor & Local Masks)
+![PhotoLab Darkroom](screenshots/PhotoLab-Darkroom.png)
+
+### PhotoLab — Lighttable & EXIF Inspector
+![PhotoLab Lighttable](screenshots/PhotoLab-Lightroom.png)
+
+### PhotoLeader — Catalog, Tags, GPS Map & Import Wizard
+![PhotoLeader](screenshots/PhotoLeader.png)
+
+### PhotoDenoise — Neural RAW Denoising (Split-Screen Loupe)
+![PhotoDenoise](screenshots/PhotoDenoise.png)
+
+### PhotoSort — Fast RAW+JPEG Culling & 1:1 Loupe
+![PhotoSort](screenshots/PhotoSort.png)
+
+### PhotoPrint — Calibrated Photo Print & WYSIWYG Preview
+![PhotoPrint](screenshots/PhotoPrint.png)
+
+---
+
 ## Hardware Requirements
 
 | Application | Critical Resource | Recommended Minimum | Ideal for 24–45 MP RAW Workflows | Technical Notes |

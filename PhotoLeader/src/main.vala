@@ -1,0 +1,2216 @@
+using Gtk;
+using Adw;
+
+public class PhotoClipboardProvider : Gdk.ContentProvider {
+    private string[] paths;
+    private bool is_cut;
+
+    public PhotoClipboardProvider (string[] file_paths, bool cut) {
+        paths = file_paths;
+        is_cut = cut;
+    }
+
+    public override Gdk.ContentFormats ref_formats () {
+        var b = new Gdk.ContentFormatsBuilder ();
+        b.add_mime_type ("x-special/gnome-copied-files");
+        b.add_mime_type ("text/uri-list");
+        b.add_gtype (typeof (Gdk.FileList));
+        return b.to_formats ();
+    }
+
+    public override Gdk.ContentFormats ref_storable_formats () {
+        return ref_formats ();
+    }
+
+    public override bool get_value (ref Value value) throws Error {
+        if (value.holds (typeof (Gdk.FileList))) {
+            var flist = new SList<GLib.File> ();
+            foreach (string p in paths) flist.append (File.new_for_path (p));
+            value.set_boxed (new Gdk.FileList.from_list (flist));
+            return true;
+        }
+        return false;
+    }
+
+    public override async bool write_mime_type_async (string mime_type, OutputStream stream, int io_priority, Cancellable? cancellable) throws Error {
+        var sb = new StringBuilder ();
+        if (mime_type == "x-special/gnome-copied-files") {
+            sb.append (is_cut ? "cut" : "copy");
+            foreach (string p in paths) {
+                sb.append_c ('\n');
+                sb.append (File.new_for_path (p).get_uri ());
+            }
+        } else if (mime_type == "text/uri-list") {
+            foreach (string p in paths) {
+                sb.append (File.new_for_path (p).get_uri ());
+                sb.append_c ('\n');
+            }
+        } else {
+            return false;
+        }
+        size_t written = 0;
+        return yield stream.write_all_async (sb.str.data, io_priority, cancellable, out written);
+    }
+}
+
+public class PhotoLeaderWindow : Adw.ApplicationWindow {
+    private Adw.ViewStack main_stack;
+    private Adw.HeaderBar header_bar;
+    private LibrarySidebarView sidebar_view;
+    private LibraryGridView grid_view;
+    private DetailViewPage detail_view;
+    private FullMapView full_map_view;
+    private MiniMapPanel mini_map_panel;
+    private TagAndMetaPanel tag_meta_panel;
+    private Picture inspector_pic;
+    private uint inspector_gen = 0;
+    private float inspector_ratio = 1.5f;
+    private int last_insp_w = 0;
+    private Label lbl_insp_title;
+    private Label lbl_insp_meta;
+    private Expander exp_insp_exif;
+    private Label lbl_insp_exif_full;
+    private Button btn_remove_from_album;
+    private Adw.ToastOverlay toast_overlay;
+
+    private string current_folder = "";
+    private MediaItem[] clipboard_items = {};
+    private bool clipboard_is_cut = false;
+    private string[] current_multi_folders = {};
+    private bool current_recursive = false;
+    private int64 current_album_id = 0;
+    private string current_album_name = "";
+    private int64 filter_tag_id = 0;
+    private int64 filter_tag2_id = 0;
+    private string search_query = "";
+    private string filter_tag_path = "";
+    private int filter_min_rating = 0;
+    private bool filter_only_unrated = false;
+    private string? pending_single_file = null;
+    private bool skip_next_detail_sync = false;
+    private FileMonitor? active_dir_monitor = null;
+    private uint dir_monitor_debounce_id = 0;
+    private int64 ignore_fs_until_us = 0;
+    private double saved_sidebar_scroll = 0.0;
+
+    public PhotoLeaderWindow (Adw.Application app, string? initial_path = null) {
+        Object (application: app, title: "PhotoLeader", default_width: 1500, default_height: 900);
+
+        var gtk_settings = Gtk.Settings.get_default ();
+        if (gtk_settings != null) gtk_settings.gtk_icon_theme_name = "Adwaita";
+
+        var config = AppConfig.get_default ();
+
+        toast_overlay = new Adw.ToastOverlay ();
+        var toolbar_view = new Adw.ToolbarView ();
+        header_bar = new Adw.HeaderBar ();
+
+        var btn_open = new Button.from_icon_name ("folder-open-symbolic");
+        btn_open.tooltip_text = "Open Folder into Catalog";
+        btn_open.clicked.connect (() => open_folder_dialog ());
+        header_bar.pack_start (btn_open);
+
+        var btn_import = new Button.with_label ("Import");
+        btn_import.tooltip_text = "Import & Rename Photos from Card or Folder";
+        btn_import.clicked.connect (() => open_import_dialog ());
+        header_bar.pack_start (btn_import);
+
+        main_stack = new Adw.ViewStack ();
+        var switcher = new Adw.ViewSwitcher ();
+        switcher.stack = main_stack;
+        switcher.policy = Adw.ViewSwitcherPolicy.WIDE;
+        header_bar.set_title_widget (switcher);
+
+        var menu = new Menu ();
+
+        var file_section = new Menu ();
+        file_section.append ("Open Folder...", "win.open_folder");
+        file_section.append ("Import from Card / Folder...", "win.import_photos");
+        file_section.append ("Batch Rename Photos...", "win.batch_rename");
+                file_section.append ("Develop in PhotoLab", "win.run_photolab");
+                file_section.append ("Cull Current Folder in PhotoSort", "win.run_photosort");
+        
+        file_section.append ("Print Selected... (Ctrl+P)", "win.system_print");
+        file_section.append ("Print Selected in PhotoPrint", "win.run_photoprint");
+        file_section.append ("Clean Missing Files from Catalog", "win.clean_missing");
+        menu.append_section (null, file_section);
+
+        var theme_section = new Menu ();
+        theme_section.append ("System Theme", "app.theme('system')");
+        theme_section.append ("Light Theme", "app.theme('light')");
+        theme_section.append ("Dark Theme", "app.theme('dark')");
+        menu.append_section ("Application Theme", theme_section);
+
+        var meta_section = new Menu ();
+        meta_section.append ("Write XMP Sidecars for RAW", "win.write_raw_xmp");
+        menu.append_section ("Metadata", meta_section);
+
+        var backup_section = new Menu ();
+        backup_section.append ("Backup Catalog Now", "win.backup_now");
+        backup_section.append ("Set Backup Folder...", "win.set_backup_dir");
+        backup_section.append ("Restore Catalog from Backup...", "win.restore_backup");
+        backup_section.append ("Verify & Clean Missing Files...", "win.clean_missing");
+        menu.append_section ("Catalog Backup", backup_section);
+
+        var detail_section = new Menu ();
+        detail_section.append ("Toggle Info Bar in Detail (I)", "win.toggle_detail_info");
+        detail_section.append ("Toggle Details Panel in Detail (D)", "win.toggle_detail_sidebar");
+        menu.append_section ("Detail & Slideshow", detail_section);
+
+        var help_section = new Menu ();
+        help_section.append ("User Guide & Help (F1)", "win.show_help");
+        menu.append_section (null, help_section);
+
+        var btn_help = new Button.from_icon_name ("help-browser-symbolic");
+        btn_help.tooltip_text = "User Guide (F1)";
+        btn_help.action_name = "win.show_help";
+        header_bar.pack_end (btn_help);
+
+        var menu_btn = new MenuButton ();
+        menu_btn.icon_name = "open-menu-symbolic";
+        menu_btn.menu_model = menu;
+        header_bar.pack_end (menu_btn);
+
+        toolbar_view.add_top_bar (header_bar);
+
+        // --- KARTA 1: KNIHOVNA (3-PANELOVÉ ROZVRŽENÍ) ---
+        var cfg_layout = AppConfig.get_default ();
+        var outer_paned = new Paned (Orientation.HORIZONTAL);
+        outer_paned.wide_handle = true;
+        outer_paned.position = cfg_layout.left_pane_width.clamp (330, 900);
+        outer_paned.resize_start_child = false;
+        outer_paned.resize_end_child = true;
+        outer_paned.shrink_start_child = false;
+
+        var inner_paned = new Paned (Orientation.HORIZONTAL);
+        inner_paned.wide_handle = true;
+        inner_paned.position = cfg_layout.inner_pane_pos.clamp (400, 3200);
+        inner_paned.resize_start_child = true;
+        inner_paned.resize_end_child = false;
+
+        this.close_request.connect (() => {
+            var c = AppConfig.get_default ();
+            c.left_pane_width = outer_paned.position;
+            c.inner_pane_pos = inner_paned.position;
+            c.save ();
+            return false;
+        });
+
+        sidebar_view = new LibrarySidebarView ();
+        sidebar_view.width_request = 330;
+        outer_paned.set_start_child (sidebar_view);
+
+        grid_view = new LibraryGridView ();
+        inner_paned.set_start_child (grid_view);
+
+        var right_panel = build_right_panel ();
+        inner_paned.set_end_child (right_panel);
+        inner_paned.shrink_end_child = false;
+        inner_paned.shrink_start_child = false;
+
+        outer_paned.set_end_child (inner_paned);
+        main_stack.add_titled_with_icon (outer_paned, "library", "Library", "view-grid-symbolic");
+
+        // --- KARTA 2: DETAIL & LUPA / SLIDESHOW ---
+        detail_view = new DetailViewPage ();
+        main_stack.add_titled_with_icon (detail_view, "detail", "Detail & Loupe", "zoom-in-symbolic");
+
+        // --- KARTA 3: INTERAKTIVNÍ MAPA OPENSTREETMAP ---
+        full_map_view = new FullMapView ();
+        full_map_view.return_to_grid_requested.connect (() => { Idle.add (() => { main_stack.visible_child_name = "library"; return false; }); });
+        main_stack.add_titled_with_icon (full_map_view, "map", "Map", "mark-location-symbolic");
+
+        toolbar_view.set_content (main_stack);
+        toast_overlay.set_child (toolbar_view);
+        this.set_content (toast_overlay);
+        this.maximize ();
+        this.notify["is-active"].connect (() => { if (this.is_active && main_stack.visible_child_name == "library") Timeout.add (120, () => { grid_view.focus_grid (); return false; }); });
+
+        connect_signals ();
+        register_actions ();
+        sidebar_view.refresh_tag_filter ();
+
+        open_target_path (initial_path ?? config.last_folder);
+    }
+    public void open_target_path (string? raw_path) {
+        if (raw_path == null || raw_path == "") return;
+        var config = AppConfig.get_default ();
+
+        if (FileUtils.test (raw_path, FileTest.IS_REGULAR)) {
+            string dir = Path.get_dirname (raw_path);
+            pending_single_file = raw_path;
+            if (!dir.has_prefix (config.library_root)) sidebar_view.set_root_folder (dir);
+            open_folder (dir);
+        } else if (FileUtils.test (raw_path, FileTest.IS_DIR)) {
+            pending_single_file = null;
+            if (!raw_path.has_prefix (config.library_root)) sidebar_view.set_root_folder (raw_path);
+            open_folder (raw_path);
+        }
+    }
+
+    private Widget build_right_panel () {
+        var scroll = new ScrolledWindow ();
+        scroll.set_policy (PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scroll.width_request = 350;
+
+        var box = new Box (Orientation.VERTICAL, 8);
+        box.margin_top = 10;
+        box.margin_bottom = 12;
+        box.margin_start = 10;
+        box.margin_end = 10;
+
+        inspector_pic = new Picture ();
+        inspector_pic.hexpand = true;
+        inspector_pic.halign = Align.FILL;
+        inspector_pic.can_shrink = true;
+        inspector_pic.content_fit = ContentFit.COVER;
+        inspector_pic.height_request = 260;
+        inspector_pic.tooltip_text = "Double-click to open in Detail & Loupe";
+        var insp_dbl = new GestureClick ();
+        insp_dbl.set_button (1);
+        insp_dbl.released.connect ((n_press, x, y) => {
+            if (n_press == 2) {
+                grid_view.activate_selected ();
+            }
+        });
+        inspector_pic.add_controller (insp_dbl);
+
+        Timeout.add (80, () => {
+            int pw = box.get_width () - box.margin_start - box.margin_end;
+            if (pw > 100 && pw != last_insp_w) {
+                last_insp_w = pw;
+                int th = ((int) Math.round ((double) pw / (double) inspector_ratio)).clamp (120, 2400);
+                if (inspector_pic.height_request != th) inspector_pic.height_request = th;
+            }
+            return true;
+        });
+
+        lbl_insp_title = new Label ("<b>Select a photo...</b>");
+        lbl_insp_title.use_markup = true;
+        lbl_insp_title.halign = Align.START;
+        lbl_insp_title.wrap = true;
+        lbl_insp_title.wrap_mode = Pango.WrapMode.WORD_CHAR;
+        lbl_insp_title.max_width_chars = 32;
+
+        lbl_insp_meta = new Label ("---");
+        lbl_insp_meta.halign = Align.START;
+        lbl_insp_meta.wrap = true;
+        lbl_insp_meta.wrap_mode = Pango.WrapMode.WORD_CHAR;
+        lbl_insp_meta.max_width_chars = 32;
+
+        exp_insp_exif = new Expander ("Full EXIF & File Details");
+        exp_insp_exif.expanded = false;
+        lbl_insp_exif_full = new Label ("Select a single photo to inspect full EXIF tags.");
+        lbl_insp_exif_full.halign = Align.START;
+        lbl_insp_exif_full.wrap = true;
+        lbl_insp_exif_full.wrap_mode = Pango.WrapMode.WORD_CHAR;
+        lbl_insp_exif_full.max_width_chars = 32;
+        lbl_insp_exif_full.selectable = true;
+        lbl_insp_exif_full.margin_top = 4;
+        lbl_insp_exif_full.margin_start = 6;
+        exp_insp_exif.set_child (lbl_insp_exif_full);
+
+        var rating_row = new Box (Orientation.HORIZONTAL, 4);
+        string[] star_labels = { "0★", "1★", "2★", "3★", "4★", "5★" };
+        for (int r = 0; r <= 5; r++) {
+            int target_r = r;
+            var b = new Button.with_label (star_labels[r]);
+            b.add_css_class ("flat");
+            b.tooltip_text = @"Set rating to $target_r star(s) (Key $target_r)";
+            b.clicked.connect (() => apply_batch_rating (target_r));
+            rating_row.append (b);
+        }
+
+        tag_meta_panel = new TagAndMetaPanel ();
+        mini_map_panel = new MiniMapPanel ();
+
+        var lbl_org = new Label ("<b>Organize &amp; Workflow</b>");
+        lbl_org.use_markup = true;
+        lbl_org.halign = Align.START;
+        lbl_org.margin_top = 4;
+
+        var btn_rename = new Button.with_label ("Batch Rename Selected / Folder...");
+        btn_rename.clicked.connect (() => open_batch_rename_dialog ());
+
+        var btn_copy = new Button.with_label ("Copy Selected to Folder...");
+        btn_copy.tooltip_text = "Export/copy selected files (RAW+JPG+XMP) to an external working folder without modifying your catalog";
+        btn_copy.clicked.connect (() => copy_selected_dialog ());
+
+        var btn_move = new Button.with_label ("Move Selected to Folder...");
+        btn_move.clicked.connect (() => move_selected_dialog ());
+
+        var btn_delete = new Button.with_label ("Delete Selected Photos... (Del)");
+        btn_delete.add_css_class ("destructive-action");
+        btn_delete.clicked.connect (() => delete_selected_photos_dialog ());
+
+        var btn_add_alb = new Button.with_label ("Add Selected to Album...");
+        btn_add_alb.clicked.connect (() => add_selected_to_album_dialog ());
+
+        btn_remove_from_album = new Button.with_label ("Remove from Current Album");
+        btn_remove_from_album.visible = false;
+        btn_remove_from_album.clicked.connect (() => remove_selected_from_current_album ());
+
+        var btn_lab = new Button.with_label ("Develop Selected in PhotoLab");
+        btn_lab.clicked.connect (() => launch_photolab ());
+
+        var btn_sort = new Button.with_label ("Cull Folder in PhotoSort");
+        btn_sort.clicked.connect (() => launch_photosort ());
+
+        var btn_print = new Button.with_label ("Print Selected via PhotoPrint");
+        btn_print.add_css_class ("suggested-action");
+        btn_print.clicked.connect (() => launch_photoprint ());
+
+        box.append (inspector_pic);
+        box.append (lbl_insp_title);
+        box.append (lbl_insp_meta);
+        box.append (exp_insp_exif);
+        box.append (rating_row);
+        box.append (new Separator (Orientation.HORIZONTAL));
+        box.append (tag_meta_panel.assigned_header_box);
+        box.append (new Separator (Orientation.HORIZONTAL));
+        box.append (mini_map_panel);
+        box.append (new Separator (Orientation.HORIZONTAL));
+        box.append (tag_meta_panel);
+        box.append (new Separator (Orientation.HORIZONTAL));
+        var lbl_wf = new Label ("<b>Workflow &amp; Output</b>");
+        lbl_wf.use_markup = true;
+        lbl_wf.halign = Align.START;
+        lbl_wf.margin_top = 4;
+
+        lbl_org.label = "<b>File Operations</b>";
+        lbl_org.margin_top = 6;
+        btn_delete.margin_top = 8;
+
+        var btn_open_with = new Button.with_label ("Open Selected With...");
+        btn_open_with.tooltip_text = "Open selected photo(s) in an external editor such as Darktable or GIMP";
+        btn_open_with.clicked.connect (() => open_selected_with_dialog ());
+
+        box.append (lbl_wf);
+        box.append (btn_add_alb);
+        box.append (btn_remove_from_album);
+        box.append (btn_lab);
+        box.append (btn_sort);
+        box.append (btn_open_with);
+        box.append (btn_print);
+        box.append (new Separator (Orientation.HORIZONTAL));
+        var btn_single_rename = new Button.with_label ("Rename File... (F2)");
+        btn_single_rename.tooltip_text = "Rename selected photo base filename (applies to paired JPG/RAW and XMP)";
+        btn_single_rename.clicked.connect (() => open_single_rename_dialog ());
+
+        box.append (lbl_org);
+        box.append (btn_single_rename);
+        box.append (btn_rename);
+        box.append (btn_copy);
+        box.append (btn_move);
+        box.append (btn_delete);
+
+        scroll.set_child (box);
+        return scroll;
+    }
+
+    private void connect_signals () {
+        sidebar_view.folders_multi_selected.connect ((paths, recursive) => {
+            current_multi_folders = paths;
+            current_album_id = 0;
+            current_recursive = recursive;
+            reload_current_view ();
+        });
+        sidebar_view.folder_selected.connect ((path, recursive) => {
+            current_multi_folders = {};
+            search_query = "";
+            sidebar_view.clear_search_silently ();
+            current_folder = path;
+            current_album_id = 0;
+            current_recursive = recursive;
+            sidebar_view.select_folder (path);
+            watch_current_folder (path);
+            sync_tag_scope_counts ();
+            reload_current_view ();
+        });
+        sidebar_view.album_selected.connect ((aid, aname) => { filter_tag_id = 0; open_album (aid, aname); });
+        sidebar_view.album_renamed.connect ((aid, new_name) => { if (current_album_id == aid) open_album (aid, new_name); });
+        sidebar_view.tag2_filter_selected.connect ((tid2) => { filter_tag2_id = tid2; if (filter_tag_id > 0) reload_current_view (); });
+        sidebar_view.map_area_pick_requested.connect (() => {
+            main_stack.visible_child_name = "map";
+            full_map_view.start_area_selection ();
+        });
+        sidebar_view.map_area_cleared.connect (() => {
+            PhotoDatabase.get_default ().geo_filter_active = false;
+            reload_current_view ();
+        });
+        sidebar_view.extra_filters_changed.connect ((untagged_only, no_gps_only) => {
+            var db = PhotoDatabase.get_default ();
+            db.filter_untagged_only = untagged_only;
+            db.filter_no_gps_only = no_gps_only;
+            reload_current_view ();
+        });
+        full_map_view.area_filter_selected.connect ((min_lat, max_lat, min_lon, max_lon) => {
+            var db = PhotoDatabase.get_default ();
+            db.geo_filter_active = true;
+            db.geo_min_lat = min_lat;
+            db.geo_max_lat = max_lat;
+            db.geo_min_lon = min_lon;
+            db.geo_max_lon = max_lon;
+            sidebar_view.set_map_area_filter_ui (true, min_lat, max_lat, min_lon, max_lon);
+            main_stack.visible_child_name = "library";
+            reload_current_view ();
+            toast_overlay.add_toast (new Adw.Toast ("Filtered photos by selected map area."));
+        });
+        sidebar_view.tag_filter_selected.connect ((tid, tpath) => { filter_tag_id = tid; filter_tag_path = tpath; reload_current_view (); });
+        sidebar_view.filter_changed.connect ((min_r, only_unrated) => { filter_min_rating = min_r; filter_only_unrated = only_unrated; reload_current_view (); });
+        sidebar_view.folder_renamed.connect ((old_p, new_p) => { if (current_folder == old_p) open_folder (new_p); });
+        sidebar_view.folder_copy_requested.connect ((src_dir) => copy_folder_to_work_dialog (src_dir));
+        sidebar_view.folder_move_requested.connect ((src_dir) => move_folder_dialog (src_dir));
+        sidebar_view.folder_delete_requested.connect ((dir_path) => delete_folder_dialog (dir_path));
+        sidebar_view.sort_changed.connect (() => reload_current_view ());
+        sidebar_view.search_changed.connect ((q) => {
+            search_query = q.strip ();
+            reload_current_view ();
+        });
+
+        tag_meta_panel.tags_structure_changed.connect (() => sync_tag_scope_counts ());
+        tag_meta_panel.batch_progress.connect ((done, total, msg) => { ignore_fs_until_us = get_monotonic_time () + 1500000; grid_view.set_external_progress (done, total, msg); });
+        tag_meta_panel.metadata_modified.connect (() => {
+            ignore_fs_until_us = get_monotonic_time () + 1500000;
+            var sel = grid_view.get_selected_items ();
+            update_inspector_info (sel);
+            mini_map_panel.update_selection (sel);
+            toast_overlay.add_toast (new Adw.Toast ("Metadata and XMP/EXIF updated."));
+        });
+
+        mini_map_panel.open_full_map_requested.connect (() => {
+            Idle.add (() => { main_stack.visible_child_name = "map"; return false; });
+        });
+
+        mini_map_panel.gps_assigned_from_map.connect ((lat, lon) => {
+            ignore_fs_until_us = get_monotonic_time () + 3000000;
+            update_inspector_info (grid_view.get_selected_items ());
+            toast_overlay.add_toast (new Adw.Toast (@"Assigned GPS (%.5f, %.5f) from map.".printf (lat, lon)));
+        });
+
+        grid_view.open_with_requested.connect (() => open_selected_with_dialog ());
+        grid_view.add_to_album_requested.connect (() => add_selected_to_album_dialog ());
+        grid_view.copy_to_folder_requested.connect (() => copy_selected_dialog ());
+        grid_view.single_rename_requested.connect (() => open_single_rename_dialog ());
+        grid_view.rename_requested.connect (() => open_batch_rename_dialog ());
+        grid_view.move_to_folder_requested.connect (() => move_selected_dialog ());
+        grid_view.print_requested.connect (() => launch_photoprint ());
+        grid_view.delete_requested.connect (() => delete_selected_photos_dialog ());
+
+        grid_view.selection_changed.connect ((sel_items) => {
+            tag_meta_panel.set_selection (sel_items);
+            mini_map_panel.update_selection (sel_items);
+            update_inspector_info (sel_items);
+
+            if (pending_single_file != null) {
+                var all = grid_view.get_items ();
+                for (int i = 0; i < all.length; i++) {
+                    if (all[i].jpeg_path == pending_single_file || all[i].raw_path == pending_single_file) {
+                        pending_single_file = null;
+                        detail_view.show_items (all, i);
+                        main_stack.visible_child_name = "detail";
+                        break;
+                    }
+                }
+            }
+        });
+
+        grid_view.folder_loaded.connect ((all) => {
+            if (pending_single_file != null) {
+                string target_base = Path.get_basename (pending_single_file);
+                for (int i = 0; i < all.length; i++) {
+                    bool match = (all[i].jpeg_path == pending_single_file || all[i].raw_path == pending_single_file);
+                    if (!match && all[i].jpeg_path != null && Path.get_basename (all[i].jpeg_path) == target_base) match = true;
+                    if (!match && all[i].raw_path != null && Path.get_basename (all[i].raw_path) == target_base) match = true;
+                    if (match) {
+                        pending_single_file = null;
+                        skip_next_detail_sync = true;
+                        detail_view.show_items (all, i);
+                        main_stack.visible_child_name = "detail";
+                        break;
+                    }
+                }
+            }
+        });
+
+        grid_view.item_activated.connect ((all_items, idx) => {
+            skip_next_detail_sync = true;
+            detail_view.show_items (all_items, idx);
+            main_stack.visible_child_name = "detail";
+        });
+
+        full_map_view.open_photo_detail.connect ((all_items, idx) => {
+            skip_next_detail_sync = true;
+            detail_view.show_items (all_items, idx);
+            main_stack.visible_child_name = "detail";
+        });
+
+        detail_view.back_requested.connect ((final_idx) => {
+            if (this.fullscreened) { this.unfullscreen (); header_bar.visible = true; }
+            main_stack.visible_child_name = "library";
+            if (final_idx >= 0) {
+                Idle.add (() => {
+                    grid_view.select_and_scroll_to (final_idx);
+                    return false;
+                });
+            }
+        });
+
+        detail_view.fullscreen_toggled.connect (() => toggle_fullscreen_mode ());
+        detail_view.rating_changed.connect ((item) => update_inspector_info (grid_view.get_selected_items ()));
+        detail_view.open_with_requested.connect ((idx) => { grid_view.select_and_scroll_to (idx); open_selected_with_dialog (); });
+        detail_view.add_to_album_requested.connect ((idx) => { grid_view.select_and_scroll_to (idx); add_selected_to_album_dialog (); });
+        detail_view.copy_to_folder_requested.connect ((idx) => { grid_view.select_and_scroll_to (idx); copy_selected_dialog (); });
+        detail_view.print_requested.connect ((idx) => { grid_view.select_and_scroll_to (idx); launch_photoprint (); });
+        detail_view.delete_requested.connect ((idx) => {
+            grid_view.select_and_scroll_to (idx);
+            delete_selected_photos_dialog (true);
+        });
+
+        bool force_close_after_save = false;
+        this.close_request.connect (() => {
+            if (!force_close_after_save && tag_meta_panel.pending_write_jobs > 0) {
+                toast_overlay.add_toast (new Adw.Toast ("Saving XMP/EXIF metadata in background before closing..."));
+                Timeout.add (250, () => {
+                    if (tag_meta_panel.pending_write_jobs <= 0) {
+                        force_close_after_save = true;
+                        this.close ();
+                        return false;
+                    }
+                    return true;
+                });
+                return true;
+            }
+            return false;
+        });
+
+        main_stack.notify["visible-child-name"].connect (() => {
+            if (main_stack.visible_child_name != "library") {
+                double cur_s = sidebar_view.get_scroll_pos ();
+                if (cur_s > 0.0) saved_sidebar_scroll = cur_s;
+            }
+            if (main_stack.visible_child_name == "detail") {
+                if (skip_next_detail_sync) {
+                    skip_next_detail_sync = false;
+                    return;
+                }
+                var all = grid_view.get_items ();
+                var sel = grid_view.get_selected_items ();
+                int start_idx = 0;
+                if (sel.length > 0) {
+                    for (int i = 0; i < all.length; i++) {
+                        if (all[i].id == sel[0].id) { start_idx = i; break; }
+                    }
+                }
+                if (all.length > 0) detail_view.show_items (all, start_idx);
+            } else if (main_stack.visible_child_name == "map") {
+                detail_view.stop_slideshow ();
+                full_map_view.load_items (grid_view.get_items (), grid_view.get_selected_items ());
+            } else {
+                detail_view.stop_slideshow ();
+                sidebar_view.restore_scroll_pos (saved_sidebar_scroll);
+                int last_idx = detail_view.get_current_index ();
+                if (last_idx >= 0) {
+                    Idle.add (() => {
+                        grid_view.select_and_scroll_to (last_idx);
+                        return false;
+                    });
+                }
+            }
+        });
+
+        var win_keys = new EventControllerKey ();
+        win_keys.set_propagation_phase (PropagationPhase.CAPTURE);
+        win_keys.key_pressed.connect ((keyval, keycode, state) => {
+            if (main_stack.visible_child_name == "detail") {
+                if (!(this.get_focus () is Gtk.Editable) && (keyval == Gdk.Key.m || keyval == Gdk.Key.M)) {
+                    detail_view.stop_slideshow ();
+                    main_stack.visible_child_name = "map";
+                    return true;
+                }
+                return detail_view.handle_key_event (keyval);
+            }
+            if (keyval == Gdk.Key.F1) { new HelpDialog (this).present (); return true; }
+            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 && (keyval == Gdk.Key.t || keyval == Gdk.Key.T)) {
+                tag_meta_panel.focus_tag_entry ();
+                return true;
+            }
+            if (keyval == Gdk.Key.F2 && main_stack.visible_child_name == "library") { open_single_rename_dialog (); return true; }
+            if (keyval == Gdk.Key.F5) {
+                if (current_folder != "" && search_query == "" && filter_tag_id == 0 && current_album_id == 0) {
+                    grid_view.load_folder (current_folder, filter_min_rating, filter_only_unrated, current_recursive, true);
+                } else {
+                    reload_current_view ();
+                }
+                toast_overlay.add_toast (new Adw.Toast ("Rescanning folder and metadata from disk..."));
+                return true;
+            }
+            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 && (state & Gdk.ModifierType.SHIFT_MASK) != 0) {
+                if (keyval == Gdk.Key.c || keyval == Gdk.Key.C) {
+                    if (tag_meta_panel.copy_gps_to_clipboard_or_sync ()) {
+                        toast_overlay.add_toast (new Adw.Toast ("GPS coordinates copied to clipboard."));
+                    }
+                    return true;
+                }
+                if (keyval == Gdk.Key.v || keyval == Gdk.Key.V) {
+                    if (tag_meta_panel.paste_gps_from_clipboard ()) {
+                        toast_overlay.add_toast (new Adw.Toast ("GPS coordinates pasted to selection."));
+                    }
+                    return true;
+                }
+            }
+            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 && (keyval == Gdk.Key.p || keyval == Gdk.Key.P)) {
+                system_print_selected ();
+                return true;
+            }
+            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 && (keyval == Gdk.Key.f || keyval == Gdk.Key.F)) {
+                sidebar_view.focus_search ();
+                return true;
+            }
+            if (keyval == Gdk.Key.F11) { toggle_fullscreen_mode (); return true; }
+            if (!(this.get_focus () is Gtk.Editable)) {
+                if (main_stack.visible_child_name == "library") {
+                    if (keyval == Gdk.Key.m || keyval == Gdk.Key.M) { main_stack.visible_child_name = "map"; return true; }
+                    if (keyval == Gdk.Key.Left) { grid_view.move_selection (-1); return true; }
+                    if (keyval == Gdk.Key.Right) { grid_view.move_selection (1); return true; }
+                    if (keyval == Gdk.Key.Up) { grid_view.move_selection_row (-1); return true; }
+                    if (keyval == Gdk.Key.Down) { grid_view.move_selection_row (1); return true; }
+                    if (keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) { grid_view.activate_selected (); return true; }
+                    if (keyval == Gdk.Key.Delete || keyval == Gdk.Key.KP_Delete) { delete_selected_photos_dialog (); return true; }
+                } else if (main_stack.visible_child_name == "map") {
+                    if (keyval == Gdk.Key.Escape || keyval == Gdk.Key.m || keyval == Gdk.Key.M) {
+                        main_stack.visible_child_name = "library";
+                        return true;
+                    }
+                    if (full_map_view.handle_key_event (keyval)) return true;
+                }
+                if (keyval >= Gdk.Key.@0 && keyval <= Gdk.Key.@5) {
+                    apply_batch_rating ((int) (keyval - Gdk.Key.@0));
+                    return true;
+                }
+                if (keyval >= Gdk.Key.KP_0 && keyval <= Gdk.Key.KP_5) {
+                    apply_batch_rating ((int) (keyval - Gdk.Key.KP_0));
+                    return true;
+                }
+            }
+            return false;
+        });
+        ((Gtk.Widget) this).add_controller (win_keys);
+    }
+
+    private void toggle_fullscreen_mode () {
+        if (this.fullscreened) { this.unfullscreen (); header_bar.visible = true; }
+        else { this.fullscreen (); header_bar.visible = false; }
+    }
+    private void apply_batch_rating (int r) {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+        int effective_r = r;
+        if (r == 0) {
+            bool any_rated = false;
+            foreach (var m in sel) {
+                if (m.rating > 0) { any_rated = true; break; }
+            }
+            if (!any_rated) effective_r = 1;
+        }
+        ignore_fs_until_us = get_monotonic_time () + 2000000;
+        var db = PhotoDatabase.get_default ();
+        foreach (var m in sel) {
+            m.rating = effective_r.clamp (0, 5);
+            db.update_rating (m.id, m.rating);
+            string[] flat_t;
+            string[] hier_t;
+            db.get_xmp_tag_arrays (m.id, out flat_t, out hier_t);
+            MetadataWriter.write_item_metadata (m, flat_t, hier_t);
+            if (m.badge_area != null) m.badge_area.queue_draw ();
+        }
+        update_inspector_info (sel);
+        toast_overlay.add_toast (new Adw.Toast (@"Set rating to $r ★ for $(sel.length) item(s)."));
+    }
+
+    private void open_import_dialog () {
+        var dlg = new ImportDialog (this);
+        dlg.import_completed.connect ((dest_folder, count) => {
+            sidebar_view.rebuild_folder_tree ();
+            sidebar_view.select_folder (dest_folder);
+            open_folder (dest_folder);
+            toast_overlay.add_toast (new Adw.Toast (@"Imported $count photo pair(s) into $(Path.get_basename (dest_folder))."));
+        });
+        dlg.present ();
+    }
+
+    private void open_single_rename_dialog () {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+        var m = sel[0];
+
+        string stem = m.base_name;
+        int hash_idx = stem.index_of_char ('#');
+        string suffix_tag = (hash_idx > 0) ? stem.substring (hash_idx) : "";
+        if (hash_idx > 0) stem = stem.substring (0, hash_idx);
+
+        var dlg = new Adw.AlertDialog ("Rename File", "Enter new base filename (applies to paired JPG/RAW and XMP):");
+        var entry = new Entry ();
+        entry.text = stem;
+        entry.activates_default = true;
+        dlg.set_extra_child (entry);
+        dlg.add_response ("cancel", "Cancel");
+        dlg.add_response ("ok", "Rename");
+        dlg.set_response_appearance ("ok", Adw.ResponseAppearance.SUGGESTED);
+        dlg.set_default_response ("ok");
+
+        dlg.response.connect ((resp) => {
+            if (resp != "ok") return;
+            string new_stem = entry.text.strip ().replace ("/", "_");
+            if (new_stem == "" || new_stem == stem) return;
+
+            string jpg_ext = "";
+            if (m.jpeg_path != null) {
+                string jb = Path.get_basename (m.jpeg_path);
+                int d = jb.last_index_of_char ('.');
+                if (d >= 0) jpg_ext = jb.substring (d);
+            }
+            string raw_ext = "";
+            if (m.raw_path != null) {
+                string rb = Path.get_basename (m.raw_path);
+                int d = rb.last_index_of_char ('.');
+                if (d >= 0) raw_ext = rb.substring (d);
+            }
+
+            if ((m.jpeg_path != null && FileUtils.test (Path.build_filename (m.folder_path, new_stem + jpg_ext), FileTest.EXISTS)) ||
+                (m.raw_path != null && FileUtils.test (Path.build_filename (m.folder_path, new_stem + raw_ext), FileTest.EXISTS))) {
+                toast_overlay.add_toast (new Adw.Toast ("A file with that name already exists in this folder."));
+                return;
+            }
+
+            string? new_jpg = null;
+            string? new_raw = null;
+            if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+                string dst = Path.build_filename (m.folder_path, new_stem + jpg_ext);
+                if (move_single_file (m.jpeg_path, dst)) new_jpg = dst;
+            }
+            if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+                string dst = Path.build_filename (m.folder_path, new_stem + raw_ext);
+                if (move_single_file (m.raw_path, dst)) {
+                    new_raw = dst;
+                    string old_xmp = Path.build_filename (m.folder_path, stem + ".xmp");
+                    if (FileUtils.test (old_xmp, FileTest.EXISTS)) {
+                        move_single_file (old_xmp, Path.build_filename (m.folder_path, new_stem + ".xmp"));
+                    }
+                    string old_dt_xmp = m.raw_path + ".xmp";
+                    if (FileUtils.test (old_dt_xmp, FileTest.EXISTS)) {
+                        move_single_file (old_dt_xmp, dst + ".xmp");
+                    }
+                }
+            }
+            if (new_jpg != null || new_raw != null) {
+                ignore_fs_until_us = get_monotonic_time () + 1500000;
+                grid_view.pending_select_photo_id = m.id;
+                PhotoDatabase.get_default ().update_photo_paths (m.id, m.folder_path, new_jpg, new_raw, new_stem + suffix_tag);
+                reload_current_view ();
+                toast_overlay.add_toast (new Adw.Toast (@"Renamed to $new_stem."));
+            }
+        });
+        dlg.present (this);
+    }
+
+    private void open_batch_rename_dialog () {
+        var targets = grid_view.get_selected_items ();
+        if (targets.length == 0) {
+            targets = grid_view.get_items ();
+        }
+        if (targets.length == 0) {
+            toast_overlay.add_toast (new Adw.Toast ("No photos available to rename."));
+            return;
+        }
+        var dlg = new BatchRenameDialog (this, targets);
+        dlg.rename_completed.connect ((count) => {
+            reload_current_view ();
+            toast_overlay.add_toast (new Adw.Toast (@"Renamed $count photo pair(s)."));
+        });
+        dlg.present ();
+    }
+
+    private string build_full_exif_markup (MediaItem item) {
+        var lines = new GenericArray<string> ();
+
+        // Velikost souboru (JPG i RAW)
+        string size_parts = "";
+        if (item.jpeg_path != null && FileUtils.test (item.jpeg_path, FileTest.EXISTS)) {
+            try {
+                var info = File.new_for_path (item.jpeg_path).query_info (FileAttribute.STANDARD_SIZE, FileQueryInfoFlags.NONE);
+                double mb = info.get_size () / (1024.0 * 1024.0);
+                size_parts += @"JPG: %.2f MB".printf (mb);
+            } catch (Error e) {}
+        }
+        if (item.raw_path != null && FileUtils.test (item.raw_path, FileTest.EXISTS)) {
+            try {
+                var info = File.new_for_path (item.raw_path).query_info (FileAttribute.STANDARD_SIZE, FileQueryInfoFlags.NONE);
+                double mb = info.get_size () / (1024.0 * 1024.0);
+                if (size_parts != "") size_parts += "  ·  ";
+                size_parts += @"$(item.get_raw_extension ()): %.2f MB".printf (mb);
+            } catch (Error e) {}
+        }
+        if (size_parts != "") lines.add (@"<span color='#9a9996'><b>File Size:</b></span> $size_parts");
+
+        string path = item.get_primary_path ();
+        if (path == "" || !FileUtils.test (path, FileTest.EXISTS)) {
+            return string.joinv ("\n", lines.data);
+        }
+
+        try {
+            var meta = new GExiv2.Metadata ();
+            meta.open_path (path);
+
+            string make_s = (meta.try_get_tag_interpreted_string ("Exif.Image.Make") ?? "").strip ();
+            string model_s = (meta.try_get_tag_interpreted_string ("Exif.Image.Model") ?? "").strip ();
+            string cam = (make_s != "" && model_s.down ().has_prefix (make_s.down ())) ? model_s : (make_s + " " + model_s).strip ();
+            if (cam == "" && item.camera_model != "") cam = item.camera_model;
+            if (cam != "") lines.add (@"<span color='#9a9996'><b>Camera:</b></span> $(Markup.escape_text (cam))");
+
+            string? lens = meta.try_get_tag_interpreted_string ("Exif.Photo.LensModel");
+            if (lens == null || lens.strip () == "") lens = meta.try_get_tag_interpreted_string ("Xmp.aux.Lens");
+            if ((lens == null || lens.strip () == "") && item.lens_model != "") lens = item.lens_model;
+            if (lens != null && lens.strip () != "") lines.add (@"<span color='#9a9996'><b>Lens:</b></span> $(Markup.escape_text (lens.strip ()))");
+
+            string? fl = meta.try_get_tag_interpreted_string ("Exif.Photo.FocalLength");
+            string? fl35 = meta.try_get_tag_interpreted_string ("Exif.Photo.FocalLengthIn35mmFilm");
+            if (fl != null && fl.strip () != "") {
+                string fl_str = fl.strip ();
+                if (fl35 != null && fl35.strip () != "" && fl35.strip () != "0 mm") fl_str += @" (35mm eq: $(fl35.strip ()))";
+                lines.add (@"<span color='#9a9996'><b>Focal Length:</b></span> $(Markup.escape_text (fl_str))");
+            }
+
+            string? exp_t = meta.try_get_tag_interpreted_string ("Exif.Photo.ExposureTime");
+            string? fnum = meta.try_get_tag_interpreted_string ("Exif.Photo.FNumber");
+            string? iso = meta.try_get_tag_interpreted_string ("Exif.Photo.ISOSpeedRatings");
+            string[] exp_arr = {};
+            if (exp_t != null && exp_t.strip () != "") exp_arr += exp_t.strip ();
+            if (fnum != null && fnum.strip () != "") exp_arr += fnum.strip ();
+            if (iso != null && iso.strip () != "") exp_arr += @"ISO $(iso.strip ())";
+            if (exp_arr.length > 0) lines.add (@"<span color='#9a9996'><b>Exposure:</b></span> $(Markup.escape_text (string.joinv ("  ·  ", exp_arr)))");
+
+            string? prog = meta.try_get_tag_interpreted_string ("Exif.Photo.ExposureProgram");
+            string? bias = meta.try_get_tag_interpreted_string ("Exif.Photo.ExposureBiasValue");
+            string? meter = meta.try_get_tag_interpreted_string ("Exif.Photo.MeteringMode");
+            string[] mode_arr = {};
+            if (prog != null && prog.strip () != "") mode_arr += prog.strip ();
+            if (bias != null && bias.strip () != "") mode_arr += @"EV $(bias.strip ())";
+            if (meter != null && meter.strip () != "") mode_arr += meter.strip ();
+            if (mode_arr.length > 0) lines.add (@"<span color='#9a9996'><b>Program / Metering:</b></span> $(Markup.escape_text (string.joinv ("  ·  ", mode_arr)))");
+
+            string? wb = meta.try_get_tag_interpreted_string ("Exif.Photo.WhiteBalance");
+            string? flash = meta.try_get_tag_interpreted_string ("Exif.Photo.Flash");
+            string? cs = meta.try_get_tag_interpreted_string ("Exif.Photo.ColorSpace");
+            string[] opt_arr = {};
+            if (wb != null && wb.strip () != "") opt_arr += @"WB: $(wb.strip ())";
+            if (flash != null && flash.strip () != "") opt_arr += @"Flash: $(flash.strip ())";
+            if (cs != null && cs.strip () != "") opt_arr += cs.strip ();
+            if (opt_arr.length > 0) lines.add (@"<span color='#9a9996'><b>Optics / Color:</b></span> $(Markup.escape_text (string.joinv ("  ·  ", opt_arr)))");
+
+            double lat = 0.0, lon = 0.0, alt = 0.0;
+            if (meta.try_get_gps_info (out lon, out lat, out alt) && alt != 0.0) {
+                lines.add (@"<span color='#9a9996'><b>Altitude:</b></span> %.1f m".printf (alt));
+            }
+
+            string? sw = meta.try_get_tag_interpreted_string ("Exif.Image.Software");
+            if (sw != null && sw.strip () != "") lines.add (@"<span color='#9a9996'><b>Software:</b></span> $(Markup.escape_text (sw.strip ()))");
+
+            string? artist = meta.try_get_tag_interpreted_string ("Exif.Image.Artist");
+            if (artist != null && artist.strip () != "") lines.add (@"<span color='#9a9996'><b>Artist:</b></span> $(Markup.escape_text (artist.strip ()))");
+
+            string? copy = meta.try_get_tag_interpreted_string ("Exif.Image.Copyright");
+            if (copy != null && copy.strip () != "") lines.add (@"<span color='#9a9996'><b>Copyright:</b></span> $(Markup.escape_text (copy.strip ()))");
+        } catch (Error e) {}
+
+        return (lines.length > 0) ? string.joinv ("\n", lines.data) : "No extended EXIF metadata found.";
+    }
+
+    private void update_inspector_info (MediaItem[] sel_items) {
+        if (sel_items.length == 0) {
+            inspector_pic.set_paintable (null);
+            lbl_insp_title.set_markup ("<b>No selection</b>");
+            lbl_insp_meta.label = "---";
+            if (lbl_insp_exif_full != null) lbl_insp_exif_full.label = "No photo selected.";
+            return;
+        }
+
+        var first = sel_items[0];
+        string path = first.get_primary_path ();
+        bool file_exists = (path != "" && FileUtils.test (path, FileTest.EXISTS));
+
+        inspector_gen++;
+        uint cur_gen = inspector_gen;
+        if (file_exists) {
+            string? jp = first.jpeg_path, rp = first.raw_path;
+            new Thread<void> ("insp-load", () => {
+                Gdk.Texture? tex = null;
+                float rat = 1.5f;
+                try {
+                    Gdk.Pixbuf? raw = null;
+                    if (jp != null && FileUtils.test (jp, FileTest.EXISTS)) raw = new Gdk.Pixbuf.from_file_at_scale (jp, 2048, 2048, true);
+                    else if (rp != null && FileUtils.test (rp, FileTest.EXISTS)) {
+                        var meta = new GExiv2.Metadata (); meta.open_path (rp);
+                        var prevs = meta.get_preview_properties ();
+                        if (prevs != null && prevs.length > 0) {
+                            var img = meta.get_preview_image (prevs[prevs.length - 1]);
+                            raw = new Gdk.Pixbuf.from_stream_at_scale (new MemoryInputStream.from_data (img.get_data ()), 2048, 2048, true);
+                        }
+                    }
+                    if (raw != null) {
+                        var ori = raw.apply_embedded_orientation () ?? raw;
+                        if (ori.height > 0) rat = ((float) ori.width / (float) ori.height).clamp (0.5f, 2.5f);
+                        tex = Gdk.Texture.for_pixbuf (ori);
+                    }
+                } catch (Error e) {}
+                Idle.add (() => {
+                    if (cur_gen != inspector_gen) return false;
+                    if (tex != null) {
+                        inspector_ratio = rat;
+                        var par = inspector_pic.get_parent ();
+                        int pw = (par != null) ? (par.get_width () - par.margin_start - par.margin_end) : 0;
+                        if (pw > 100) { last_insp_w = pw; inspector_pic.height_request = ((int) Math.round ((double) pw / (double) rat)).clamp (120, 2400); }
+                        inspector_pic.set_paintable (tex);
+                    } else inspector_pic.set_paintable (null);
+                    return false;
+                });
+            });
+        } else inspector_pic.set_paintable (null);
+
+        if (sel_items.length == 1) {
+            string pair_info = first.is_pair () ? @"RAW + JPG ($(first.get_raw_extension ()))" : (first.is_raw_only () ? first.get_raw_extension () : "JPEG");
+            string gps_str = first.has_gps ? @"%.5f, %.5f".printf (first.latitude, first.longitude).replace (",", ".") : "None";
+            string alt_line = "";
+            if (first.has_gps && file_exists) {
+                try {
+                    var gmeta = new GExiv2.Metadata ();
+                    gmeta.open_path (first.get_primary_path ());
+                    double alt = 0.0;
+                    if (gmeta.try_get_gps_altitude (out alt) && alt.is_finite () && alt.abs () > 0.01) {
+                        char[] b_alt = new char[double.DTOSTR_BUF_SIZE];
+                        alt_line = @"\n<span color='#9a9996'><b>Altitude:</b></span> $(alt.format (b_alt, "%.0f")) m a.s.l.";
+                    }
+                } catch (Error e) {}
+            }
+            string status_line = file_exists
+                ? @"<b>Folder:</b> $(Markup.escape_text (first.folder_path))"
+                : @"<span color='#e01b24'><b>⚠ File missing on disk:</b></span> $(Markup.escape_text (first.folder_path))";
+            lbl_insp_meta.tooltip_text = first.folder_path;
+            lbl_insp_title.set_markup (@"<b>$(Markup.escape_text (first.get_display_filename ()))</b>");
+            string stars_markup = (first.rating > 0)
+                ? "<span color='#f5c211' size='large'>" + (first.rating == 1 ? "★" : first.rating == 2 ? "★★" : first.rating == 3 ? "★★★" : first.rating == 4 ? "★★★★" : "★★★★★") + "</span>"
+                : "<span color='#9a9996'>0 ★</span>";
+            lbl_insp_meta.set_markup (
+                @"$status_line\n" +
+                @"<span color='#9a9996'><b>Format:</b></span> $pair_info · $(first.width)×$(first.height)\n" +
+                @"<span color='#9a9996'><b>Capture:</b></span> $(first.get_formatted_capture_date ())\n" +
+                @"<span color='#9a9996'><b>GPS:</b></span> $gps_str · <span color='#9a9996'><b>Rating:</b></span> $stars_markup$alt_line"
+            );
+            if (lbl_insp_exif_full != null) lbl_insp_exif_full.set_markup (build_full_exif_markup (first));
+        } else {
+            lbl_insp_title.set_markup (@"<b>$(sel_items.length) photos selected</b>");
+            lbl_insp_meta.label = "Ready for batch tagging, time shift, GPS edit, rename, move, or print.";
+            if (lbl_insp_exif_full != null) lbl_insp_exif_full.label = "Select a single photo to view full EXIF details.";
+        }
+    }
+
+    private void register_actions () {
+        var key_ctrl = new EventControllerKey ();
+        key_ctrl.set_propagation_phase (PropagationPhase.CAPTURE);
+        key_ctrl.key_pressed.connect ((keyval, keycode, state) => {
+            if (main_stack.visible_child_name != "library") return false;
+            if (this.get_focus () is Gtk.Editable) return false;
+            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
+            if (!ctrl) return false;
+            uint low = Gdk.keyval_to_lower (keyval);
+            if (low == Gdk.Key.a) {
+                grid_view.select_all ();
+                return true;
+            } else if (low == Gdk.Key.c) {
+                var sel = grid_view.get_selected_items ();
+                if (sel.length > 0) {
+                    copy_items_to_system_clipboard (sel, false);
+                }
+                return true;
+            } else if (low == Gdk.Key.x) {
+                var sel = grid_view.get_selected_items ();
+                if (sel.length > 0) {
+                    copy_items_to_system_clipboard (sel, true);
+                }
+                return true;
+            } else if (low == Gdk.Key.v) {
+                paste_clipboard_items ();
+                return true;
+            } else if (low == Gdk.Key.m) {
+                move_selected_dialog ();
+                return true;
+            }
+            return false;
+        });
+        ((Widget) this).add_controller (key_ctrl);
+
+        var clean_act = new SimpleAction ("clean_missing", null);
+        clean_act.activate.connect (() => {
+            toast_overlay.add_toast (new Adw.Toast ("Checking catalog for missing files..."));
+            new Thread<void> ("catalog-cleaner", () => {
+                int removed = PhotoDatabase.get_default ().clean_missing_files ();
+                Idle.add (() => {
+                    reload_current_view ();
+                    toast_overlay.add_toast (new Adw.Toast (@"Removed $removed missing file record(s) from catalog."));
+                    return false;
+                });
+            });
+        });
+        this.add_action (clean_act);
+
+        var open_act = new SimpleAction ("open_folder", null);
+        open_act.activate.connect (() => open_folder_dialog ());
+        this.add_action (open_act);
+
+        var imp_act = new SimpleAction ("import_photos", null);
+        imp_act.activate.connect (() => open_import_dialog ());
+        this.add_action (imp_act);
+
+        var ren_act = new SimpleAction ("batch_rename", null);
+        ren_act.activate.connect (() => open_batch_rename_dialog ());
+        this.add_action (ren_act);
+
+        var lab_act = new SimpleAction ("run_photolab", null);
+        lab_act.activate.connect (() => launch_photolab ());
+        this.add_action (lab_act);
+
+        var sort_act = new SimpleAction ("run_photosort", null);
+        sort_act.activate.connect (() => launch_photosort ());
+        this.add_action (sort_act);
+
+        var help_act = new SimpleAction ("show_help", null);
+        help_act.activate.connect (() => new HelpDialog (this).present ());
+        this.add_action (help_act);
+
+        var act_bkp_now = new SimpleAction ("backup_now", null);
+        act_bkp_now.activate.connect (() => trigger_manual_backup ());
+        this.add_action (act_bkp_now);
+
+        var act_bkp_dir = new SimpleAction ("set_backup_dir", null);
+        act_bkp_dir.activate.connect (() => choose_backup_folder_dialog (false));
+        this.add_action (act_bkp_dir);
+
+
+
+        var act_bkp_rst = new SimpleAction ("restore_backup", null);
+        act_bkp_rst.activate.connect (() => restore_catalog_dialog ());
+        this.add_action (act_bkp_rst);
+
+        var cfg_xmp = AppConfig.get_default ();
+        var act_xmp = new PropertyAction ("write_raw_xmp", cfg_xmp, "write-raw-xmp");
+        this.add_action (act_xmp);
+        cfg_xmp.notify["write-raw-xmp"].connect (() => {
+            cfg_xmp.save ();
+            string st = cfg_xmp.write_raw_xmp ? "Enabled (writes .xmp next to RAW)" : "Disabled (writes only to DB and JPEG)";
+            toast_overlay.add_toast (new Adw.Toast (@"XMP Sidecar Writing: $st"));
+        });
+
+        // Automaticka denni zaloha na pozadi (3 sekundy po startu, rotace poslednich 7 kopii)
+        Timeout.add_seconds (3, () => {
+            var cfg_b = AppConfig.get_default ();
+            string today = new DateTime.now_local ().format ("%Y-%m-%d");
+            if (cfg_b.backup_folder != "" && cfg_b.last_auto_backup_date != today) {
+                string? saved_path = PhotoDatabase.get_default ().backup_database_to_folder (cfg_b.backup_folder, 7);
+                if (saved_path != null) {
+                    cfg_b.last_auto_backup_date = today;
+                    cfg_b.save ();
+                }
+            }
+            return false;
+        });
+
+        var sys_print_act = new SimpleAction ("system_print", null);
+        sys_print_act.activate.connect (() => system_print_selected ());
+        this.add_action (sys_print_act);
+
+        var act_d_info = new SimpleAction ("toggle_detail_info", null);
+        act_d_info.activate.connect (() => detail_view.toggle_info_bar ());
+        this.add_action (act_d_info);
+
+        var act_d_side = new SimpleAction ("toggle_detail_sidebar", null);
+        act_d_side.activate.connect (() => detail_view.toggle_details_panel ());
+        this.add_action (act_d_side);
+
+
+        var print_act = new SimpleAction ("run_photoprint", null);
+        print_act.activate.connect (() => launch_photoprint ());
+        this.add_action (print_act);
+    }
+
+    private void watch_current_folder (string folder_path) {
+        if (dir_monitor_debounce_id > 0) {
+            Source.remove (dir_monitor_debounce_id);
+            dir_monitor_debounce_id = 0;
+        }
+        if (active_dir_monitor != null) {
+            active_dir_monitor.cancel ();
+            active_dir_monitor = null;
+        }
+        try {
+            var dir_file = File.new_for_path (folder_path);
+            active_dir_monitor = dir_file.monitor_directory (FileMonitorFlags.NONE, null);
+            active_dir_monitor.changed.connect ((file, other_file, event_type) => {
+                if (event_type != FileMonitorEvent.DELETED && event_type != FileMonitorEvent.CREATED && event_type != FileMonitorEvent.MOVED_IN && event_type != FileMonitorEvent.MOVED_OUT && event_type != FileMonitorEvent.CHANGES_DONE_HINT) {
+                    return;
+                }
+                if (tag_meta_panel.pending_write_jobs > 0 || get_monotonic_time () < ignore_fs_until_us) {
+                    return;
+                }
+                string name = file.get_basename () ?? "";
+                string low = name.down ();
+                // Ignorujeme docasne a .xmp soubory, reagujeme pouze na pridane/smazane obrazky
+                if (low.has_prefix (".") || low.has_suffix (".xmp") || low.has_suffix (".tmp")) return;
+                bool is_img = low.has_suffix (".jpg") || low.has_suffix (".jpeg") || low.has_suffix (".png") ||
+                              low.has_suffix (".cr3") || low.has_suffix (".cr2") || low.has_suffix (".nef") ||
+                              low.has_suffix (".arw") || low.has_suffix (".dng") || low.has_suffix (".raf") ||
+                              low.has_suffix (".orf") || low.has_suffix (".rw2");
+                if (!is_img) return;
+
+                if (dir_monitor_debounce_id > 0) Source.remove (dir_monitor_debounce_id);
+                dir_monitor_debounce_id = Timeout.add (550, () => {
+                    dir_monitor_debounce_id = 0;
+                    if (current_folder == folder_path && current_album_id == 0) {
+                        reload_current_view ();
+                    }
+                    return false;
+                });
+            });
+        } catch (Error e) {}
+    }
+
+    private void sync_tag_scope_counts () {
+        var db_scope = PhotoDatabase.get_default ();
+        db_scope.active_scope_folder = current_folder;
+        db_scope.active_scope_recursive = current_recursive;
+        db_scope.active_scope_album_id = current_album_id;
+        tag_meta_panel.rebuild_tag_tree ();
+        sidebar_view.refresh_tag_filter ();
+    }
+
+    public void open_folder (string folder_path) {
+        if (!FileUtils.test (folder_path, FileTest.IS_DIR)) return;
+        current_folder = folder_path;
+        current_album_id = 0;
+        sidebar_view.select_folder (folder_path);
+        watch_current_folder (folder_path);
+        current_album_name = "";
+        btn_remove_from_album.visible = false;
+
+        var cfg = AppConfig.get_default ();
+        cfg.last_folder = folder_path;
+        cfg.save ();
+        sync_tag_scope_counts ();
+        reload_current_view ();
+    }
+
+    public void open_album (int64 album_id, string album_name) {
+        current_album_id = album_id;
+        current_album_name = album_name;
+        btn_remove_from_album.visible = true;
+        sync_tag_scope_counts ();
+        reload_current_view ();
+    }
+
+    private void reload_current_view () {
+        if (filter_tag_id > 0) {
+            grid_view.load_by_tag (filter_tag_id, filter_tag_path, filter_min_rating, filter_only_unrated, filter_tag2_id, current_folder, current_recursive, current_album_id, search_query);
+        } else if (search_query != "") {
+            grid_view.load_search (search_query, filter_min_rating, filter_only_unrated, current_folder, current_recursive);
+        } else if (current_album_id > 0) {
+            grid_view.load_album (current_album_id, current_album_name, filter_min_rating, filter_only_unrated);
+        } else if (current_multi_folders.length >= 2) {
+            grid_view.load_folders_multi (current_multi_folders, filter_min_rating, filter_only_unrated, current_recursive);
+        } else if (current_folder != "") {
+            grid_view.load_folder (current_folder, filter_min_rating, filter_only_unrated, current_recursive);
+        }
+    }
+
+    private void delete_selected_photos_dialog (bool reopen_detail = false) {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+
+        var dlg = new Adw.AlertDialog (
+            @"Delete $(sel.length) Selected Photo(s)?",
+            "Choose whether to move the selected files (JPG, RAW & XMP) to the system Trash or delete them permanently from disk and catalog."
+        );
+        dlg.add_response ("cancel", "Cancel");
+        dlg.add_response ("trash", "Move to Trash");
+        dlg.add_response ("perm", "Delete Permanently");
+        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.SUGGESTED);
+        dlg.set_response_appearance ("perm", Adw.ResponseAppearance.DESTRUCTIVE);
+        dlg.set_default_response ("trash");
+
+        dlg.response.connect ((resp) => {
+            if (resp != "trash" && resp != "perm") return;
+            bool use_trash = (resp == "trash");
+            var db = PhotoDatabase.get_default ();
+            int deleted_cnt = 0;
+
+            foreach (var m in sel) {
+                string[] files_to_del = {};
+                if (m.jpeg_path != null) files_to_del += m.jpeg_path;
+                if (m.raw_path != null) files_to_del += m.raw_path;
+                string xmp_p = Path.build_filename (m.folder_path, m.base_name + ".xmp");
+                if (FileUtils.test (xmp_p, FileTest.EXISTS)) files_to_del += xmp_p;
+
+                foreach (string fp in files_to_del) {
+                    if (!FileUtils.test (fp, FileTest.EXISTS)) continue;
+                    try {
+                        var f = File.new_for_path (fp);
+                        if (use_trash) f.trash ();
+                        else f.delete ();
+                    } catch (Error e) {}
+                }
+                if (m.id > 0) db.delete_photo_by_id (m.id);
+                deleted_cnt++;
+            }
+            int keep_idx = reopen_detail ? detail_view.get_current_index () : grid_view.get_first_selected_index ();
+            ignore_fs_until_us = get_monotonic_time () + 1500000;
+            grid_view.pending_select_index = keep_idx;
+            reload_current_view ();
+            if (reopen_detail) {
+                Timeout.add (120, () => {
+                    var rem = grid_view.get_items ();
+                    if (rem.length > 0) {
+                        int next_i = keep_idx.clamp (0, rem.length - 1);
+                        skip_next_detail_sync = true;
+                        detail_view.show_items (rem, next_i);
+                        main_stack.visible_child_name = "detail";
+                    } else {
+                        if (this.fullscreened) { this.unfullscreen (); header_bar.visible = true; }
+                        main_stack.visible_child_name = "library";
+                    }
+                    return false;
+                });
+            }
+            toast_overlay.add_toast (new Adw.Toast (use_trash
+                ? @"Moved $deleted_cnt photo(s) to Trash."
+                : @"Permanently deleted $deleted_cnt photo(s)."));
+        });
+        dlg.present (this);
+    }
+
+    private void delete_folder_recursive_disk (string dir_path, bool use_trash) {
+        if (use_trash) {
+            try {
+                File.new_for_path (dir_path).trash ();
+                return;
+            } catch (Error e) {}
+        }
+        try {
+            var d = Dir.open (dir_path, 0);
+            string? name = null;
+            while ((name = d.read_name ()) != null) {
+                string full = Path.build_filename (dir_path, name);
+                if (FileUtils.test (full, FileTest.IS_DIR)) delete_folder_recursive_disk (full, false);
+                else FileUtils.unlink (full);
+            }
+            DirUtils.remove (dir_path);
+        } catch (Error e) {}
+    }
+
+    private void delete_folder_dialog (string dir_path) {
+        var cfg = AppConfig.get_default ();
+        string[] sel = sidebar_view.get_selected_folders (), targets = {};
+        foreach (string d in sel) if (d != "" && d != cfg.library_root && FileUtils.test (d, FileTest.IS_DIR)) targets += d;
+        if (targets.length == 0 && dir_path != "" && dir_path != cfg.library_root && FileUtils.test (dir_path, FileTest.IS_DIR)) targets += dir_path;
+        if (targets.length == 0) return;
+
+        string title = (targets.length == 1) ? @"Delete Folder '$(Path.get_basename (targets[0]))'?" : @"Delete $(targets.length) Selected Folders?";
+        string body = (targets.length == 1)
+            ? @"This will remove folder '$(Path.get_basename (targets[0]))' and all files inside it from disk and from your SQLite catalog."
+            : @"This will remove $(targets.length) selected folders and all files inside them from disk and from your SQLite catalog.";
+
+        var dlg = new Adw.AlertDialog (title, body);
+        dlg.add_response ("cancel", "Cancel");
+        dlg.add_response ("trash", "Move to Trash");
+        dlg.add_response ("perm", "Delete Permanently");
+        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.SUGGESTED);
+        dlg.set_response_appearance ("perm", Adw.ResponseAppearance.DESTRUCTIVE);
+        dlg.set_default_response ("trash");
+
+        dlg.response.connect ((resp) => {
+            if (resp != "trash" && resp != "perm") return;
+            bool use_trash = (resp == "trash");
+            var db = PhotoDatabase.get_default ();
+            bool need_root = false;
+            foreach (string sd in targets) {
+                delete_folder_recursive_disk (sd, use_trash);
+                db.delete_folder_records (sd);
+                if (current_folder == sd || current_folder.has_prefix (sd + "/")) need_root = true;
+            }
+            sidebar_view.rebuild_folder_tree ();
+            if (need_root) open_folder (cfg.library_root);
+            else reload_current_view ();
+            toast_overlay.add_toast (new Adw.Toast (@"Removed $(targets.length) folder(s)."));
+        });
+        dlg.present (this);
+    }
+    private void copy_folder_recursive_sync (string src_dir, string dst_dir, ref int copied_files) {
+        DirUtils.create_with_parents (dst_dir, 0755);
+        try {
+            var d = Dir.open (src_dir, 0);
+            string? name = null;
+            while ((name = d.read_name ()) != null) {
+                string src_item = Path.build_filename (src_dir, name);
+                string dst_item = Path.build_filename (dst_dir, name);
+                if (FileUtils.test (src_item, FileTest.IS_DIR)) {
+                    copy_folder_recursive_sync (src_item, dst_item, ref copied_files);
+                } else {
+                    try {
+                        File.new_for_path (src_item).copy (File.new_for_path (dst_item), FileCopyFlags.OVERWRITE);
+                        copied_files++;
+                    } catch (Error e) {}
+                }
+            }
+        } catch (Error e) {}
+    }
+
+    private void copy_folder_to_work_dialog (string src_dir) {
+        string[] sel = sidebar_view.get_selected_folders (), targets = {};
+        foreach (string d in sel) if (d != "" && FileUtils.test (d, FileTest.IS_DIR)) targets += d;
+        if (targets.length == 0 && src_dir != "" && FileUtils.test (src_dir, FileTest.IS_DIR)) targets += src_dir;
+        if (targets.length == 0) return;
+
+        var cfg = AppConfig.get_default ();
+        var dialog = new FileDialog ();
+        dialog.title = (targets.length == 1)
+            ? @"Copy Folder '$(Path.get_basename (targets[0]))' Into Target Directory"
+            : @"Copy $(targets.length) Selected Folders Into Target Directory";
+        if (cfg.last_work_dir != "" && FileUtils.test (cfg.last_work_dir, FileTest.IS_DIR)) {
+            dialog.set_initial_folder (File.new_for_path (cfg.last_work_dir));
+        }
+
+        dialog.select_folder.begin (this, null, (obj, res) => {
+            try {
+                var target_parent = dialog.select_folder.end (res);
+                string? parent_path = target_parent.get_path ();
+                if (parent_path == null) return;
+                cfg.last_work_dir = parent_path;
+                cfg.save ();
+
+                toast_overlay.add_toast (new Adw.Toast (@"Copying $(targets.length) folder(s) in background..."));
+                new Thread<void> ("folder-copy-worker", () => {
+                    int total_files = 0, copied_dirs = 0;
+                    foreach (string sd in targets) {
+                        string final_dest = Path.build_filename (parent_path, Path.get_basename (sd));
+                        if (final_dest == sd || final_dest.has_prefix (sd + "/")) continue;
+                        int count = 0;
+                        copy_folder_recursive_sync (sd, final_dest, ref count);
+                        total_files += count; copied_dirs++;
+                    }
+                    Idle.add (() => {
+                        sidebar_view.rebuild_folder_tree ();
+                        toast_overlay.add_toast (new Adw.Toast (@"Copied $copied_dirs folder(s) ($total_files files) to $(Path.get_basename (parent_path))."));
+                        return false;
+                    });
+                });
+            } catch (Error e) {}
+        });
+    }
+    private void copy_selected_dialog () {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+
+        var dialog = new FileDialog ();
+        dialog.title = "Copy Selected Photos to Working Folder";
+
+        dialog.select_folder.begin (this, null, (obj, res) => {
+            try {
+                var folder = dialog.select_folder.end (res);
+                string? dest_dir = folder.get_path ();
+                if (dest_dir == null) return;
+
+                var batch = new GenericArray<MediaItem> ();
+                foreach (var m in sel) if (m != null) batch.add (m);
+                int total = batch.length;
+                if (total == 0) return;
+                grid_view.set_external_progress (0, total, "Copying to folder");
+
+                new Thread<void> ("bg-copy-folder", () => {
+                    int copied_groups = 0;
+                    for (int idx = 0; idx < total; idx++) {
+                        var m = batch[idx];
+                        bool any = false;
+                        if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+                            if (copy_single_file (m.jpeg_path, Path.build_filename (dest_dir, Path.get_basename (m.jpeg_path)))) any = true;
+                        }
+                        if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+                            if (copy_single_file (m.raw_path, Path.build_filename (dest_dir, Path.get_basename (m.raw_path)))) {
+                                any = true;
+                                string src_xmp = Path.build_filename (m.folder_path, m.base_name + ".xmp");
+                                if (FileUtils.test (src_xmp, FileTest.EXISTS)) {
+                                    copy_single_file (src_xmp, Path.build_filename (dest_dir, m.base_name + ".xmp"));
+                                }
+                                if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
+                                    copy_single_file (m.raw_path + ".xmp", Path.build_filename (dest_dir, Path.get_basename (m.raw_path) + ".xmp"));
+                                }
+                            }
+                        }
+                        if (any) copied_groups++;
+                        int done_i = idx + 1;
+                        Idle.add (() => {
+                            grid_view.set_external_progress (done_i, total, "Copying to folder");
+                            return false;
+                        });
+                    }
+                    Idle.add (() => {
+                        grid_view.set_external_progress (total, total, "Copying to folder");
+                        toast_overlay.add_toast (new Adw.Toast (@"Copied $copied_groups item(s) to $(Path.get_basename (dest_dir))."));
+                        return false;
+                    });
+                });
+            } catch (Error e) {}
+        });
+    }
+
+    private void move_selected_dialog () {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+
+        var dialog = new FileDialog ();
+        dialog.title = "Select Destination Folder";
+        if (current_folder != "") dialog.set_initial_folder (File.new_for_path (current_folder));
+
+        dialog.select_folder.begin (this, null, (obj, res) => {
+            try {
+                var folder = dialog.select_folder.end (res);
+                string? dest_dir = folder.get_path ();
+                if (dest_dir == null || dest_dir == current_folder) return;
+
+                int conflicts = 0;
+                foreach (var m in sel) {
+                    bool hit = false;
+                    if (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, Path.get_basename (m.jpeg_path)), FileTest.EXISTS)) hit = true;
+                    if (m.raw_path != null && FileUtils.test (Path.build_filename (dest_dir, Path.get_basename (m.raw_path)), FileTest.EXISTS)) hit = true;
+                    if (hit) conflicts++;
+                }
+
+                if (conflicts == 0) {
+                    execute_move_items (sel, dest_dir, "rename");
+                } else {
+                    var alert = new Adw.AlertDialog (
+                        @"Filename Conflict ($conflicts file(s) already exist)",
+                        @"Destination folder '$(Path.get_basename (dest_dir))' already contains $conflicts photo(s) with the same filename. How should PhotoLeader proceed?"
+                    );
+                    alert.add_response ("cancel", "Cancel");
+                    alert.add_response ("skip", "Skip Existing");
+                    alert.add_response ("overwrite", "Overwrite");
+                    alert.add_response ("rename", "Auto-Rename (_2, _3...)");
+                    alert.set_response_appearance ("rename", Adw.ResponseAppearance.SUGGESTED);
+                    alert.set_response_appearance ("overwrite", Adw.ResponseAppearance.DESTRUCTIVE);
+                    alert.set_default_response ("rename");
+                    alert.response.connect ((resp) => {
+                        if (resp == "rename" || resp == "skip" || resp == "overwrite") {
+                            execute_move_items (sel, dest_dir, resp);
+                        }
+                    });
+                    alert.present (this);
+                }
+            } catch (Error e) {}
+        });
+    }
+
+    private void copy_items_to_system_clipboard (MediaItem[] sel, bool is_cut) {
+        var copy_arr = new MediaItem[sel.length];
+        string[] all_paths = {};
+        int jpg_cnt = 0, raw_cnt = 0, xmp_cnt = 0;
+
+        for (int i = 0; i < sel.length; i++) {
+            var m = sel[i];
+            copy_arr[i] = m;
+            if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+                all_paths += m.jpeg_path;
+                jpg_cnt++;
+            }
+            if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+                all_paths += m.raw_path;
+                raw_cnt++;
+                string xmp_p = Path.build_filename (m.folder_path, m.base_name + ".xmp");
+                if (FileUtils.test (xmp_p, FileTest.EXISTS)) {
+                    all_paths += xmp_p;
+                    xmp_cnt++;
+                }
+                if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
+                    all_paths += m.raw_path + ".xmp";
+                    xmp_cnt++;
+                }
+            }
+        }
+        clipboard_items = (owned) copy_arr;
+        clipboard_is_cut = is_cut;
+
+        var disp = Gdk.Display.get_default ();
+        if (disp != null && all_paths.length > 0) {
+            disp.get_clipboard ().set_content (new PhotoClipboardProvider (all_paths, is_cut));
+        }
+
+        string[] parts = {};
+        if (jpg_cnt > 0) parts += @"$jpg_cnt JPG";
+        if (raw_cnt > 0) parts += @"$raw_cnt RAW";
+        if (xmp_cnt > 0) parts += @"$xmp_cnt XMP";
+        string detail = (parts.length > 0) ? @" ($(string.joinv (" + ", parts)))" : "";
+        string verb = is_cut ? "Cut to clipboard" : "Copied to system clipboard";
+        toast_overlay.add_toast (new Adw.Toast (@"$verb: $(sel.length) item(s)$detail."));
+    }
+
+    private void execute_move_items (MediaItem[] sel, string dest_dir, string mode) {
+        var batch = new GenericArray<MediaItem> ();
+        foreach (var m in sel) {
+            if (m != null && m.folder_path != dest_dir) batch.add (m);
+        }
+        int total = batch.length;
+        if (total == 0) return;
+
+        ignore_fs_until_us = get_monotonic_time () + 5000000;
+        grid_view.set_external_progress (0, total, "Moving files");
+
+        new Thread<void> ("bg-move-items", () => {
+            var db = PhotoDatabase.get_default ();
+            int moved_count = 0;
+            int skipped_count = 0;
+
+            for (int idx = 0; idx < total; idx++) {
+                var m = batch[idx];
+                string stem = m.base_name;
+                int hash_idx = stem.index_of_char ('#');
+                if (hash_idx > 0) stem = stem.substring (0, hash_idx);
+
+                string jpg_ext = "";
+                if (m.jpeg_path != null) {
+                    string jb = Path.get_basename (m.jpeg_path);
+                    int d = jb.last_index_of_char ('.');
+                    if (d >= 0) jpg_ext = jb.substring (d);
+                }
+                string raw_ext = "";
+                if (m.raw_path != null) {
+                    string rb = Path.get_basename (m.raw_path);
+                    int d = rb.last_index_of_char ('.');
+                    if (d >= 0) raw_ext = rb.substring (d);
+                }
+
+                string target_stem = stem;
+                bool exists_in_dst = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, target_stem + jpg_ext), FileTest.EXISTS))
+                                  || (m.raw_path != null && FileUtils.test (Path.build_filename (dest_dir, target_stem + raw_ext), FileTest.EXISTS));
+
+                if (exists_in_dst) {
+                    if (mode == "skip") {
+                        skipped_count++;
+                        continue;
+                    } else if (mode == "rename") {
+                        int n = 2;
+                        while (true) {
+                            string cand = @"$(stem)_$n";
+                            bool taken = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, cand + jpg_ext), FileTest.EXISTS))
+                                      || (m.raw_path != null && FileUtils.test (Path.build_filename (dest_dir, cand + raw_ext), FileTest.EXISTS));
+                            if (!taken) { target_stem = cand; break; }
+                            n++;
+                        }
+                    }
+                }
+
+                string? new_jpg = null;
+                string? new_raw = null;
+                if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+                    string dst = Path.build_filename (dest_dir, target_stem + jpg_ext);
+                    if (move_single_file (m.jpeg_path, dst)) new_jpg = dst;
+                }
+                if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+                    string dst = Path.build_filename (dest_dir, target_stem + raw_ext);
+                    if (move_single_file (m.raw_path, dst)) {
+                        new_raw = dst;
+                        string old_xmp = Path.build_filename (m.folder_path, stem + ".xmp");
+                        if (FileUtils.test (old_xmp, FileTest.EXISTS)) {
+                            move_single_file (old_xmp, Path.build_filename (dest_dir, target_stem + ".xmp"));
+                        }
+                        if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
+                            move_single_file (m.raw_path + ".xmp", dst + ".xmp");
+                        }
+                    }
+                }
+                if (new_jpg != null || new_raw != null) {
+                    string new_db_base = (target_stem != stem) ? ((hash_idx > 0) ? target_stem + m.base_name.substring (hash_idx) : target_stem) : "";
+                    db.update_photo_paths (m.id, dest_dir, new_jpg, new_raw, new_db_base);
+                    moved_count++;
+                }
+                int cur_done = idx + 1;
+                Idle.add (() => {
+                    ignore_fs_until_us = get_monotonic_time () + 3000000;
+                    grid_view.set_external_progress (cur_done, total, "Moving files");
+                    return false;
+                });
+            }
+
+            Idle.add (() => {
+                grid_view.set_external_progress (total, total, "Moving files");
+                sidebar_view.rebuild_folder_tree ();
+                reload_current_view ();
+                string msg = (skipped_count > 0)
+                    ? @"Moved $moved_count item(s), skipped $skipped_count existing."
+                    : @"Moved $moved_count item(s).";
+                toast_overlay.add_toast (new Adw.Toast (msg));
+                return false;
+            });
+        });
+    }
+
+    private void paste_clipboard_items () {
+        if (current_folder == "") return;
+        if (clipboard_items.length > 0) {
+            if (clipboard_is_cut) {
+                var to_move = clipboard_items;
+                clipboard_items = {};
+                clipboard_is_cut = false;
+                var disp_clr = Gdk.Display.get_default ();
+                if (disp_clr != null) disp_clr.get_clipboard ().set_content (null);
+                execute_move_items (to_move, current_folder, "rename");
+            } else {
+                execute_copy_items (clipboard_items, current_folder);
+            }
+            return;
+        }
+        // Pripadne vlozeni souboru zkopirovanych v externim spravci souboru
+        var disp = Gdk.Display.get_default ();
+        if (disp == null) return;
+        disp.get_clipboard ().read_value_async.begin (typeof (Gdk.FileList), Priority.DEFAULT, null, (obj, res) => {
+            try {
+                var val = disp.get_clipboard ().read_value_async.end (res);
+                unowned Gdk.FileList? fl = (Gdk.FileList?) val.get_boxed ();
+                if (fl != null) {
+                    var ext_paths = new GenericArray<string> ();
+                    foreach (var f in fl.get_files ()) {
+                        string? p = f.get_path ();
+                        if (p != null && FileUtils.test (p, FileTest.IS_REGULAR)) ext_paths.add (p);
+                    }
+                    if (ext_paths.length > 0) {
+                        new Thread<void> ("bg-paste-ext", () => {
+                            int cnt = 0;
+                            for (int i = 0; i < ext_paths.length; i++) {
+                                string sp = ext_paths[i];
+                                string dst = Path.build_filename (current_folder, Path.get_basename (sp));
+                                if (sp != dst && copy_single_file (sp, dst)) cnt++;
+                            }
+                            Idle.add (() => {
+                                reload_current_view ();
+                                toast_overlay.add_toast (new Adw.Toast (@"Pasted $cnt file(s) from system clipboard."));
+                                return false;
+                            });
+                        });
+                    }
+                }
+            } catch (Error e) {}
+        });
+    }
+
+    private void execute_copy_items (MediaItem[] sel, string dest_dir) {
+        var batch = new GenericArray<MediaItem> ();
+        foreach (var m in sel) {
+            if (m != null) batch.add (m);
+        }
+        int total = batch.length;
+        if (total == 0) return;
+
+        ignore_fs_until_us = get_monotonic_time () + 5000000;
+        grid_view.set_external_progress (0, total, "Copying files");
+
+        new Thread<void> ("bg-copy-items", () => {
+            int copied_count = 0;
+            for (int idx = 0; idx < total; idx++) {
+                var m = batch[idx];
+                string stem = m.base_name;
+                int hash_idx = stem.index_of_char ('#');
+                if (hash_idx > 0) stem = stem.substring (0, hash_idx);
+                string jpg_ext = "", raw_ext = "";
+                if (m.jpeg_path != null) { string jb = Path.get_basename (m.jpeg_path); int d = jb.last_index_of_char ('.'); if (d >= 0) jpg_ext = jb.substring (d); }
+                if (m.raw_path != null) { string rb = Path.get_basename (m.raw_path); int d = rb.last_index_of_char ('.'); if (d >= 0) raw_ext = rb.substring (d); }
+                string target_stem = stem;
+                bool exists_in_dst = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, target_stem + jpg_ext), FileTest.EXISTS))
+                                  || (m.raw_path != null && FileUtils.test (Path.build_filename (dest_dir, target_stem + raw_ext), FileTest.EXISTS));
+                if (exists_in_dst) {
+                    int n = 2;
+                    while (true) {
+                        string cand = @"$(stem)_$n";
+                        bool taken = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, cand + jpg_ext), FileTest.EXISTS))
+                                  || (m.raw_path != null && FileUtils.test (Path.build_filename (dest_dir, cand + raw_ext), FileTest.EXISTS));
+                        if (!taken) { target_stem = cand; break; }
+                        n++;
+                    }
+                }
+                bool ok_any = false;
+                if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+                    if (copy_single_file (m.jpeg_path, Path.build_filename (dest_dir, target_stem + jpg_ext))) ok_any = true;
+                }
+                if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+                    if (copy_single_file (m.raw_path, Path.build_filename (dest_dir, target_stem + raw_ext))) {
+                        ok_any = true;
+                        string old_xmp = Path.build_filename (m.folder_path, stem + ".xmp");
+                        if (FileUtils.test (old_xmp, FileTest.EXISTS)) copy_single_file (old_xmp, Path.build_filename (dest_dir, target_stem + ".xmp"));
+                        if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) copy_single_file (m.raw_path + ".xmp", Path.build_filename (dest_dir, target_stem + raw_ext + ".xmp"));
+                    }
+                }
+                if (ok_any) copied_count++;
+                int cur_done = idx + 1;
+                Idle.add (() => {
+                    ignore_fs_until_us = get_monotonic_time () + 3000000;
+                    grid_view.set_external_progress (cur_done, total, "Copying files");
+                    return false;
+                });
+            }
+            Idle.add (() => {
+                grid_view.set_external_progress (total, total, "Copying files");
+                reload_current_view ();
+                toast_overlay.add_toast (new Adw.Toast (@"Copied $copied_count item(s)."));
+                return false;
+            });
+        });
+    }
+
+    private bool copy_single_file (string src, string dst) {
+        try {
+            File.new_for_path (src).copy (File.new_for_path (dst), FileCopyFlags.OVERWRITE);
+            return true;
+        } catch (Error e) { return false; }
+    }
+
+    private bool move_single_file (string src, string dst) {
+        if (FileUtils.rename (src, dst) == 0) return true;
+        try {
+            File.new_for_path (src).move (File.new_for_path (dst), FileCopyFlags.OVERWRITE);
+            return true;
+        } catch (Error e) { return false; }
+    }
+
+    private void add_selected_to_album_dialog () {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+
+        var db = PhotoDatabase.get_default ();
+        var albums = db.get_all_albums ();
+        if (albums.length == 0) {
+            toast_overlay.add_toast (new Adw.Toast ("Create an album in the left sidebar first (+)."));
+            return;
+        }
+
+        var dialog = new Adw.AlertDialog ("Add to Virtual Album", @"Choose an album for $(sel.length) selected photo(s):");
+        string[] names = {};
+        foreach (var a in albums) names += a.name;
+
+        var drop = new DropDown.from_strings (names);
+        dialog.set_extra_child (drop);
+        dialog.add_response ("cancel", "Cancel");
+        dialog.add_response ("add", "Add to Album");
+        dialog.set_response_appearance ("add", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response ("add");
+
+        dialog.response.connect ((resp) => {
+            if (resp == "add" && drop.selected < albums.length) {
+                var target_album = albums[drop.selected];
+                int64[] ids = {};
+                foreach (var m in sel) { if (m.id > 0) ids += m.id; }
+                db.add_photos_to_album (target_album.id, ids);
+                sidebar_view.refresh_albums ();
+                toast_overlay.add_toast (new Adw.Toast (@"Added $(ids.length) photo(s) to '$(target_album.name)'."));
+            }
+        });
+        dialog.present (this);
+    }
+
+    private void remove_selected_from_current_album () {
+        if (current_album_id <= 0) return;
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+
+        int64[] ids = {};
+        foreach (var m in sel) { if (m.id > 0) ids += m.id; }
+        PhotoDatabase.get_default ().remove_photos_from_album (current_album_id, ids);
+        sidebar_view.refresh_albums ();
+        reload_current_view ();
+    }
+
+    private void move_folder_dialog (string src_dir) {
+        string root_dir = AppConfig.get_default ().library_root;
+        string[] sel = sidebar_view.get_selected_folders (), targets = {};
+        foreach (string d in sel) if (d != "" && d != root_dir) targets += d;
+        if (targets.length == 0 && src_dir != "" && src_dir != root_dir) targets += src_dir;
+        if (targets.length == 0) return;
+        var dlg = new FileDialog ();
+        dlg.title = (targets.length == 1) ? @"Move '$(Path.get_basename (targets[0]))' to Parent Folder" : @"Move $(targets.length) Selected Folders";
+        dlg.set_initial_folder (File.new_for_path (Path.get_dirname (targets[0])));
+        dlg.select_folder.begin (this, null, (obj, res) => {
+            try {
+                string? tp = dlg.select_folder.end (res).get_path ();
+                if (tp == null) return;
+                int moved = 0; string last = "";
+                foreach (string sd in targets) {
+                    string nd = Path.build_filename (tp, Path.get_basename (sd));
+                    if (tp == sd || nd == sd || nd.has_prefix (sd + "/") || FileUtils.test (nd, FileTest.EXISTS)) continue;
+                    bool ok_mv = (FileUtils.rename (sd, nd) == 0);
+                    if (!ok_mv) { try { ok_mv = File.new_for_path (sd).move (File.new_for_path (nd), FileCopyFlags.NONE); } catch (Error e) {} }
+                    if (ok_mv) {
+                        PhotoDatabase.get_default ().update_folder_prefix (sd, nd);
+                        last = nd; moved++;
+                    }
+                }
+                sidebar_view.rebuild_folder_tree ();
+                if (last != "") open_folder (last);
+                toast_overlay.add_toast (new Adw.Toast (@"Moved $moved folder(s) to $(Path.get_basename (tp))."));
+            } catch (Error e) {}
+        });
+    }
+    private void choose_backup_folder_dialog (bool run_immediately_after) {
+        var dlg = new FileDialog ();
+        dlg.title = "Select Catalog Backup Folder (e.g. MegaCloud or External Drive)";
+        var cfg = AppConfig.get_default ();
+        if (cfg.backup_folder != "" && FileUtils.test (cfg.backup_folder, FileTest.IS_DIR)) {
+            dlg.initial_folder = File.new_for_path (cfg.backup_folder);
+        }
+        dlg.select_folder.begin (this, null, (obj, res) => {
+            try {
+                var folder = dlg.select_folder.end (res);
+                if (folder != null && folder.get_path () != null) {
+                    cfg.backup_folder = folder.get_path ();
+                    cfg.save ();
+                    toast_overlay.add_toast (new Adw.Toast (@"Backup folder set: $(cfg.backup_folder)"));
+                    if (run_immediately_after) {
+                        trigger_manual_backup ();
+                    }
+                }
+            } catch (Error e) {}
+        });
+    }
+
+    private void trigger_manual_backup () {
+        var cfg = AppConfig.get_default ();
+        if (cfg.backup_folder == "") {
+            choose_backup_folder_dialog (true);
+            return;
+        }
+        string? saved = PhotoDatabase.get_default ().backup_database_to_folder (cfg.backup_folder, 7);
+        if (saved != null) {
+            cfg.last_auto_backup_date = new DateTime.now_local ().format ("%Y-%m-%d");
+            cfg.save ();
+            toast_overlay.add_toast (new Adw.Toast (@"Catalog backed up: $(Path.get_basename (saved))"));
+        } else {
+            toast_overlay.add_toast (new Adw.Toast ("Catalog backup failed — check folder permissions."));
+        }
+    }
+
+    private void restore_catalog_dialog () {
+        var confirm = new Adw.AlertDialog (
+            "Restore Catalog from Backup?",
+            "This will replace your current library database (albums, tag hierarchy, and photo index) with the selected backup file."
+        );
+        confirm.add_response ("cancel", "Cancel");
+        confirm.add_response ("proceed", "Choose Backup File...");
+        confirm.set_response_appearance ("proceed", Adw.ResponseAppearance.DESTRUCTIVE);
+        confirm.set_default_response ("cancel");
+        confirm.set_close_response ("cancel");
+
+        confirm.response.connect ((resp) => {
+            if (resp != "proceed") return;
+            var fd = new FileDialog ();
+            fd.title = "Select PhotoLeader Catalog Backup (.db)";
+            var cfg = AppConfig.get_default ();
+            if (cfg.backup_folder != "" && FileUtils.test (cfg.backup_folder, FileTest.IS_DIR)) {
+                fd.initial_folder = File.new_for_path (cfg.backup_folder);
+            }
+            var filter = new FileFilter ();
+            filter.name = "SQLite Catalog Backup (*.db)";
+            filter.add_pattern ("*.db");
+            var filters = new GLib.ListStore (typeof (FileFilter));
+            filters.append (filter);
+            fd.filters = filters;
+
+            fd.open.begin (this, null, (obj, res) => {
+                try {
+                    var f = fd.open.end (res);
+                    if (f != null && f.get_path () != null) {
+                        if (PhotoDatabase.get_default ().restore_database_from_file (f.get_path ())) {
+                            sidebar_view.refresh_albums ();
+                            sidebar_view.refresh_tag_filter ();
+                            tag_meta_panel.rebuild_tag_tree ();
+                            reload_current_view ();
+                            toast_overlay.add_toast (new Adw.Toast ("Catalog successfully restored from backup."));
+                        } else {
+                            toast_overlay.add_toast (new Adw.Toast ("Failed to restore catalog backup."));
+                        }
+                    }
+                } catch (Error e) {}
+            });
+        });
+        confirm.present (this);
+    }
+
+    private void open_selected_with_dialog () {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) {
+            toast_overlay.add_toast (new Adw.Toast ("Select one or more photos first."));
+            return;
+        }
+        var files = new GLib.List<GLib.File> ();
+        foreach (var m in sel) {
+            string path = (m.raw_path != null && m.raw_path != "") ? m.raw_path : (m.jpeg_path ?? "");
+            if (path != "" && FileUtils.test (path, FileTest.EXISTS)) {
+                files.append (File.new_for_path (path));
+            }
+        }
+        if (files.length () == 0) return;
+
+        var first_file = files.nth_data (0);
+        string content_type = "image/jpeg";
+        try {
+            var info = first_file.query_info (FileAttribute.STANDARD_CONTENT_TYPE, FileQueryInfoFlags.NONE);
+            string? ct = info.get_content_type ();
+            if (ct != null && ct != "") content_type = ct;
+        } catch (Error e) {}
+
+        var apps = new GenericArray<AppInfo> ();
+        var seen_ids = new GenericSet<string> (str_hash, str_equal);
+        string[] query_types = { content_type, "image/jpeg", "image/png", "image/tiff", "image/x-dcraw" };
+        foreach (string qt in query_types) {
+            foreach (var app in AppInfo.get_all_for_type (qt)) {
+                string id = app.get_id () ?? app.get_name ();
+                if (!seen_ids.contains (id) && app.should_show ()) {
+                    seen_ids.add (id);
+                    apps.add (app);
+                }
+            }
+        }
+        apps.sort ((a, b) => a.get_name ().collate (b.get_name ()));
+
+        var dlg = new Adw.Window ();
+        dlg.set_transient_for (this);
+        dlg.set_modal (true);
+        dlg.set_title ("Open Selected Photo(s) With...");
+        dlg.set_default_size (460, 540);
+
+        var tv = new Adw.ToolbarView ();
+        var hb = new Adw.HeaderBar ();
+        var btn_cancel = new Button.with_label ("Cancel");
+        btn_cancel.clicked.connect (() => dlg.close ());
+        hb.pack_start (btn_cancel);
+        tv.add_top_bar (hb);
+
+        var list = new ListBox ();
+        list.add_css_class ("boxed-list");
+        list.selection_mode = SelectionMode.NONE;
+        list.margin_top = 12; list.margin_bottom = 12;
+        list.margin_start = 16; list.margin_end = 16;
+
+        for (int i = 0; i < apps.length; i++) {
+            var app = apps[i];
+            var row = new Adw.ActionRow ();
+            row.title = Markup.escape_text (app.get_name ());
+            string? desc = app.get_description ();
+            if (desc != null && desc != "") row.subtitle = Markup.escape_text (desc);
+            row.activatable = true;
+
+            var icon = app.get_icon ();
+            if (icon != null) {
+                var img = new Image.from_gicon (icon);
+                img.pixel_size = 32;
+                row.add_prefix (img);
+            }
+            var go_icon = new Image.from_icon_name ("go-next-symbolic");
+            row.add_suffix (go_icon);
+
+            row.activated.connect (() => {
+                try {
+                    app.launch (files, null);
+                } catch (Error e) {
+                    toast_overlay.add_toast (new Adw.Toast (@"Could not launch application: $(e.message)"));
+                }
+                dlg.close ();
+            });
+            list.append (row);
+        }
+
+        var scroll = new ScrolledWindow ();
+        scroll.set_policy (PolicyType.NEVER, PolicyType.AUTOMATIC);
+        scroll.vexpand = true;
+        scroll.set_child (list);
+        tv.set_content (scroll);
+        dlg.set_content (tv);
+        dlg.present ();
+    }
+
+    private void launch_photolab () {
+        string target = (current_folder != "") ? current_folder : sidebar_view.get_selected_folder ();
+        var sel = grid_view.get_selected_items ();
+        if (sel.length > 0) {
+            target = sel[0].raw_path ?? sel[0].jpeg_path;
+        }
+        if (target == "") return;
+        try { Process.spawn_async (null, { "photolab", target }, null, SpawnFlags.SEARCH_PATH, null, null); } catch (Error e) {}
+    }
+
+    private void launch_photosort () {
+        string target = (current_folder != "") ? current_folder : sidebar_view.get_selected_folder ();
+        if (target == "") return;
+        try { Process.spawn_async (null, { "photosort", target }, null, SpawnFlags.SEARCH_PATH, null, null); } catch (Error e) {}
+    }
+
+    private Gdk.Pixbuf? load_printable_pixbuf (MediaItem item) {
+        try {
+            if (item.jpeg_path != null && FileUtils.test (item.jpeg_path, FileTest.EXISTS)) {
+                var raw = new Gdk.Pixbuf.from_file (item.jpeg_path);
+                return raw.apply_embedded_orientation () ?? raw;
+            } else if (item.raw_path != null && FileUtils.test (item.raw_path, FileTest.EXISTS)) {
+                var meta = new GExiv2.Metadata ();
+                meta.open_path (item.raw_path);
+                var prevs = meta.get_preview_properties ();
+                if (prevs != null && prevs.length > 0) {
+                    var img = meta.get_preview_image (prevs[prevs.length - 1]);
+                    var raw = new Gdk.Pixbuf.from_stream (new MemoryInputStream.from_data (img.get_data ()));
+                    return raw.apply_embedded_orientation () ?? raw;
+                }
+            }
+        } catch (Error e) {}
+        return null;
+    }
+
+    private void system_print_selected () {
+        MediaItem[] targets = {};
+        if (main_stack.visible_child_name == "detail") {
+            var cur = detail_view.get_current_item ();
+            if (cur != null) targets = { cur };
+        } else {
+            targets = grid_view.get_selected_items ();
+        }
+        if (targets.length == 0) {
+            toast_overlay.add_toast (new Adw.Toast ("Select one or more photos to print."));
+            return;
+        }
+        var op = new PrintOperation ();
+        op.set_n_pages (targets.length);
+        op.set_unit (Unit.POINTS);
+        op.set_embed_page_setup (true);
+        op.draw_page.connect ((ctx, page_nr) => {
+            if (page_nr < 0 || page_nr >= targets.length) return;
+            var pb = load_printable_pixbuf (targets[page_nr]);
+            if (pb == null) return;
+            var cr = ctx.get_cairo_context ();
+            double pw = ctx.get_width ();
+            double ph = ctx.get_height ();
+            double iw = (double) pb.width;
+            double ih = (double) pb.height;
+            double scale = double.min (pw / iw, ph / ih);
+            double ox = (pw - iw * scale) / 2.0;
+            double oy = (ph - ih * scale) / 2.0;
+            cr.save ();
+            cr.translate (ox, oy);
+            cr.scale (scale, scale);
+            Gdk.cairo_set_source_pixbuf (cr, pb, 0, 0);
+            cr.get_source ().set_filter (Cairo.Filter.BILINEAR);
+            cr.paint ();
+            cr.restore ();
+        });
+        try {
+            op.run (PrintOperationAction.PRINT_DIALOG, this);
+        } catch (Error e) {}
+    }
+
+    private void launch_photoprint () {
+        var sel = grid_view.get_selected_items ();
+        if (sel.length == 0) return;
+        string temp_dir = Path.build_filename (Environment.get_tmp_dir (), "photoleader_print_queue");
+        DirUtils.create_with_parents (temp_dir, 0755);
+        try {
+            var d = Dir.open (temp_dir, 0);
+            string? fn = null;
+            while ((fn = d.read_name ()) != null) FileUtils.unlink (Path.build_filename (temp_dir, fn));
+        } catch (Error e) {}
+
+        int copied = 0;
+        foreach (var item in sel) {
+            string? src_path = item.jpeg_path ?? item.raw_path;
+            if (src_path == null) continue;
+            try {
+                File.new_for_path (src_path).copy (File.new_for_path (Path.build_filename (temp_dir, Path.get_basename (src_path))), FileCopyFlags.OVERWRITE);
+                copied++;
+            } catch (Error e) {}
+        }
+        if (copied > 0) {
+            try { Process.spawn_async (null, { "photoprint", temp_dir }, null, SpawnFlags.SEARCH_PATH, null, null); } catch (Error e) {}
+        }
+    }
+
+    private void open_folder_dialog () {
+        var dialog = new FileDialog ();
+        dialog.title = "Open Photography Folder";
+        dialog.select_folder.begin (this, null, (obj, res) => {
+            try {
+                var folder = dialog.select_folder.end (res);
+                string? p = folder.get_path ();
+                if (p != null) {
+                    detail_view.stop_slideshow ();
+                    detail_view.show_items ({}, 0);
+                    if (this.fullscreened) { this.unfullscreen (); header_bar.visible = true; }
+                    main_stack.visible_child_name = "library";
+                    current_multi_folders = {};
+                    filter_tag_id = 0;
+                    filter_tag2_id = 0;
+                    search_query = "";
+                    sidebar_view.clear_search_silently ();
+                    sidebar_view.set_root_folder (p);
+                    open_folder (p);
+                    sync_tag_scope_counts ();
+                }
+            } catch (Error e) {}
+        });
+    }
+}
+
+public class PhotoLeaderApp : Adw.Application {
+    public PhotoLeaderApp () {
+        Object (application_id: "cz.jirka.photoleader", flags: ApplicationFlags.HANDLES_OPEN);
+    }
+
+    protected override void startup () {
+        base.startup ();
+        var config = AppConfig.get_default ();
+        apply_theme (config.theme);
+
+        var theme_action = new SimpleAction ("theme", VariantType.STRING);
+        theme_action.activate.connect ((param) => {
+            string val = param.get_string ();
+            apply_theme (val);
+            config.theme = val;
+            config.save ();
+        });
+        this.add_action (theme_action);
+    }
+
+    private void apply_theme (string theme) {
+        var style_mgr = Adw.StyleManager.get_default ();
+        if (theme == "light") style_mgr.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+        else if (theme == "dark") style_mgr.color_scheme = Adw.ColorScheme.FORCE_DARK;
+        else style_mgr.color_scheme = Adw.ColorScheme.DEFAULT;
+    }
+
+    protected override void open (File[] files, string hint) {
+        string? target = null;
+        foreach (var f in files) {
+            string? p = f.get_path ();
+            if (p != null) { target = p; break; }
+        }
+        var win = this.active_window as PhotoLeaderWindow;
+        if (win == null) win = new PhotoLeaderWindow (this, target);
+        else if (target != null) win.open_target_path (target);
+        win.present ();
+    }
+
+    protected override void activate () {
+        var win = this.active_window ?? new PhotoLeaderWindow (this);
+        win.present ();
+    }
+}
+
+int main (string[] args) {
+    return new PhotoLeaderApp ().run (args);
+}

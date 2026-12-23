@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=PhotoLab
+GenericName=RAW Photo Developer
+Comment=GPU-accelerated RAW photo developer and darkroom suite
+Exec=photolab %F
+Icon=cz.jirka.photolab
+Terminal=false
+Categories=Graphics;Photography;RasterGraphics;
+MimeType=image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-sony-arw;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;image/x-pentax-pef;image/x-adobe-dng;image/jpeg;image/png;image/webp;image/tiff;
+StartupNotify=true
+StartupWMClass=cz.jirka.photolab

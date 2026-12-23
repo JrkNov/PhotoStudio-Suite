@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=PhotoPrint
+Comment=Fast photo selection, 1:1 inspection and borderless photo printing
+Exec=photoprint %F
+Icon=cz.jirka.photoprint
+Terminal=false
+Type=Application
+MimeType=inode/directory;image/jpeg;image/png;
+Categories=Graphics;Photography;GTK;
+StartupNotify=true
+StartupWMClass=cz.jirka.photoprint

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=PhotoDenoise
+Comment=AI Sensor Calibration & RAW Denoise to DNG
+Exec=photodenoise %F
+Icon=cz.jirka.photodenoise
+Terminal=false
+Type=Application
+Categories=Graphics;Photography;
+MimeType=image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-sony-arw;image/x-adobe-dng;

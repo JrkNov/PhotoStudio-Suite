@@ -1,0 +1,146 @@
+using GLib;
+
+public class AppConfig : Object {
+    private static AppConfig? _instance = null;
+
+    public string theme { get; set; default = "system"; }
+    public string library_root { get; set; default = ""; }
+    public string last_folder { get; set; default = ""; }
+    public string last_import_dest { get; set; default = ""; }
+    public string last_import_src { get; set; default = ""; }
+    public string last_work_dir { get; set; default = ""; }
+    public int sort_mode { get; set; default = 0; }
+    public int left_pane_width { get; set; default = 280; }
+    public int inner_pane_pos { get; set; default = 1240; }
+    public string artist_name { get; set; default = ""; }
+    public string copyright_text { get; set; default = ""; }
+    public string backup_folder { get; set; default = ""; }
+    public string last_auto_backup_date { get; set; default = ""; }
+    public bool write_raw_xmp { get; set; default = true; }
+    public int slideshow_seconds { get; set; default = 3; }
+    public string[] rename_presets { get; set; }
+
+    private string config_path;
+
+    private AppConfig () {
+        var config_dir = Path.build_filename (Environment.get_user_config_dir (), "photoleader");
+        DirUtils.create_with_parents (config_dir, 0755);
+        config_path = Path.build_filename (config_dir, "settings.json");
+
+        library_root = Environment.get_user_special_dir (UserDirectory.PICTURES) ?? Environment.get_home_dir ();
+        last_folder = library_root;
+        last_import_dest = library_root;
+        rename_presets = {
+            "{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{SEQ3}",
+            "{YYYY}{MM}{DD}_{TEXT}_{SEQ3}",
+            "{YYYY}-{MM}-{DD}_{ORIG}",
+            "{TEXT}_{YYYY}{MM}{DD}_{SEQ4}"
+        };
+        load ();
+    }
+
+    public static AppConfig get_default () {
+        if (_instance == null) {
+            _instance = new AppConfig ();
+        }
+        return _instance;
+    }
+
+    public void add_rename_preset (string pattern) {
+        string clean = pattern.strip ();
+        if (clean == "") return;
+        foreach (string existing in rename_presets) {
+            if (existing == clean) return;
+        }
+        string[] updated = { clean };
+        for (int i = 0; i < rename_presets.length && updated.length < 10; i++) {
+            updated += rename_presets[i];
+        }
+        rename_presets = updated;
+        save ();
+    }
+
+    public void load () {
+        if (!FileUtils.test (config_path, FileTest.EXISTS)) return;
+        try {
+            var parser = new Json.Parser ();
+            parser.load_from_file (config_path);
+            var root = parser.get_root ();
+            if (root != null && root.get_node_type () == Json.NodeType.OBJECT) {
+                var obj = root.get_object ();
+                if (obj.has_member ("theme")) theme = obj.get_string_member ("theme");
+                if (obj.has_member ("library_root")) library_root = obj.get_string_member ("library_root");
+                if (obj.has_member ("last_folder")) last_folder = obj.get_string_member ("last_folder");
+                if (obj.has_member ("last_import_dest")) last_import_dest = obj.get_string_member ("last_import_dest");
+                if (obj.has_member ("last_work_dir")) last_work_dir = obj.get_string_member ("last_work_dir");
+                if (obj.has_member ("sort_mode")) sort_mode = (int) obj.get_int_member ("sort_mode");
+                if (obj.has_member ("left_pane_width")) left_pane_width = (int) obj.get_int_member ("left_pane_width");
+                if (obj.has_member ("inner_pane_pos")) inner_pane_pos = (int) obj.get_int_member ("inner_pane_pos");
+                if (obj.has_member ("artist_name")) artist_name = obj.get_string_member ("artist_name");
+                if (obj.has_member ("copyright_text")) copyright_text = obj.get_string_member ("copyright_text");
+                if (obj.has_member ("backup_folder")) backup_folder = obj.get_string_member ("backup_folder");
+                if (obj.has_member ("last_auto_backup_date")) last_auto_backup_date = obj.get_string_member ("last_auto_backup_date");
+                if (obj.has_member ("write_raw_xmp")) write_raw_xmp = obj.get_boolean_member ("write_raw_xmp");
+                if (obj.has_member ("slideshow_seconds")) slideshow_seconds = ((int) obj.get_int_member ("slideshow_seconds")).clamp (1, 10);
+                if (obj.has_member ("rename_presets")) {
+                    var arr = obj.get_array_member ("rename_presets");
+                    string[] loaded = {};
+                    for (uint i = 0; i < arr.get_length () && i < 10; i++) {
+                        loaded += arr.get_string_element (i);
+                    }
+                    if (loaded.length > 0) rename_presets = loaded;
+                }
+            }
+        } catch (Error e) {
+            warning ("Config load error: %s", e.message);
+        }
+    }
+
+    public void save () {
+        try {
+            var builder = new Json.Builder ();
+            builder.begin_object ();
+            builder.set_member_name ("theme");
+            builder.add_string_value (theme);
+            builder.set_member_name ("library_root");
+            builder.add_string_value (library_root);
+            builder.set_member_name ("last_folder");
+            builder.add_string_value (last_folder);
+            builder.set_member_name ("last_import_dest");
+            builder.add_string_value (last_import_dest);
+            builder.set_member_name ("last_work_dir");
+            builder.add_string_value (last_work_dir);
+            builder.set_member_name ("sort_mode");
+            builder.add_int_value (sort_mode);
+            builder.set_member_name ("left_pane_width");
+            builder.add_int_value (left_pane_width);
+            builder.set_member_name ("inner_pane_pos");
+            builder.add_int_value (inner_pane_pos);
+            builder.set_member_name ("artist_name");
+            builder.add_string_value (artist_name);
+            builder.set_member_name ("copyright_text");
+            builder.add_string_value (copyright_text);
+            builder.set_member_name ("backup_folder");
+            builder.add_string_value (backup_folder);
+            builder.set_member_name ("last_auto_backup_date");
+            builder.add_string_value (last_auto_backup_date);
+            builder.set_member_name ("write_raw_xmp");
+            builder.add_boolean_value (write_raw_xmp);
+            builder.set_member_name ("slideshow_seconds");
+            builder.add_int_value (slideshow_seconds);
+
+            builder.set_member_name ("rename_presets");
+            builder.begin_array ();
+            foreach (string p in rename_presets) builder.add_string_value (p);
+            builder.end_array ();
+            builder.end_object ();
+
+            var generator = new Json.Generator ();
+            generator.pretty = true;
+            generator.set_root (builder.get_root ());
+            generator.to_file (config_path);
+        } catch (Error e) {
+            warning ("Config save error: %s", e.message);
+        }
+    }
+}

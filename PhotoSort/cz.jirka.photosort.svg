@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="pst_body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#33d17a"/><stop offset="100%" stop-color="#1f8a52"/>
+    </linearGradient>
+    <linearGradient id="pst_wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffa348"/><stop offset="100%" stop-color="#e66100"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-10.5, -11.5) scale(1.17)">
+  <rect x="24" y="34" width="26" height="12" rx="4" fill="#1f8a52"/>
+  <rect x="14" y="44" width="100" height="68" rx="14" fill="#135934"/>
+  <rect x="14" y="40" width="100" height="66" rx="14" fill="url(#pst_body)"/>
+  <circle cx="62" cy="74" r="26" fill="#241f31"/>
+  <circle cx="62" cy="74" r="21" fill="#3d3846" stroke="#9a9996" stroke-width="3"/>
+  <circle cx="62" cy="74" r="14" fill="#1c71d8"/>
+  <path d="M50 79 Q62 71 74 79 A14 14 0 0 1 50 79 Z" fill="#2ec27e"/>
+  <circle cx="56" cy="68" r="3.5" fill="#ffffff" opacity="0.75"/>
+  <circle cx="96" cy="56" r="4" fill="#f6d32d"/>
+  <g transform="translate(88, 30) rotate(12)">
+    <path d="M0 16 L-28 -10 Q-14 -6 0 5 Q14 -6 28 -10 Z" fill="#c64600" transform="translate(0,2.5)"/>
+    <path d="M0 16 L-28 -10 Q-14 -6 0 5 Q14 -6 28 -10 Z" fill="url(#pst_wing)"/>
+  </g>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=PhotoSort
+Comment=Fast wildlife photo culling, 1:1 loupe inspection and EXIF/XMP star rating
+Exec=photosort %F
+Icon=cz.jirka.photosort
+Terminal=false
+Type=Application
+MimeType=inode/directory;image/jpeg;
+Categories=Graphics;Photography;GTK;
+StartupNotify=true
+StartupWMClass=cz.jirka.photosort

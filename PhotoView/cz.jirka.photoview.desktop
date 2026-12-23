@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=PhotoView
+GenericName=Standalone Image & RAW Viewer
+Comment=Fast standalone image and RAW viewer with 100% loupe, exposure overlay, and slideshow
+Exec=photoview %F
+Icon=cz.jirka.photoview
+Terminal=false
+Type=Application
+Categories=Graphics;Photography;Viewer;
+MimeType=image/jpeg;image/svg+xml;image/png;image/webp;image/tiff;image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-sony-arw;image/x-adobe-dng;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;
+StartupNotify=true

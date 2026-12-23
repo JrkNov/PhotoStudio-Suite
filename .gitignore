@@ -1,10 +1,16 @@
+# Build directories and compiled binaries
 build*/
-*.deb
-*.tar.gz
+*/build*/
 *.o
-*.p
 *.so
 *.a
+*.p/
+*.deb
+
+# Local backups, temporary audits and IDE files
+Záloha/
+Audit/
+*.tar.gz
+*.tmp
 *~
 .DS_Store
-Záloha/

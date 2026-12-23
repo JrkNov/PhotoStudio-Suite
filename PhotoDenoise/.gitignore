@@ -1,0 +1,5 @@
+build*/
+*.deb
+pkg_deb_root/
+models/*.pth
+models/*.data

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=PhotoLeader
+Comment=Photography catalog, tagging, OpenStreetMap and workflow manager
+Exec=photoleader %F
+Icon=cz.jirka.photoleader
+Terminal=false
+Type=Application
+MimeType=inode/directory;image/jpeg;image/png;
+Categories=Graphics;Photography;GTK;
+StartupNotify=true
+StartupWMClass=cz.jirka.photoleader
