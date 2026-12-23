@@ -501,7 +501,7 @@ public class DarkroomView : Box {
         preset_bar.margin_end = 10;
 
         preset_drop = new DropDown.from_strings ({ "Preset: Custom / Current" });
-        preset_drop.width_request = 148;
+        preset_drop.width_request = 122;
         preset_drop.hexpand = false;
         var df = new SignalListItemFactory ();
         df.setup.connect ((o) => { var l = new Label (""); l.xalign = 0.0f; l.ellipsize = Pango.EllipsizeMode.END; l.width_chars = 16; l.max_width_chars = 16; ((ListItem) o).set_child (l); });
@@ -582,7 +582,11 @@ public class DarkroomView : Box {
         preset_bar.append (preset_drop);
         preset_bar.append (btn_add_preset);
         preset_bar.append (btn_del_preset);
+        var btn_undo = new Button.from_icon_name ("edit-undo-symbolic");
+        btn_undo.tooltip_text = "Undo last edit step (Ctrl+Z)";
+        btn_undo.clicked.connect (() => do_undo ());
         preset_bar.append (btn_mgr_preset);
+        preset_bar.append (btn_undo);
         preset_bar.append (btn_reset_all);
 
         right_col.append (histogram_area);
@@ -4888,15 +4892,12 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 if (mw <= 0.001f) continue;
 
                 if (p->lc_amount < 0.0f) {
-                    float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
-                    float detail = luma - bl_l;
-                    float edge_keep = 1.0f / (1.0f + fabsf(detail) * 14.0f);
+                    float diff_rgb = fabsf(r - *(bl + 0)) + fabsf(g - *(bl + 1)) + fabsf(b - *(bl + 2));
+                    float edge_keep = 1.0f / (1.0f + diff_rgb * 5.5f);
                     float bld = 0.78f * (1.0f - expf(p->lc_amount * 0.85f)) * edge_keep * mw;
-                    float new_l = fmaxf(luma - detail * bld, 0.0f);
-                    float gain = (luma > 1e-5f) ? (new_l / luma) : 1.0f;
-                    *(px + 0) = clampf(r * gain, 0.0f, 1.0f);
-                    *(px + 1) = clampf(g * gain, 0.0f, 1.0f);
-                    *(px + 2) = clampf(b * gain, 0.0f, 1.0f);
+                    *(px + 0) = clampf(r + (*(bl + 0) - r) * bld, 0.0f, 1.0f);
+                    *(px + 1) = clampf(g + (*(bl + 1) - g) * bld, 0.0f, 1.0f);
+                    *(px + 2) = clampf(b + (*(bl + 2) - b) * bld, 0.0f, 1.0f);
                 } else {
                     if (luma <= 0.008f) continue;
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
@@ -7305,8 +7306,8 @@ static const char *CL_SPATIAL_SRC =
 "        img[idx] = (float4)(r * (1.0f - mw) + cr * mw, g * (1.0f - mw) + cg * mw, b * (1.0f - mw) + cb * mw, px.w);\n"
 "    } else if (mode == 2) {\n"
 "        if (p1 < 0.0f) {\n"
-"            float detail = luma - bl_l; float edge_keep = 1.0f / (1.0f + fabs(detail) * 14.0f); float bld = 0.78f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
-"            float new_l = fmax(luma - detail * bld, 0.0f); float sc = (luma > 1e-5f) ? (new_l / luma) : 1.0f; img[idx] = (float4)(r * sc, g * sc, b * sc, px.w);\n"
+"            float diff_rgb = fabs(r - bl.x) + fabs(g - bl.y) + fabs(b - bl.z); float edge_keep = 1.0f / (1.0f + diff_rgb * 5.5f); float bld = 0.78f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
+"            img[idx] = (float4)(r + (bl.x - r) * bld, g + (bl.y - g) * bld, b + (bl.z - b) * bld, px.w);\n"
 "        } else if (luma > 0.008f) {\n"
 "            float diff = luma - bl_l, es = native_exp(-(diff * diff) * 110.0f);\n"
 "            float hg = clampf_sp(1.0f - fmax(luma, bl_l) * 1.15f, 0.0f, 1.0f);\n"
