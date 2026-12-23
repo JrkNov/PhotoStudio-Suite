@@ -8373,10 +8373,10 @@ public class PhotoLabHelpDialog : Adw.Window {
         return """<span size="x-large" weight="bold">5. Tone Modules: Exposure, AgX &amp; Local Contrast</span>
 
 • <b>5. Exposure &amp; Highlights:</b> Adjusts linear exposure in stops (<tt>EV</tt>), compresses bright highlights, lifts deep shadows, and sets the black point. Supports multiple stacked instances (<tt>+</tt>).
-• <b>6. AgX Tone Mapping:</b> Filmic S-curve mapper with <i>Contrast</i>, <i>White Relative Exposure</i>, <i>Black Relative Exposure</i>, <i>Punch</i>, and <i>Highlight Shoulder</i>. Prevents harsh hue shifts in bright skies and plumage.
+• <b>6. AgX Tone Mapping &amp; Vignette:</b> Filmic S-curve mapper with <i>Contrast</i>, <i>White Relative Exposure</i>, <i>Black Relative Exposure</i>, <i>Punch</i>, <i>Highlight Shoulder</i>, and post-crop creative <i>Vignette</i> (<tt>-1.0</tt> to <tt>+0.5</tt>) to gently darken or brighten image corners.
 • <b>8. Local Contrast:</b>
   – <b>Positive values (<tt>+0.10</tt> to <tt>+0.60</tt>):</b> Enhances feathers, fur, foliage, and architectural micro-texture.
-  – <b>Negative values (<tt>-0.25</tt> to <tt>-0.85</tt>):</b> Softens micro-contrast while preserving edges — ideal on an inverted radial mask around your subject to turn busy backgrounds into creamy bokeh.""";
+  – <b>Negative values (<tt>-0.05</tt> to <tt>-2.50</tt>):</b> Smooth, edge-preserving micro-contrast softening across the entire slider range — ideal for gentle skin/surface smoothing or turning masked backgrounds into creamy bokeh without losing main contours.""";
     }
 
     private string build_ch5 () {
@@ -8416,7 +8416,7 @@ Modules <b>5, 6, 7, 8, 9, 10</b> and every added layer (<tt>+</tt>) feature an i
 • Preserves full EXIF exposure data (<tt>ExposureTime</tt>, <tt>FNumber</tt>, <tt>ISO</tt>, <tt>FocalLength</tt>, camera/lens tags), GPS coordinates, XMP ratings/keywords, and embeds the sRGB IEC61966-2.1 color profile.
 
 <b>Keyboard Shortcuts:</b>
-• <tt>Ctrl+O</tt> — Open Folder  |  <tt>Ctrl+E</tt> — Export  |  <tt>Ctrl+S</tt> — Save Sidecar  |  <tt>F1</tt> — User Guide  |  <tt>F11</tt> — Fullscreen
+• <tt>Ctrl+O</tt> — Open Folder  |  <tt>Ctrl+Z</tt> (or toolbar <tt>↶</tt>) — Undo (up to 25 steps)  |  <tt>Ctrl+E</tt> — Export  |  <tt>Ctrl+S</tt> — Save Sidecar  |  <tt>F1</tt> — User Guide  |  <tt>F11</tt> — Fullscreen
 • <tt>Space</tt> / <tt>Right Arrow</tt> — Next Photo  |  <tt>BackSpace</tt> / <tt>Left Arrow</tt> — Previous Photo
 • <tt>1–5</tt> — Set Star Rating  |  <tt>0</tt> / <tt>R</tt> — Clear Rating / Reject
 • <tt>Z</tt> / <tt>Middle-Click</tt> — Cycle Zoom (Fit / 100% / 200% / 400%)
