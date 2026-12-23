@@ -931,7 +931,7 @@ public class LibraryGridView : Box {
 
             string? dt = meta.try_get_tag_string ("Exif.Photo.DateTimeOriginal")
                       ?? meta.try_get_tag_string ("Exif.Image.DateTime");
-            if (dt != null) m.capture_date = dt;
+            if (dt != null && dt.strip () != "") m.capture_date = dt.strip ();
 
             m.camera_model = meta.try_get_tag_string ("Exif.Image.Model") ?? "";
             m.lens_model = meta.try_get_tag_string ("Exif.Photo.LensModel") ?? "";
@@ -993,6 +993,13 @@ public class LibraryGridView : Box {
             exiv_mutex.unlock ();
         }
 
+        if (m.capture_date == "" && clean_b.length >= 19 &&
+            clean_b[4] == '-' && clean_b[7] == '-' &&
+            (clean_b[10] == '_' || clean_b[10] == ' ') &&
+            clean_b[13] == '-' && clean_b[16] == '-') {
+            m.capture_date = clean_b.substring (0, 4) + ":" + clean_b.substring (5, 2) + ":" + clean_b.substring (8, 2) + " " +
+                             clean_b.substring (11, 2) + ":" + clean_b.substring (14, 2) + ":" + clean_b.substring (17, 2);
+        }
         extracted_tags = tags_buf;
         return fsize;
     }
