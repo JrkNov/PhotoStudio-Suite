@@ -2453,6 +2453,9 @@ public class DarkroomView : Box {
                     anchor_screen_y = -1.0;
                 }
                 active_module_title = title;
+                if (mask_mod_id != active_mask_module) {
+                    toggle_exclusive_mask_eye (0, false);
+                }
                 rev_ref.visible = true;
                 rev_ref.reveal_child = true;
                 arrow.icon_name = "pan-down-symbolic";
