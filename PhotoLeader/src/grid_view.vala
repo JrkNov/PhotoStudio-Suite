@@ -993,6 +993,7 @@ public class LibraryGridView : Box {
             exiv_mutex.unlock ();
         }
 
+        extracted_tags = tags_buf;
         return fsize;
     }
 
