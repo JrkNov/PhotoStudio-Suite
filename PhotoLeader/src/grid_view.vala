@@ -896,6 +896,17 @@ public class LibraryGridView : Box {
         m.width = w;
         m.height = h;
 
+        string clean_b = m.base_name;
+        int h_pos = clean_b.index_of_char ('#');
+        if (h_pos > 0) clean_b = clean_b.substring (0, h_pos);
+        string[] sidecars = { Path.build_filename (m.folder_path, clean_b + ".xmp") };
+        if (m.raw_path != null) sidecars += (m.raw_path + ".xmp");
+        foreach (string xp in sidecars) {
+            if (!FileUtils.test (xp, FileTest.EXISTS)) continue;
+            parse_xmp_sidecar_direct (xp, m, ref tags_buf);
+        }
+        extracted_tags = tags_buf;
+
         exiv_mutex.lock ();
         try {
             var meta = new GExiv2.Metadata ();
@@ -953,16 +964,6 @@ public class LibraryGridView : Box {
                 m.latitude = lat;
                 m.longitude = lon;
             }
-            string clean_b = m.base_name;
-            int h_pos = clean_b.index_of_char ('#');
-            if (h_pos > 0) clean_b = clean_b.substring (0, h_pos);
-            string[] sidecars = { Path.build_filename (m.folder_path, clean_b + ".xmp") };
-            if (m.raw_path != null) sidecars += (m.raw_path + ".xmp");
-            foreach (string xp in sidecars) {
-                if (!FileUtils.test (xp, FileTest.EXISTS)) continue;
-                parse_xmp_sidecar_direct (xp, m, ref tags_buf);
-            }
-            extracted_tags = tags_buf;
 
             double focal = meta.try_get_focal_length ();
             double fnum = meta.try_get_fnumber ();
