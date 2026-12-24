@@ -1526,8 +1526,10 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
         float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
         float ch = (params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
         int fw = (int)roundf((float)hw / cw), fh = (int)roundf((float)hh / ch);
-        float *half_rgba = (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float));
-        if (half_rgba) {
+        bool needs_rgb = (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE);
+        float *half_rgba = needs_rgb ? (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float)) : NULL;
+        if (!needs_rgb || half_rgba) {
+            if (needs_rgb && half_rgba) {
             int sw = src->width, sh = src->height;
             float wb_r = 1.0f, wb_g = 1.0f, wb_b = 1.0f;
             if (params && params->wb_enabled) {
@@ -1547,6 +1549,7 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
                     float *o = half_rgba + ((size_t)y * (size_t)hw + (size_t)x) * 4;
                     o[0] = sp[0] * wb_r; o[1] = sp[1] * wb_g; o[2] = sp[2] * wb_b; o[3] = 1.0f;
                 }
+            }
             }
             float *hmap = pl_build_blurred_mask_roi(half_rgba, hw, hh, (int)roundf(cx0 * fw), (int)roundf(cy0 * fh), fw, fh, m);
             free(half_rgba);
