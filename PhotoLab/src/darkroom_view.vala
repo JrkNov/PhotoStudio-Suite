@@ -1151,14 +1151,17 @@ public class DarkroomView : Box {
             return false;
         });
         if (save_timer_id != 0) Source.remove (save_timer_id);
-        save_timer_id = Timeout.add (160, () => {
+        save_timer_id = Timeout.add (150, () => {
             save_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
-            if (full_buf != null) { ++bg_render_gen; trigger_full_res_worker (); }
-            if (hq_buf != null) proxy_buf = hq_buf;
-            rerender_preview ();
-            if (zoom_level > 1.15 && full_buf != null) trigger_full_res_worker ();
+            if (full_buf != null) {
+                ++bg_render_gen;
+                trigger_full_res_worker ();
+            } else {
+                if (hq_buf != null) proxy_buf = hq_buf;
+                rerender_preview ();
+            }
             it.is_edited = true; it.save_sidecar ();
             bool any_mask_vis = (it.params.exp_mask._show_mask != 0 || it.params.agx_mask._show_mask != 0 || it.params.cb_mask._show_mask != 0 || it.params.lc_mask._show_mask != 0 || it.params.denoise_mask._show_mask != 0 || it.params.sharp_mask._show_mask != 0);
             for (int ei = 0; ei < it.extra_layers.length; ei++) if (it.extra_layers[ei].mask._show_mask != 0) any_mask_vis = true;
@@ -1330,7 +1333,7 @@ public class DarkroomView : Box {
         PhotoLabEngine.ModuleMask am_copy = it.params.exp_mask;
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
-        bool fast_mask_drag = (is_dragging_slider && do_mask_ov && !zoomed_in && screen_buf != null);
+        bool fast_mask_drag = (is_dragging_slider && !zoomed_in && screen_buf != null);
         bool is_native = (!fast_mask_drag && (zoomed_in || hq_buf == null));
         unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());

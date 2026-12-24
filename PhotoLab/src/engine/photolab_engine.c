@@ -1146,7 +1146,18 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     float ev_mul = powf(2.0f, p->exp_ev);
 
     float *exp_base = NULL;
-    if (!pl_cl_run_tone_pipeline(work, w, h, p)) {
+    bool tone_on_gpu = pl_cl_run_tone_pipeline(work, w, h, p);
+    if (!tone_on_gpu && pl_cl_is_available() && !(p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f))) {
+        float *m_exp = (p->exp_enabled && (p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->exp_mask.inverted != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->exp_mask) : NULL;
+        float *m_agx = (p->agx_enabled && (p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->agx_mask.inverted != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->agx_mask) : NULL;
+        float *m_cb  = (p->cb_enabled  && (p->cb_mask.type  != 0 || p->cb_mask.param_enabled  != 0 || p->cb_mask.inverted  != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->cb_mask)  : NULL;
+        bool ok1 = !p->exp_enabled || pl_cl_apply_masked_layer(work, m_exp, w, h, 1, ev_mul, p->exp_black, 0.0f, 0.0f, 0,0,0,0,0,0, 0,0,0,0,0);
+        bool ok2 = !p->agx_enabled || pl_cl_apply_masked_layer(work, m_agx, w, h, 0,1,0,0,0, 1, p->agx_contrast, p->agx_white_ev, p->agx_black_ev, p->agx_punch, p->agx_shoulder, 0,0,0,0,0);
+        bool ok3 = !p->cb_enabled  || pl_cl_apply_masked_layer(work, m_cb,  w, h, 0,1,0,0,0, 0,0,0,0,0,0, 1, p->cb_vibrance, p->cb_saturation, p->cb_shadows_warm, p->cb_highlights_warm);
+        free(m_exp); free(m_agx); free(m_cb);
+        if (ok1 && ok2 && ok3) tone_on_gpu = true;
+    }
+    if (!tone_on_gpu) {
         if (pl_cl_end_frame(work, w, h)) { /* sincronizovano pro CPU fallback */ }
     if (p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f)) {
         int rad = (int)clampf((float)w * 0.045f, 10.0f, 120.0f);
