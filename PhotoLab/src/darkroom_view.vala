@@ -52,6 +52,7 @@ public class DarkroomView : Box {
     private bool full_worker_dirty = false;
     private bool roi_active = false;
     private bool force_fast_proxy = false;
+    private bool is_dragging_slider = false;
     private unowned PhotoLabEngine.ImageBuffer? active_render_buf = null;
     private int roi_x = 0;
     private int roi_y = 0;
@@ -1133,6 +1134,7 @@ public class DarkroomView : Box {
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
+        is_dragging_slider = true;
         force_fast_proxy = false;
         if (full_buf != null) proxy_buf = full_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
@@ -1149,9 +1151,11 @@ public class DarkroomView : Box {
             return false;
         });
         if (save_timer_id != 0) Source.remove (save_timer_id);
-        save_timer_id = Timeout.add (190, () => {
+        save_timer_id = Timeout.add (160, () => {
             save_timer_id = 0;
+            is_dragging_slider = false;
             force_fast_proxy = false;
+            if (full_buf != null) { ++bg_render_gen; trigger_full_res_worker (); }
             if (hq_buf != null) proxy_buf = hq_buf;
             rerender_preview ();
             if (zoom_level > 1.15 && full_buf != null) trigger_full_res_worker ();
@@ -1326,8 +1330,9 @@ public class DarkroomView : Box {
         PhotoLabEngine.ModuleMask am_copy = it.params.exp_mask;
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
-        bool is_native = (zoomed_in || hq_buf == null);
-        unowned PhotoLabEngine.ImageBuffer fbuf = is_native ? full_buf : hq_buf;
+        bool fast_mask_drag = (is_dragging_slider && do_mask_ov && !zoomed_in && screen_buf != null);
+        bool is_native = (!fast_mask_drag && (zoomed_in || hq_buf == null));
+        unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();

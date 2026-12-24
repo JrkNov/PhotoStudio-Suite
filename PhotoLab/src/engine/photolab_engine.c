@@ -1508,6 +1508,30 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
 
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h) {
     if (!m || !bgra || w <= 0 || h <= 0) return;
+    if ((size_t)w * (size_t)h > 3000000ULL && src && src->rgba) {
+        int hw = w / 2, hh = h / 2;
+        uint8_t *hbgra = (uint8_t*)calloc((size_t)hw * (size_t)hh, 4);
+        if (hbgra) {
+            pl_preview_mask_overlay(src, m, params, hbgra, hw, hh);
+            #pragma omp parallel for collapse(2)
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int hx = (x / 2 < hw) ? (x / 2) : (hw - 1);
+                    int hy = (y / 2 < hh) ? (y / 2) : (hh - 1);
+                    const uint8_t *hp = hbgra + ((size_t)hy * hw + hx) * 4;
+                    float a = (float)hp[3] / 255.0f;
+                    if (a > 0.01f) {
+                        uint8_t *dp = bgra + ((size_t)y * w + x) * 4;
+                        dp[0] = (uint8_t)(dp[0] * (1.0f - a) + hp[0]);
+                        dp[1] = (uint8_t)(dp[1] * (1.0f - a) + hp[1]);
+                        dp[2] = (uint8_t)(dp[2] * (1.0f - a) + hp[2]);
+                    }
+                }
+            }
+            free(hbgra);
+            return;
+        }
+    }
     float cx0 = (params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
     float cy0 = (params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
     float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
