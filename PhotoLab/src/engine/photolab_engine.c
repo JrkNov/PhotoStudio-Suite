@@ -1255,9 +1255,9 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 if (mw <= 0.001f) continue;
 
                 if (p->lc_amount < 0.0f) {
-                    float diff_rgb = fabsf(r - *(bl + 0)) + fabsf(g - *(bl + 1)) + fabsf(b - *(bl + 2));
-                    float edge_keep = 1.0f / (1.0f + diff_rgb * 5.5f);
-                    float bld = 0.78f * (1.0f - expf(p->lc_amount * 0.85f)) * edge_keep * mw;
+                    float diff_p = fabsf(sqrtf(fmaxf(r, 0.0f)) - sqrtf(fmaxf(bl[0], 0.0f))) + fabsf(sqrtf(fmaxf(g, 0.0f)) - sqrtf(fmaxf(bl[1], 0.0f))) + fabsf(sqrtf(fmaxf(b, 0.0f)) - sqrtf(fmaxf(bl[2], 0.0f)));
+                    float edge_keep = 1.0f / (1.0f + (diff_p * diff_p) * 18.0f);
+                    float bld = 0.82f * (1.0f - expf(p->lc_amount * 0.85f)) * edge_keep * mw;
                     *(px + 0) = clampf(r + (*(bl + 0) - r) * bld, 0.0f, 1.0f);
                     *(px + 1) = clampf(g + (*(bl + 1) - g) * bld, 0.0f, 1.0f);
                     *(px + 2) = clampf(b + (*(bl + 2) - b) * bld, 0.0f, 1.0f);
@@ -1344,7 +1344,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
         if (L->kind == PL_LAYER_EXPOSURE && fabsf(L->p1) < 1e-4f && fabsf(L->p2) < 1e-4f && fabsf(L->p3) < 1e-4f && fabsf(L->p4) < 1e-5f) continue;
         if (L->kind == PL_LAYER_COLOR_BALANCE && fabsf(L->p1) < 1e-4f && fabsf(L->p2) < 1e-4f && fabsf(L->p3) < 1e-4f && fabsf(L->p4) < 1e-4f) continue;
         bool has_m = (L->mask.type != 0 || L->mask.param_enabled != 0 || L->mask.inverted != 0);
-        float *l_bmap = ((L->mask.mask_blur > 0.5f) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &L->mask) : NULL);
+        float *l_bmap = ((has_m && (L->mask.mask_blur > 0.5f || L->kind == PL_LAYER_LOCAL_CONTRAST || L->kind == PL_LAYER_SHARPEN || L->kind == PL_LAYER_DENOISE)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &L->mask) : NULL);
         if (has_m && !l_bmap) {
             l_bmap = (float*)malloc(npix * sizeof(float));
             if (l_bmap) {

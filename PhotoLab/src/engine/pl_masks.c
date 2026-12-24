@@ -256,7 +256,7 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
             path_scnt = build_catmull_rom_path(m, path_sx, path_sy, &path_minx, &path_maxx, &path_miny, &path_maxy);
         }
     }
-    bool fast_sub2 = (npix > 3000000ULL && (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE));
+    bool fast_sub2 = (npix > 3000000ULL && (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE || m->type == PL_MASK_BRUSH));
     if (fast_sub2) {
         int hw = (w + 1) / 2, hh = (h + 1) / 2;
         #pragma omp parallel for collapse(2)
@@ -310,7 +310,7 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
     free(path_sy);
     bool has_param = (m->param_enabled != 0) || (m->type == PL_MASK_LUMA_RANGE);
     float eff_blur = m->mask_blur;
-    if (has_param && eff_blur < 2.2f) eff_blur = 2.2f;
+    if ((has_param || m->type == PL_MASK_BRUSH) && eff_blur < 2.2f) eff_blur = 2.2f;
     if (eff_blur > 0.5f) {
         int dw = w / 2, dh = h / 2;
         if (dw > 32 && dh > 32) {

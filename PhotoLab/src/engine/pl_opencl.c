@@ -179,7 +179,7 @@ static const char *CL_SPATIAL_SRC =
 "        img[idx] = (float4)(r * (1.0f - mw) + cr * mw, g * (1.0f - mw) + cg * mw, b * (1.0f - mw) + cb * mw, px.w);\n"
 "    } else if (mode == 2) {\n"
 "        if (p1 < 0.0f) {\n"
-"            float diff_rgb = fabs(r - bl.x) + fabs(g - bl.y) + fabs(b - bl.z); float edge_keep = 1.0f / (1.0f + diff_rgb * 5.5f); float bld = 0.78f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
+"            float diff_p = fabs(sqrt(fmax(r, 0.0f)) - sqrt(fmax(bl.x, 0.0f))) + fabs(sqrt(fmax(g, 0.0f)) - sqrt(fmax(bl.y, 0.0f))) + fabs(sqrt(fmax(b, 0.0f)) - sqrt(fmax(bl.z, 0.0f))); float edge_keep = 1.0f / (1.0f + (diff_p * diff_p) * 18.0f); float bld = 0.82f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
 "            img[idx] = (float4)(r + (bl.x - r) * bld, g + (bl.y - g) * bld, b + (bl.z - b) * bld, px.w);\n"
 "        } else if (luma > 0.004f) {\n"
 "            float pl = sqrt(luma), pbl = sqrt(fmax(bl_l, 0.0f)); float pdiff = pl - pbl, es = 1.0f / (1.0f + (pdiff * pdiff) * 14.0f);\n"
