@@ -467,29 +467,44 @@ public class LabItem : Object {
                     "  <rdf:Description rdf:about=\"\" xmlns:xmp=\"" + sch + "ns.adobe." + "com/xap/1.0/\"/>\n" +
                     " </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
                 FileUtils.set_contents (target, empty_xmp);
-                // Zkopirovat pripadne stitky a GPS z paroveho JPG do noveho XMP sidecaru
+                // Zkopirovat pripadne stitky, GPS a EXIF ze zdrojoveho RAW/DNG i paroveho JPG do noveho XMP sidecaru
+                string[] meta_srcs = { file_path };
                 int dot = file_path.last_index_of_char ('.');
                 if (dot > 0) {
                     string stem = file_path.substring (0, dot);
                     foreach (string ext in new string[] { ".jpg", ".JPG", ".jpeg", ".JPEG" }) {
-                        if (FileUtils.test (stem + ext, FileTest.EXISTS)) {
-                            var jm = new GExiv2.Metadata ();
-                            jm.open_path (stem + ext);
-                            var xm = new GExiv2.Metadata ();
-                            xm.open_path (target);
-                            string[] subs = jm.try_get_tag_multiple ("Xmp.dc.subject");
-                            if (subs != null && subs.length > 0) xm.try_set_tag_multiple ("Xmp.dc.subject", subs);
-                            string[] hsubs = jm.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
-                            if (hsubs != null && hsubs.length > 0) xm.try_set_tag_multiple ("Xmp.lr.hierarchicalSubject", hsubs);
-                            double lon = 0, lat = 0, alt = 0;
-                            if (jm.get_gps_info (out lon, out lat, out alt) && (Math.fabs (lon) > 1e-6 || Math.fabs (lat) > 1e-6)) {
-                                xm.set_gps_info (lon, lat, alt);
-                            }
-                            xm.save_file (target);
-                            break;
-                        }
+                        if (FileUtils.test (stem + ext, FileTest.EXISTS)) meta_srcs += (stem + ext);
                     }
                 }
+                try {
+                    var xm = new GExiv2.Metadata ();
+                    xm.open_path (target);
+                    bool got_gps = false;
+                    foreach (string msrc in meta_srcs) {
+                        try {
+                            var sm = new GExiv2.Metadata ();
+                            sm.open_path (msrc);
+                            string[] subs = sm.try_get_tag_multiple ("Xmp.dc.subject");
+                            if (subs != null && subs.length > 0) xm.try_set_tag_multiple ("Xmp.dc.subject", subs);
+                            string[] hsubs = sm.try_get_tag_multiple ("Xmp.lr.hierarchicalSubject");
+                            if (hsubs != null && hsubs.length > 0) xm.try_set_tag_multiple ("Xmp.lr.hierarchicalSubject", hsubs);
+                            if (!got_gps) {
+                                double lon = 0, lat = 0, alt = 0;
+                                if (sm.get_gps_info (out lon, out lat, out alt) && (Math.fabs (lon) > 1e-6 || Math.fabs (lat) > 1e-6)) {
+                                    xm.set_gps_info (lon, lat, alt);
+                                    got_gps = true;
+                                }
+                            }
+                            string? dto = sm.try_get_tag_string ("Exif.Photo.DateTimeOriginal");
+                            if (dto != null && dto != "") xm.try_set_tag_string ("Exif.Photo.DateTimeOriginal", dto);
+                            string? mod = sm.try_get_tag_string ("Exif.Image.Model");
+                            if (mod != null && mod != "") xm.try_set_tag_string ("Exif.Image.Model", mod);
+                            string? lns = sm.try_get_tag_string ("Exif.Photo.LensModel");
+                            if (lns != null && lns != "") xm.try_set_tag_string ("Exif.Photo.LensModel", lns);
+                        } catch (Error e2) {}
+                    }
+                    xm.save_file (target);
+                } catch (Error e1) {}
             }
             string[] cmd = { "exiv2", "-M", @"set Xmp.xmp.Rating $(this.rating)", target };
             Process.spawn_sync (null, cmd, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
