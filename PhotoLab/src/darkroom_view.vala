@@ -1137,7 +1137,7 @@ public class DarkroomView : Box {
         if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (16, () => {
+        render_timer_id = Timeout.add (28, () => {
             render_timer_id = 0;
             rerender_preview ();
             return false;
@@ -1223,8 +1223,8 @@ public class DarkroomView : Box {
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
 
-        unowned PhotoLabEngine.ImageBuffer src_buf = (force_fast_proxy && proxy_buf != null)
-            ? proxy_buf
+        unowned PhotoLabEngine.ImageBuffer src_buf = (full_buf != null)
+            ? full_buf
             : ((hq_buf != null) ? hq_buf : (screen_buf ?? proxy_buf));
         using_full_res = (src_buf == hq_buf || src_buf == full_buf);
         using_native_full = (src_buf == full_buf);

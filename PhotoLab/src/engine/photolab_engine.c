@@ -1222,7 +1222,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
 
     }
     if (p->lc_enabled && fabsf(p->lc_amount) > 0.005f) {
-        int rad = (int)clampf(p->lc_radius * ((float)w / 1400.0f), 4.0f, 80.0f);
+        int rad = (int)clampf(p->lc_radius * ((float)w / 1400.0f), 4.0f, 180.0f);
         bool hm_lc = (p->lc_mask.type != 0 || p->lc_mask.param_enabled != 0);
         float *mm_lc = (hm_lc && pl_cl_is_available()) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->lc_mask) : NULL;
         bool ok_lc = pl_cl_is_available() && pl_cl_run_spatial_filter(work, mm_lc, w, h, 2, rad, p->lc_amount, p->lc_radius, 0.0f);
