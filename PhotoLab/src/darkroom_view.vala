@@ -1260,7 +1260,7 @@ public class DarkroomView : Box {
             ? src_buf.process_roi_to_bgra (ref render_p, rx, ry, rw, rh, bgra, out ow, out oh)
             : src_buf.process_to_bgra (ref render_p, bgra, out ow, out oh);
 
-        if (ok) {
+        if (ok && !(zoom_level > 1.05 && full_buf != null && using_native_full && src_buf != full_buf)) {
             roi_active = use_roi;
             roi_x = use_roi ? rx : 0;
             roi_y = use_roi ? ry : 0;
@@ -1292,15 +1292,17 @@ public class DarkroomView : Box {
                 rendered_surface = surf;
             }
             canvas.queue_draw ();
-            if (full_buf != null && !crop_overlay_active && (zoom_level > 1.05 || !using_full_res)) {
-                ++bg_render_gen;
-                if (full_timer_id != 0) Source.remove (full_timer_id);
-                full_timer_id = Timeout.add (120, () => {
-                    full_timer_id = 0;
-                    trigger_full_res_worker ();
-                    return false;
-                });
-            }
+        }
+        if (ok && full_buf != null && !crop_overlay_active && (zoom_level > 1.05 || !using_full_res)) {
+            ++bg_render_gen;
+            if (full_timer_id != 0) Source.remove (full_timer_id);
+            full_timer_id = Timeout.add (zoom_level > 1.05 ? 25 : 120, () => {
+                full_timer_id = 0;
+                trigger_full_res_worker ();
+                return false;
+            });
+        }
+        if (false) {
         }
     }
 
@@ -1391,7 +1393,7 @@ public class DarkroomView : Box {
         cr.translate (width / 2.0 + pan_x, height / 2.0 + pan_y);
         cr.scale (scale, scale);
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
-        cr.get_source ().set_filter (zoom_level > 1.05 ? Cairo.Filter.NEAREST : Cairo.Filter.BILINEAR);
+        cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : Cairo.Filter.BILINEAR);
         cr.paint ();
         if (false && !btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
             double rx_s = (double) roi_x * (iw / (double) full_buf.get_width ());
