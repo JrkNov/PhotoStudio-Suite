@@ -1138,7 +1138,7 @@ public class DarkroomView : Box {
         else if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (16, () => {
+        render_timer_id = Timeout.add (35, () => {
             render_timer_id = 0;
             if (full_buf != null && !crop_overlay_active) {
                 ++bg_render_gen;
@@ -2543,7 +2543,11 @@ public class DarkroomView : Box {
         void set_xy (double x, double y) {
             double ang = Math.atan2 (y - hz_ring.get_height () * 0.5, x - hz_ring.get_width () * 0.5) + Math.PI * 0.5;
             m.hz_center = (float) Math.round (((ang * 180.0 / Math.PI) % 360.0 + 360.0) % 360.0);
+            updating_ui = true;
             if (sc_c != null) sc_c.set_value (m.hz_center);
+            var row_c_lbl = (row_c.get_first_child () as Box).get_last_child () as Label;
+            if (row_c_lbl != null) row_c_lbl.label = "%.0f".printf (m.hz_center);
+            updating_ui = false;
             hz_ring.queue_draw (); sync_m (m);
             if (current_index >= 0 && current_index < items.length) schedule_live_update (items[current_index]);
         }

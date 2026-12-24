@@ -137,18 +137,26 @@ static float eval_drawn_shape_wh(const PlModuleMask *m, float nx, float ny, floa
     return 1.0f;
 }
 
+static inline float fast_pow043(float x) {
+    if (x <= 0.0f) return 0.0f;
+    float s = sqrtf(x);
+    float q = sqrtf(s);
+    /* x^0.43 lezi presne mezi x^0.5 (s) a x^0.25 (q) */
+    return q * (0.28f + 0.72f * q);
+}
+
 static float eval_parametric_jzhz(const PlModuleMask *m, float r, float g, float b) {
     float lr = fmaxf(r, 0.0f), lg = fmaxf(g, 0.0f), lb = fmaxf(b, 0.0f);
     float l = 0.4121656f * lr + 0.5362752f * lg + 0.0514575f * lb;
     float mc = 0.2118591f * lr + 0.6807189f * lg + 0.1074065f * lb;
-    float lp = powf(l / (l + 0.65f), 0.43f), mp = powf(mc / (mc + 0.65f), 0.43f);
+    float lp = fast_pow043(l / (l + 0.65f)), mp = fast_pow043(mc / (mc + 0.65f));
     float jz = clampf_m(0.5f * (lp + mp) * 1.04f, 0.0f, 1.0f);
     float fj = clampf_m(m->luma_feather, 0.005f, 0.5f);
     float lmin = fminf(m->luma_min, m->luma_max), lmax = fmaxf(m->luma_min, m->luma_max);
     float wj = smoothstep_m(lmin - fj, lmin + fj * 0.2f, jz) * (1.0f - smoothstep_m(lmax - fj * 0.2f, lmax + fj, jz));
     if (!m->hz_enabled || wj <= 0.0001f) return wj;
     float s = 0.0883097f * lr + 0.2818474f * lg + 0.6302613f * lb;
-    float sp = powf(s / (s + 0.25f), 0.43f);
+    float sp = fast_pow043(s / (s + 0.25f));
     float az = 3.524000f * lp - 4.066708f * mp + 0.542708f * sp;
     float bz = 0.199076f * lp + 1.096799f * mp - 1.295875f * sp;
     float deg = atan2f(bz, az) * (180.0f / 3.14159265f);
@@ -246,6 +254,35 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
             path_scnt = build_catmull_rom_path(m, path_sx, path_sy, &path_minx, &path_maxx, &path_miny, &path_maxy);
         }
     }
+    bool fast_sub2 = (npix > 3000000ULL && (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE));
+    if (fast_sub2) {
+        int hw = (w + 1) / 2, hh = (h + 1) / 2;
+        #pragma omp parallel for collapse(2)
+        for (int hy = 0; hy < hh; hy++) {
+            for (int hx = 0; hx < hw; hx++) {
+                int x = hx * 2, y = hy * 2;
+                size_t i = (size_t)y * w + x;
+                float nx = (float)(rx_off + x) / (float)fw, ny = (float)(ry_off + y) / (float)fh;
+                const float *px = work_rgba + i * 4;
+                float val = 0.0f;
+                if (m->type == PL_MASK_PATH && path_scnt >= 3) {
+                    float wd = eval_precomputed_path(nx, ny, path_sx, path_sy, path_scnt, path_minx, path_maxx, path_miny, path_maxy, m->path_feather);
+                    float wp = eval_parametric_jzhz(m, px[0], px[1], px[2]);
+                    float wv = (m->combine_mode == 1) ? fmaxf(wd, wp) : ((m->combine_mode == 2) ? clampf_m(wd * (1.0f - wp), 0.0f, 1.0f) : wd * wp);
+                    if (m->inverted) wv = 1.0f - wv;
+                    val = clampf_m(wv * clampf_m(m->opacity, 0.0f, 1.0f), 0.0f, 1.0f);
+                } else {
+                    val = pl_eval_mask_pixel_wh(m, nx, ny, ax, ay, px[0], px[1], px[2]);
+                }
+                map[i] = val;
+                if (x + 1 < w) map[i + 1] = val;
+                if (y + 1 < h) {
+                    map[i + w] = val;
+                    if (x + 1 < w) map[i + w + 1] = val;
+                }
+            }
+        }
+    } else {
     #pragma omp parallel for
     for (size_t i = 0; i < npix; i++) {
         int x = (int)(i % w), y = (int)(i / w);
@@ -265,6 +302,7 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
         } else {
             map[i] = pl_eval_mask_pixel_wh(m, nx, ny, ax, ay, *(px + 0), *(px + 1), *(px + 2));
         }
+    }
     }
     free(path_sx);
     free(path_sy);
