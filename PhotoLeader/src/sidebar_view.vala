@@ -602,8 +602,89 @@ public class LibrarySidebarView : Box {
         }
     }
 
+    private static string format_bytes_human (int64 bytes) {
+        if (bytes < 1024) return @"$bytes B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024.0) return "%.1f KB".printf (kb);
+        double mb = kb / 1024.0;
+        if (mb < 1024.0) return "%.2f MB".printf (mb);
+        double gb = mb / 1024.0;
+        return "%.2f GB".printf (gb);
+    }
+
+    private void show_folder_info_dialog (string dir_path) {
+        if (dir_path == "" || !FileUtils.test (dir_path, FileTest.IS_DIR)) return;
+        var dlg = new Adw.AlertDialog (@"Folder Info — $(Path.get_basename (dir_path))", "Calculating folder size and contents...");
+        dlg.add_response ("ok", "Close");
+        dlg.set_default_response ("ok");
+        dlg.set_close_response ("ok");
+        dlg.present (this.get_root () as Gtk.Widget);
+
+        new Thread<void> ("folder-info-worker", () => {
+            int direct_files = 0, direct_dirs = 0, total_files = 0, total_dirs = 0, photo_files = 0;
+            int64 direct_bytes = 0, total_bytes = 0;
+            string[] img_exts = { ".jpg", ".jpeg", ".png", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".dng", ".pef", ".srw" };
+
+            string[] stack = { dir_path };
+            int idx = 0;
+            while (idx < stack.length) {
+                string cur = stack[idx++];
+                bool is_root_dir = (cur == dir_path);
+                try {
+                    var d = Dir.open (cur, 0);
+                    string? name = null;
+                    while ((name = d.read_name ()) != null) {
+                        string full = Path.build_filename (cur, name);
+                        if (FileUtils.test (full, FileTest.IS_SYMLINK)) continue;
+                        if (FileUtils.test (full, FileTest.IS_DIR)) {
+                            total_dirs++;
+                            if (is_root_dir) direct_dirs++;
+                            stack += full;
+                        } else if (FileUtils.test (full, FileTest.IS_REGULAR)) {
+                            total_files++;
+                            if (is_root_dir) direct_files++;
+                            int dot = name.last_index_of_char ('.');
+                            if (dot > 0 && (name.substring (dot).down () in img_exts)) photo_files++;
+                            try {
+                                var fi = File.new_for_path (full).query_info (FileAttribute.STANDARD_SIZE, FileQueryInfoFlags.NONE);
+                                int64 sz = fi.get_size ();
+                                total_bytes += sz;
+                                if (is_root_dir) direct_bytes += sz;
+                            } catch (Error e2) {}
+                        }
+                    }
+                } catch (Error e1) {}
+            }
+
+            string mtime_str = "-";
+            try {
+                var di = File.new_for_path (dir_path).query_info (FileAttribute.TIME_MODIFIED, FileQueryInfoFlags.NONE);
+                uint64 mt = di.get_attribute_uint64 (FileAttribute.TIME_MODIFIED);
+                var dt = new DateTime.from_unix_local ((int64) mt);
+                if (dt != null) mtime_str = dt.format ("%Y-%m-%d %H:%M:%S");
+            } catch (Error e3) {}
+
+            string body = @"Path: $dir_path\n\n" +
+                @"• Direct files: $direct_files ($(format_bytes_human (direct_bytes)))\n" +
+                @"• Direct subfolders: $direct_dirs\n\n" +
+                @"• Total files (incl. subfolders): $total_files (of which $photo_files photos)\n" +
+                @"• Total subfolders (all levels): $total_dirs\n" +
+                @"• Total size (incl. subfolders): $(format_bytes_human (total_bytes))\n" +
+                @"• Last modified: $mtime_str";
+
+            Idle.add (() => {
+                dlg.body = body;
+                return false;
+            });
+        });
+    }
+
     private void show_folder_context_menu (Widget anchor, double x, double y, string dir_path) {
         var ag = new SimpleActionGroup ();
+
+        var act_info = new SimpleAction ("info", null);
+        act_info.activate.connect (() => show_folder_info_dialog (dir_path));
+        ag.add_action (act_info);
 
         var act_new = new SimpleAction ("new_sub", null);
         act_new.activate.connect (() => prompt_new_subfolder ());
@@ -646,6 +727,7 @@ public class LibrarySidebarView : Box {
         menu.append_section (null, sec2);
 
         var sec3 = new Menu ();
+        sec3.append ("Folder Info...", "fctx.info");
         sec3.append ("Delete Folder...", "fctx.del_folder");
         menu.append_section (null, sec3);
 
