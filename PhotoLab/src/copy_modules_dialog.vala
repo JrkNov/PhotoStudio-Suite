@@ -122,7 +122,7 @@ public class CopyModulesDialog : Adw.Window {
         this.transient_for = parent;
         this.modal = true;
         this.default_width = 720;
-        this.default_height = 520;
+        this.default_height = 610;
 
         var toolbar = new Adw.ToolbarView ();
         var hb = new Adw.HeaderBar ();

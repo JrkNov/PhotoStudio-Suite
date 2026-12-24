@@ -108,7 +108,7 @@ public class SavePresetDialog : Adw.Window {
             modal: true,
             title: "Save Custom Preset",
             default_width: 740,
-            default_height: 580
+            default_height: 690
         );
 
         var tv = new Adw.ToolbarView ();
