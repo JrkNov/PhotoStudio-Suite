@@ -121,8 +121,8 @@ public class CopyModulesDialog : Adw.Window {
     public CopyModulesDialog (Gtk.Window parent, string title, string action_label) {
         this.transient_for = parent;
         this.modal = true;
-        this.default_width = 430;
-        this.default_height = 880;
+        this.default_width = 720;
+        this.default_height = 520;
 
         var toolbar = new Adw.ToolbarView ();
         var hb = new Adw.HeaderBar ();
@@ -133,8 +133,12 @@ public class CopyModulesDialog : Adw.Window {
         body.margin_top = 12; body.margin_bottom = 14;
         body.margin_start = 16; body.margin_end = 16;
 
-        var group = new Adw.PreferencesGroup ();
-        group.title = "Select Modules";
+        var cols = new Box (Orientation.HORIZONTAL, 16);
+        cols.homogeneous = true;
+        var grp_l = new Adw.PreferencesGroup ();
+        grp_l.title = "Select Modules (0–5)";
+        var grp_r = new Adw.PreferencesGroup ();
+        grp_r.title = "Select Modules (6–10)";
 
         int[] mod_order = { 0, 10, 5, 6, 3, 1, 2, 4, 7, 8, 9 };
         string[] names = {
@@ -177,9 +181,11 @@ public class CopyModulesDialog : Adw.Window {
             row.add_suffix (chk);
             row.activatable_widget = chk;
             checks[orig_idx] = chk;
-            group.add (row);
+            if (pos < 6) grp_l.add (row); else grp_r.add (row);
         }
-        body.append (group);
+        cols.append (grp_l);
+        cols.append (grp_r);
+        body.append (cols);
 
         var mask_group = new Adw.PreferencesGroup ();
         var mask_row = new Adw.ActionRow ();

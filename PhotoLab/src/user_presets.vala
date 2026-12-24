@@ -107,8 +107,8 @@ public class SavePresetDialog : Adw.Window {
             transient_for: parent,
             modal: true,
             title: "Save Custom Preset",
-            default_width: 440,
-            default_height: 985
+            default_width: 740,
+            default_height: 580
         );
 
         var tv = new Adw.ToolbarView ();
@@ -135,9 +135,12 @@ public class SavePresetDialog : Adw.Window {
         int[] mod_order = { 0, 10, 5, 6, 3, 1, 2, 4, 7, 8, 9 };
         string[] names = { "0. AI Sensor Denoise (Sensor Profile)", "1. Lens Correction (Lensfun)", "2. Crop", "3. Rotate &amp; Perspective", "4. White Balance (Temp &amp; Tint)", "5. Exposure &amp; Highlights", "6. AgX Filmic Tone Mapping", "7. Color Balance RGB", "8. Local Contrast", "9. Denoise (Luma &amp; Chroma)", "10. Sharpen" };
 
-        var grp = new Adw.PreferencesGroup ();
-        grp.title = "Modules Included in Preset";
-        grp.description = "Only checked modules will be modified when applying this preset.";
+        var cols = new Box (Orientation.HORIZONTAL, 16);
+        cols.homogeneous = true;
+        var grp_l = new Adw.PreferencesGroup ();
+        grp_l.title = "Modules Included (0–5)";
+        var grp_r = new Adw.PreferencesGroup ();
+        grp_r.title = "Modules Included (6–10)";
         mod_checks = new CheckButton[11];
         bool[] def_on = { true, true, true, true, true, false, false, true, true, true, false };
         for (int pos = 0; pos < 11; pos++) {
@@ -149,13 +152,15 @@ public class SavePresetDialog : Adw.Window {
             chk.valign = Align.CENTER;
             row.add_suffix (chk);
             row.activatable_widget = chk;
-            grp.add (row);
+            if (pos < 6) grp_l.add (row); else grp_r.add (row);
             mod_checks[orig_idx] = chk;
         }
+        cols.append (grp_l);
+        cols.append (grp_r);
         chk_reset_others = new CheckButton.with_label ("Reset unchecked modules to default when applying");
         chk_reset_others.active = true;
         chk_reset_others.tooltip_text = "Recommended for full look presets so previous edits (crop, masks, etc.) do not carry over.";
-        content.append (grp);
+        content.append (cols);
         content.append (chk_reset_others);
 
         var btn_box = new Box (Orientation.HORIZONTAL, 8);

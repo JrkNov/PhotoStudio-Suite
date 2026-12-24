@@ -80,8 +80,9 @@ public class LighttableView : Box {
 
         grid = new FlowBox ();
         grid.valign = Align.START;
-        grid.halign = Align.START;
-        grid.max_children_per_line = 6;
+        grid.halign = Align.FILL;
+        grid.min_children_per_line = 3;
+        grid.max_children_per_line = 12;
         grid.selection_mode = SelectionMode.MULTIPLE;
         grid.activate_on_single_click = false;
         grid.column_spacing = 5;
@@ -282,7 +283,8 @@ public class LighttableView : Box {
         var vis = get_filtered_items ();
         foreach (var it in vis) {
             var card = new Box (Orientation.VERTICAL, 3);
-            card.width_request = 210;
+            card.width_request = 186;
+            card.hexpand = true;
             card.height_request = 212;
             card.hexpand = false;
             card.vexpand = false;
