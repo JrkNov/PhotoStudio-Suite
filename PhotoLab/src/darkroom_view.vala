@@ -1323,7 +1323,7 @@ public class DarkroomView : Box {
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
-        bool can_roi = (zoom_level > 1.05 && !p_copy.crop_enabled && !p_copy.geom_enabled && !do_mask_ov && canvas.get_width () > 100 && canvas.get_height () > 100);
+        bool can_roi = false;
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
             double sw = (double) rendered_surface.get_width (), sh = (double) rendered_surface.get_height ();
@@ -1393,7 +1393,7 @@ public class DarkroomView : Box {
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
         cr.get_source ().set_filter (zoom_level > 1.05 ? Cairo.Filter.NEAREST : Cairo.Filter.BILINEAR);
         cr.paint ();
-        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
+        if (false && !btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
             double rx_s = (double) roi_x * (iw / (double) full_buf.get_width ());
             double ry_s = (double) roi_y * (ih / (double) full_buf.get_height ());
             double sx_r = iw / (double) full_buf.get_width ();
