@@ -1136,7 +1136,7 @@ public class DarkroomView : Box {
         }
         is_dragging_slider = true;
         force_fast_proxy = false;
-        if (full_buf != null) proxy_buf = full_buf;
+        if (zoom_level > 1.05 && full_buf != null) proxy_buf = full_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
@@ -1334,7 +1334,7 @@ public class DarkroomView : Box {
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
         bool fast_mask_drag = (is_dragging_slider && !zoomed_in && screen_buf != null);
-        bool is_native = (!fast_mask_drag && (zoomed_in || hq_buf == null));
+        bool is_native = (zoomed_in || hq_buf == null);
         unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());

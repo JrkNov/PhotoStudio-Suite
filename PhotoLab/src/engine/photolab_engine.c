@@ -1623,8 +1623,25 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
 static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params, uint8_t *out_bgra, int *out_w, int *out_h, bool use_cache) {
     if (!src || !params || !out_bgra) return false;
     int w = src->width, h = src->height;
-    float *work = (float*)malloc((size_t)w * h * 4 * sizeof(float));
-    if (!work) return false;
+    static pthread_mutex_t g_work_mtx = PTHREAD_MUTEX_INITIALIZER;
+    static float *g_work_buf = NULL;
+    static size_t g_work_cap = 0;
+    size_t need_bytes = (size_t)w * (size_t)h * 4 * sizeof(float);
+    float *work = NULL;
+    bool work_is_shared = false;
+    if (pthread_mutex_trylock(&g_work_mtx) == 0) {
+        if (!g_work_buf || g_work_cap < need_bytes) {
+            free(g_work_buf);
+            g_work_buf = (float*)malloc(need_bytes);
+            g_work_cap = g_work_buf ? need_bytes : 0;
+        }
+        if (g_work_buf) { work = g_work_buf; work_is_shared = true; }
+        else pthread_mutex_unlock(&g_work_mtx);
+    }
+    if (!work) {
+        work = (float*)malloc(need_bytes);
+        if (!work) return false;
+    }
 
     bool allow_cache = use_cache && ((size_t)w * (size_t)h <= g_pl_cache_max_pixels);
     if (!run_pixel_pipeline(src, params, work, allow_cache)) {
@@ -1652,7 +1669,7 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
         if (dw < 1) dw = 1; if (dh < 1) dh = 1;
         if (out_w) *out_w = dw; if (out_h) *out_h = dh;
         if (pl_cl_render_to_bgra(w, h, cx0, cy0, cw, ch, out_bgra, dw, dh)) {
-            free(work);
+            if (work_is_shared) pthread_mutex_unlock(&g_work_mtx); else free(work);
             return true;
         }
     }
@@ -1753,7 +1770,7 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
             }
         }
     }
-    free(work);
+    if (work_is_shared) pthread_mutex_unlock(&g_work_mtx); else free(work);
     return true;
 }
 
