@@ -428,9 +428,79 @@ bool pl_cl_run_wavelet_denoise(float *rgba, const float *mask_map, int w, int h,
     return ok;
 }
 
+
+static cl_program g_prog_bgra = NULL;
+static cl_kernel g_k_bgra = NULL;
+static cl_mem g_vram_bgra = NULL;
+static size_t g_vram_bgra_bytes = 0;
+
+static const char *CL_BGRA_SRC =
+"inline float lin2srgb_cl(float c) {\n"
+"    c = clamp(c, 0.0f, 1.0f);\n"
+"    return (c <= 0.0031308f) ? (12.92f * c) : (1.055f * native_powr(c, 1.0f / 2.4f) - 0.055f);\n"
+"}\n"
+"__kernel void pl_srgb_bgra_kernel(__global const float4 *img, __global uchar4 *out_bgra, int w, int h, float cx0, float cy0, float cw, float ch, int dw, int dh) {\n"
+"    int x = get_global_id(0), y = get_global_id(1);\n"
+"    if (x >= dw || y >= dh) return;\n"
+"    float nx = cx0 + ((float)x + 0.5f) / (float)dw * cw;\n"
+"    float ny = cy0 + ((float)y + 0.5f) / (float)dh * ch;\n"
+"    float fx = clamp(nx * (float)(w - 1), 0.0f, (float)(w - 1));\n"
+"    float fy = clamp(ny * (float)(h - 1), 0.0f, (float)(h - 1));\n"
+"    int x0 = (int)fx, y0 = (int)fy;\n"
+"    int x1 = min(x0 + 1, w - 1), y1 = min(y0 + 1, h - 1);\n"
+"    float tx = fx - (float)x0, ty = fy - (float)y0;\n"
+"    float4 p00 = img[y0 * w + x0], p10 = img[y0 * w + x1], p01 = img[y1 * w + x0], p11 = img[y1 * w + x1];\n"
+"    float4 c = mix(mix(p00, p10, tx), mix(p01, p11, tx), ty);\n"
+"    uint idx = (uint)(y * dw + x);\n"
+"    uint h1 = idx * 1973u + 26699u; h1 = (h1 << 13) ^ h1;\n"
+"    float d1 = (float)((h1 * (h1 * h1 * 15731u + 789221u) + 1376312589u) & 0x7fffffffu) / 2147483648.0f;\n"
+"    float dth = (d1 - 0.5f) * 0.75f;\n"
+"    uchar sb = (uchar)clamp(lin2srgb_cl(c.z) * 255.0f + 0.5f + dth, 0.0f, 255.0f);\n"
+"    uchar sg = (uchar)clamp(lin2srgb_cl(c.y) * 255.0f + 0.5f + dth, 0.0f, 255.0f);\n"
+"    uchar sr = (uchar)clamp(lin2srgb_cl(c.x) * 255.0f + 0.5f + dth, 0.0f, 255.0f);\n"
+"    out_bgra[idx] = (uchar4)(sb, sg, sr, (uchar)255);\n"
+"}\n";
+
+bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch, uint8_t *out_bgra, int dw, int dh) {
+    if (!g_frame_resident || w != g_res_w || h != g_res_h || !out_bgra || dw <= 0 || dh <= 0) return false;
+    cl_int err = 0;
+    if (!g_prog_bgra) {
+        cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
+        g_prog_bgra = clCreateProgramWithSource(g_ctx, 1, &CL_BGRA_SRC, NULL, &err);
+        if (!g_prog_bgra || clBuildProgram(g_prog_bgra, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) return false;
+        g_k_bgra = clCreateKernel(g_prog_bgra, "pl_srgb_bgra_kernel", &err);
+        if (!g_k_bgra) return false;
+    }
+    size_t ob = (size_t)dw * (size_t)dh * 4;
+    if (!g_vram_bgra || g_vram_bgra_bytes < ob) {
+        if (g_vram_bgra) clReleaseMemObject(g_vram_bgra);
+        g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_WRITE_ONLY, ob, NULL, &err);
+        if (!g_vram_bgra) return false;
+        g_vram_bgra_bytes = ob;
+    }
+    int a = 0;
+    clSetKernelArg(g_k_bgra, a++, sizeof(cl_mem), &g_vram_img);
+    clSetKernelArg(g_k_bgra, a++, sizeof(cl_mem), &g_vram_bgra);
+    clSetKernelArg(g_k_bgra, a++, sizeof(int), &w); clSetKernelArg(g_k_bgra, a++, sizeof(int), &h);
+    clSetKernelArg(g_k_bgra, a++, sizeof(float), &cx0); clSetKernelArg(g_k_bgra, a++, sizeof(float), &cy0);
+    clSetKernelArg(g_k_bgra, a++, sizeof(float), &cw); clSetKernelArg(g_k_bgra, a++, sizeof(float), &ch);
+    clSetKernelArg(g_k_bgra, a++, sizeof(int), &dw); clSetKernelArg(g_k_bgra, a++, sizeof(int), &dh);
+    size_t gs[2] = { (size_t)dw, (size_t)dh };
+    if (clEnqueueNDRangeKernel(g_queue, g_k_bgra, 2, NULL, gs, NULL, 0, NULL, NULL) != CL_SUCCESS) return false;
+    bool ok = (clEnqueueReadBuffer(g_queue, g_vram_bgra, CL_TRUE, 0, ob, out_bgra, 0, NULL, NULL) == CL_SUCCESS);
+    if (ok) {
+        g_frame_resident = false; g_res_w = 0; g_res_h = 0;
+        pthread_mutex_unlock(&g_cl_mtx);
+    }
+    return ok;
+}
+
 __attribute__((destructor))
 static void pl_cl_cleanup_all(void) {
     pl_cl_release_buffers();
+    if (g_vram_bgra) { clReleaseMemObject(g_vram_bgra); g_vram_bgra = NULL; }
+    if (g_k_bgra) clReleaseKernel(g_k_bgra);
+    if (g_prog_bgra) clReleaseProgram(g_prog_bgra);
     if (g_vram_tmp) { clReleaseMemObject(g_vram_tmp); g_vram_tmp = NULL; }
     if (g_vram_blur) { clReleaseMemObject(g_vram_blur); g_vram_blur = NULL; }
     if (g_vram_wv_a) { clReleaseMemObject(g_vram_wv_a); g_vram_wv_a = NULL; }

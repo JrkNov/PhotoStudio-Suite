@@ -10,6 +10,7 @@ bool pl_cl_is_available(void);
 void pl_cl_set_enabled(bool enabled);
 bool pl_cl_begin_frame(float *rgba, int w, int h);
 bool pl_cl_end_frame(float *rgba, int w, int h);
+bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch, uint8_t *out_bgra, int dw, int dh);
 bool pl_cl_run_tone_pipeline(float *rgba, int w, int h, const PlParams *p);
 bool pl_cl_apply_masked_layer(float *rgba, const float *mask_map, int w, int h,
                               int exp_on, float exp_mul, float exp_black, float exp_hi, float exp_sh,

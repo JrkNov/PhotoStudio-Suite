@@ -1636,9 +1636,23 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
         }
     }
     apply_extra_layers_filtered_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, true);
-    pl_cl_begin_frame(work, w, h);
+    bool can_gpu_bgra = (!params->geom_enabled && !(params->agx_enabled && fabsf(params->agx_vignette) > 0.005f));
+    bool gpu_res = pl_cl_begin_frame(work, w, h);
     run_tone_and_detail_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params);
     apply_extra_layers_filtered_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, false);
+    if (gpu_res && can_gpu_bgra) {
+        float cx0 = params->crop_enabled ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
+        float cy0 = params->crop_enabled ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
+        float cw = params->crop_enabled ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
+        float ch = params->crop_enabled ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
+        int dw = (int)roundf(w * cw), dh = (int)roundf(h * ch);
+        if (dw < 1) dw = 1; if (dh < 1) dh = 1;
+        if (out_w) *out_w = dw; if (out_h) *out_h = dh;
+        if (pl_cl_render_to_bgra(w, h, cx0, cy0, cw, ch, out_bgra, dw, dh)) {
+            free(work);
+            return true;
+        }
+    }
     pl_cl_end_frame(work, w, h);
 
     if (params->agx_enabled && fabsf(params->agx_vignette) > 0.005f) {
