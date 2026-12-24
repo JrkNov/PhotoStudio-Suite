@@ -632,7 +632,7 @@ public class DarkroomView : Box {
                 PhotoLabEngine.ImageBuffer? hqb = null;
                 PhotoLabEngine.ImageBuffer? scb = null;
                 if (fb != null && my_ai_gen == ai_reload_gen && gn == load_gen) {
-                    hqb = fb.downsample (3840);
+                    hqb = fb.downsample (2560);
                     scb = fb.downsample (1600);
                 }
                 Idle.add (() => {
@@ -813,7 +813,7 @@ public class DarkroomView : Box {
                         PhotoLabEngine.ImageBuffer? scb = null;
                         if (fb != null && my_gen == load_gen) {
                             if (load_p.ai_denoise_mode == 2) PhotoLabEngine.set_ai_progress (0.95f);
-                            hqb = fb.downsample (3840);
+                            hqb = fb.downsample (2560);
                             if (load_p.ai_denoise_mode == 2) {
                                 PhotoLabEngine.set_ai_progress (0.98f);
                                 scb = fb.downsample (1600);
@@ -1333,7 +1333,7 @@ public class DarkroomView : Box {
         PhotoLabEngine.ModuleMask am_copy = it.params.exp_mask;
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
-        bool fast_mask_drag = (is_dragging_slider && !zoomed_in && screen_buf != null);
+        bool fast_mask_drag = ((is_dragging_slider || do_mask_ov) && !zoomed_in && screen_buf != null);
         bool is_native = (zoomed_in || hq_buf == null);
         unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());
