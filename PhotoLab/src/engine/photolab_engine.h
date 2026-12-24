@@ -153,6 +153,7 @@ PlImageBuffer* pl_downsample_buffer(const PlImageBuffer *src, int max_long_edge)
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h);
 void pl_adopt_orig_buffer(PlImageBuffer *dst, PlImageBuffer *src);
 void pl_free_image(PlImageBuffer *buf);
+void pl_set_cache_max_mpix(int mpix);
 void pl_release_gpu_cache(void);
 void pl_init_memory_tuning(void);
 int pl_image_width(const PlImageBuffer *buf);

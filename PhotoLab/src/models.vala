@@ -10,6 +10,8 @@ namespace PhotoLabEngine {
     public extern static unowned string backend_info ();
     [CCode (cname = "pl_engine_set_gpu_enabled")]
     public extern static void set_gpu_enabled (bool enabled);
+    [CCode (cname = "pl_set_cache_max_mpix")]
+    public extern static void set_cache_max_mpix (int mpix);
     [CCode (cname = "pl_cl_is_available")]
     public extern static bool is_gpu_available ();
     [CCode (cname = "pl_cl_device_name")]
@@ -153,7 +155,7 @@ namespace PhotoLabEngine {
     [CCode (cname = "PlImageBuffer", cheader_filename = "photolab_engine.h")]
     public class ImageBuffer {
         [CCode (cname = "pl_adopt_orig_buffer")] public extern void adopt_orig_from (ImageBuffer src);
-        [CCode (cname = "pl_free_image")] extern void destroy_native ();
+    [CCode (cname = "pl_free_image")] extern void destroy_native ();
         ~ImageBuffer () { destroy_native (); }
         [CCode (cname = "pl_preview_mask_overlay")] public extern void preview_mask_overlay (ref ModuleMask m, ref Params params, [CCode (array_length = false)] uint8[] bgra, int w, int h);
         [CCode (cname = "pl_load_image")]

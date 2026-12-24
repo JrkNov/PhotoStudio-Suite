@@ -72,8 +72,36 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
         });
         this.add_action (act_gpu);
 
+        string cache_cfg = Path.build_filename (Environment.get_user_config_dir (), "photolab", "cache_mpix.conf");
+        int init_mpix = 65;
+        try {
+            string ctxt = "";
+            if (FileUtils.get_contents (cache_cfg, out ctxt)) {
+                int v = int.parse (ctxt.strip ());
+                if (v >= 8 && v <= 100) init_mpix = v;
+            }
+        } catch (Error e) {}
+        PhotoLabEngine.set_cache_max_mpix (init_mpix);
+
+        var act_cache = new SimpleAction.stateful ("cache-mpix", VariantType.STRING, new Variant.string (init_mpix.to_string ()));
+        act_cache.activate.connect ((param) => {
+            if (param == null) return;
+            int mp = int.parse (param.get_string ());
+            act_cache.set_state (param);
+            PhotoLabEngine.set_cache_max_mpix (mp);
+            try { FileUtils.set_contents (cache_cfg, @"$mp\n"); } catch (Error e) {}
+        });
+        this.add_action (act_cache);
+
+        var cache_menu = new Menu ();
+        cache_menu.append ("Low — 8 GB RAM (≤ 12 Mpx · ~190 MB)", "win.cache-mpix::12");
+        cache_menu.append ("Standard — 16 GB RAM (≤ 26 Mpx · ~415 MB)", "win.cache-mpix::26");
+        cache_menu.append ("High — 32 GB RAM (≤ 48 Mpx · ~770 MB)", "win.cache-mpix::48");
+        cache_menu.append ("Max — 64 GB RAM (≤ 65 Mpx · ~1.05 GB)", "win.cache-mpix::65");
+
         var s_hw = new Menu ();
         s_hw.append ("OpenCL GPU Acceleration", "win.use-gpu");
+        s_hw.append_submenu ("RAW Cache Limit (RAM)", cache_menu);
         menu.append_section ("Hardware", s_hw);
 
         var s_win = new Menu ();

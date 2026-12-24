@@ -1127,10 +1127,9 @@ public class DarkroomView : Box {
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
-        if (screen_buf != null) {
-            force_fast_proxy = true;
-            proxy_buf = screen_buf;
-        }
+        force_fast_proxy = false;
+        if (hq_buf != null) proxy_buf = hq_buf;
+        else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
         render_timer_id = Timeout.add (16, () => {
             render_timer_id = 0;
@@ -1318,7 +1317,7 @@ public class DarkroomView : Box {
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
-        bool can_roi = false;
+        bool can_roi = (zoom_level > 1.05 && !p_copy.crop_enabled && !p_copy.geom_enabled && !do_mask_ov && canvas.get_width () > 100 && canvas.get_height () > 100);
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
             double sw = (double) rendered_surface.get_width (), sh = (double) rendered_surface.get_height ();

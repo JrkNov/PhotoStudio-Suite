@@ -7,6 +7,8 @@ static void build_ai_profile_path(const char *make, const char *model, char *out
 #include "pl_opencl.h"
 #include "photolab_engine.h"
 #include <stdlib.h>
+static size_t g_pl_cache_max_pixels = 65000000ULL;
+void pl_set_cache_max_mpix(int mpix) { if (mpix < 8) mpix = 8; if (mpix > 100) mpix = 100; g_pl_cache_max_pixels = (size_t)mpix * 1000000ULL; }
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
@@ -1559,7 +1561,7 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
     float *work = (float*)malloc((size_t)w * h * 4 * sizeof(float));
     if (!work) return false;
 
-    bool allow_cache = use_cache && ((size_t)w * (size_t)h <= 8500000ULL);
+    bool allow_cache = use_cache && ((size_t)w * (size_t)h <= g_pl_cache_max_pixels);
     if (!run_pixel_pipeline(src, params, work, allow_cache)) {
         run_denoise_stage(src, params, work);
         if (allow_cache) {
