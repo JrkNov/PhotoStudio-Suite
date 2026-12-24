@@ -964,6 +964,9 @@ public class DarkroomView : Box {
         pan_x -= (focus_x - cx - pan_x) * (zoom_level / old_z - 1.0);
         pan_y -= (focus_y - cy - pan_y) * (zoom_level / old_z - 1.0);
 
+        roi_active = false;
+        roi_surface = null;
+        ++bg_render_gen;
         clamp_pan ();
         btn_zoom.label = @"$((int) Math.round (target_pct))% (Z)";
         canvas.queue_draw ();
@@ -1007,6 +1010,9 @@ public class DarkroomView : Box {
         zoom_level = new_zoom;
         pan_x = px - img_x * new_sc - (cw - iw * new_sc) * 0.5;
         pan_y = py - img_y * new_sc - (ch - ih * new_sc) * 0.5;
+        roi_active = false;
+        roi_surface = null;
+        ++bg_render_gen;
         clamp_pan ();
         btn_zoom.label = (zoom_step == 1) ? "100% (Z)" : ((zoom_step == 2) ? "200% (Z)" : "400% (Z)");
         canvas.queue_draw ();
@@ -1353,7 +1359,7 @@ public class DarkroomView : Box {
                     var fsurf = new Cairo.ImageSurface (Cairo.Format.ARGB32, fow, foh);
                     Memory.copy (fsurf.get_data (), fbgra, fow * foh * 4);
                     fsurf.mark_dirty ();
-                    if (can_roi) {
+                    if (can_roi && zoom_level > 1.05) {
                         roi_x = rx; roi_y = ry; roi_surface = fsurf; roi_active = true;
                     } else {
                         roi_active = false; roi_surface = null; rendered_surface = fsurf; using_full_res = true; using_native_full = is_native;
@@ -1387,7 +1393,7 @@ public class DarkroomView : Box {
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
         cr.get_source ().set_filter (zoom_level > 1.05 ? Cairo.Filter.NEAREST : Cairo.Filter.BILINEAR);
         cr.paint ();
-        if (!btn_before.active && roi_active && roi_surface != null && full_buf != null) {
+        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
             double rx_s = (double) roi_x * (iw / (double) full_buf.get_width ());
             double ry_s = (double) roi_y * (ih / (double) full_buf.get_height ());
             double sx_r = iw / (double) full_buf.get_width ();
