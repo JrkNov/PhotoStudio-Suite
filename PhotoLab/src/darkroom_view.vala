@@ -1751,6 +1751,7 @@ public class DarkroomView : Box {
                     else if ((nx - hx).abs () < tol && (ny - hy).abs () < tol) mask_drag_handle = 2;
                     else if ((nx - vx).abs () < tol && (ny - vy).abs () < tol) mask_drag_handle = 3;
                 } else if (m.type == 3 && nx >= -0.5 && nx <= 1.5 && ny >= -0.5 && ny <= 1.5) {
+                    if (m._show_mask == 0) { toggle_exclusive_mask_eye (active_mask_module, true); m = get_active_mask (it); }
                     is_painting_brush = true;
                     if (m.brush_count > 0) m.add_brush_pt (-1.0f, -1.0f, -1.0f);
                     m.add_brush_pt ((float) nx, (float) ny, brush_cursor_r);
@@ -2583,7 +2584,9 @@ public class DarkroomView : Box {
             sub.visible = (m.type != 0 || m.param_enabled);
             box_rad.visible = (m.type == 2); box_brush.visible = (m.type == 3); box_path.visible = (m.type == 5); box_p.visible = chk_p.active;
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
-            set_mask_for_module (items[current_index], mod_id, m); sync_m (m); refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview ();
+            set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
+            if (m.type == 3) toggle_exclusive_mask_eye (mod_id, true);
+            refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview ();
         });
         chk_p.toggled.connect (() => { if (!updating_ui) { m = get_mask_by_id (items[current_index], mod_id); m.param_enabled = chk_p.active; if (!m.param_enabled && m.type == 4) m.type = 0; box_p.visible = m.param_enabled; sub.visible = (m.type != 0 || m.param_enabled); active_mask_module = sub.visible ? mod_id : 0; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         drop_c.notify["selected"].connect (() => { if (!updating_ui) { m.combine_mode = (int) drop_c.selected; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
