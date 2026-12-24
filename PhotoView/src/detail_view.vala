@@ -330,10 +330,21 @@ public class DetailViewPage : Box {
     public void print_current_image () {
         if (current_pixbuf == null) return;
         Gdk.Pixbuf print_pb = current_pixbuf;
-        if (current_index >= 0 && current_index < items.length && items[current_index].jpeg_path != null && items[current_index].jpeg_path.down ().has_suffix (".svg")) {
-            try { print_pb = new Gdk.Pixbuf.from_file_at_scale (items[current_index].jpeg_path, 4096, 4096, true); } catch (Error e) {}
+        string job_title = "PhotoView Image";
+        if (current_index >= 0 && current_index < items.length) {
+            job_title = items[current_index].get_display_filename ();
+            if (items[current_index].jpeg_path != null && items[current_index].jpeg_path.down ().has_suffix (".svg")) {
+                try { print_pb = new Gdk.Pixbuf.from_file_at_scale (items[current_index].jpeg_path, 4096, 4096, true); } catch (Error e) {}
+            }
+        }
+        // Zplostit pripadny alfa kanal (PNG/SVG) na cisty RGB obraz s bilym pozadim pro plnou kompatibilitu s CUPS
+        if (print_pb.has_alpha) {
+            var flat = print_pb.composite_color_simple (print_pb.width, print_pb.height, Gdk.InterpType.BILINEAR, 255, 16, 0xffffffffU, 0xffffffffU);
+            if (flat != null) print_pb = flat;
         }
         var op = new PrintOperation ();
+        op.set_job_name (job_title);
+        op.set_use_full_page (false);
         op.set_n_pages (1);
         op.set_unit (Unit.POINTS);
         op.set_embed_page_setup (true);

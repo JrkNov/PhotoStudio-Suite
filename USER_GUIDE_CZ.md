@@ -1,4 +1,4 @@
-# PhotoStudio Suite — Kompletní uživatelská příručka (v3.8.125)
+# PhotoStudio Suite — Kompletní uživatelská příručka (v3.8.126)
 
 ## 1. Celý fotografický postup krok za krokem
 
