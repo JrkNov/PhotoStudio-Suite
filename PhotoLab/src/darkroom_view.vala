@@ -1956,8 +1956,15 @@ public class DarkroomView : Box {
                 }
                 return;
             }
-            if (is_painting_brush) { is_painting_brush = false; if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } }
-            if (mask_drag_handle > 0) { mask_drag_handle = 0; if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } }
+            if (is_painting_brush || mask_drag_handle > 0) {
+                is_painting_brush = false;
+                mask_drag_handle = 0;
+                if (current_index >= 0 && current_index < items.length) {
+                    items[current_index].is_edited = true;
+                    items[current_index].save_sidecar ();
+                    if (full_buf != null) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
+                }
+            }
             if (crop_drag_handle > 0) {
                 crop_drag_handle = 0;
                 if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); rebuild_module_panels (); }

@@ -95,15 +95,7 @@ static float eval_drawn_shape_wh(const PlModuleMask *m, float nx, float ny, floa
     } else if (m->type == PL_MASK_BRUSH) {
         int cnt = m->brush_count > PL_MAX_BRUSH_PTS ? PL_MAX_BRUSH_PTS : m->brush_count;
         if (cnt <= 0) return 0.0f;
-        float g_minx = 1e9f, g_maxx = -1e9f, g_miny = 1e9f, g_maxy = -1e9f;
-        for (int i = 0; i < cnt; i++) {
-            if (m->brush_r[i] <= 0.0f) continue;
-            float r = fmaxf(m->brush_r[i], 0.002f), bx = m->brush_x[i] * ax, by = m->brush_y[i] * ay;
-            if (bx - r < g_minx) g_minx = bx - r; if (bx + r > g_maxx) g_maxx = bx + r;
-            if (by - r < g_miny) g_miny = by - r; if (by + r > g_maxy) g_maxy = by + r;
-        }
         float px_s = nx * ax, py_s = ny * ay;
-        if (px_s < g_minx || px_s > g_maxx || py_s < g_miny || py_s > g_maxy) return 0.0f;
         float best = 0.0f, hard = clampf_m(m->brush_hardness, 0.05f, 0.99f);
         for (int i = 0; i < cnt; i++) {
             if (m->brush_r[i] <= 0.0f) continue;
@@ -265,8 +257,17 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
                 int x = hx * 2, y = hy * 2;
                 size_t i = (size_t)y * w + x;
                 float nx = (float)(rx_off + x) / (float)fw, ny = (float)(ry_off + y) / (float)fh;
-                const float *px = work_rgba + i * 4;
                 float val = 0.0f;
+                if (use_grid && m->param_enabled == 0 && !m->inverted) {
+                    int gx = (int)(nx * 31.99f), gy = (int)(ny * 31.99f);
+                    if (gx >= 0 && gx < 32 && gy >= 0 && gy < 32 && !cell_active[gy * 32 + gx]) {
+                        map[i] = 0.0f;
+                        if (x + 1 < w) map[i + 1] = 0.0f;
+                        if (y + 1 < h) { map[i + w] = 0.0f; if (x + 1 < w) map[i + w + 1] = 0.0f; }
+                        continue;
+                    }
+                }
+                const float *px = work_rgba + i * 4;
                 if (m->type == PL_MASK_PATH && path_scnt >= 3) {
                     float wd = eval_precomputed_path(nx, ny, path_sx, path_sy, path_scnt, path_minx, path_maxx, path_miny, path_maxy, m->path_feather);
                     float wp = eval_parametric_jzhz(m, px[0], px[1], px[2]);
