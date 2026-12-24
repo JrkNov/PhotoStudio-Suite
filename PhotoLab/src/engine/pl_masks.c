@@ -190,6 +190,7 @@ float pl_eval_mask_pixel(const PlModuleMask *m, float nx, float ny, int w, int h
 static void box_blur_1ch(float *src, float *tmp, int w, int h, int rad) {
     if (rad < 1) return;
     float inv = 1.0f / (float)(2 * rad + 1);
+    #pragma omp parallel for
     for (int y = 0; y < h; y++) {
         float *row = src + (size_t)y * w, *dst = tmp + (size_t)y * w;
         float acc = row[0] * (rad + 1);
@@ -201,6 +202,7 @@ static void box_blur_1ch(float *src, float *tmp, int w, int h, int rad) {
             acc += row[ia] - row[is];
         }
     }
+    #pragma omp parallel for
     for (int x = 0; x < w; x++) {
         float acc = tmp[x] * (rad + 1);
         for (int k = 1; k <= rad; k++) acc += tmp[(size_t)(k < h ? k : h - 1) * w + x];

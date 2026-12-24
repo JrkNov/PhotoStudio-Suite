@@ -1140,7 +1140,7 @@ public class DarkroomView : Box {
         else if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (35, () => {
+        render_timer_id = Timeout.add (65, () => {
             render_timer_id = 0;
             if (full_buf != null && !crop_overlay_active) {
                 ++bg_render_gen;
@@ -2546,6 +2546,8 @@ public class DarkroomView : Box {
         for (Widget? c = row_c.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_c = (Scale) c; }
         for (Widget? c = row_w.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_w = (Scale) c; }
         void set_xy (double x, double y) {
+            if (current_index < 0 || current_index >= items.length) return;
+            m = get_mask_by_id (items[current_index], mod_id);
             double ang = Math.atan2 (y - hz_ring.get_height () * 0.5, x - hz_ring.get_width () * 0.5) + Math.PI * 0.5;
             m.hz_center = (float) Math.round (((ang * 180.0 / Math.PI) % 360.0 + 360.0) % 360.0);
             updating_ui = true;
@@ -2554,7 +2556,7 @@ public class DarkroomView : Box {
             if (row_c_lbl != null) row_c_lbl.label = "%.0f".printf (m.hz_center);
             updating_ui = false;
             hz_ring.queue_draw (); sync_m (m);
-            if (current_index >= 0 && current_index < items.length) schedule_live_update (items[current_index]);
+            schedule_live_update (items[current_index]);
         }
         var clk = new GestureClick (); clk.pressed.connect ((n, x, y) => { set_xy (x, y); }); hz_ring.add_controller (clk);
         double dx0 = 0.0, dy0 = 0.0;
@@ -2564,6 +2566,7 @@ public class DarkroomView : Box {
         hz_ring.add_controller (drg);
         var scr = new EventControllerScroll (EventControllerScrollFlags.VERTICAL);
         scr.scroll.connect ((dx, dy) => {
+            if (current_index >= 0) m = get_mask_by_id (items[current_index], mod_id);
             m.hz_width = (float) Math.round ((m.hz_width - dy * 4.0).clamp (2.0, 180.0));
             if (sc_w != null) sc_w.set_value (m.hz_width);
             hz_ring.queue_draw (); sync_m (m);

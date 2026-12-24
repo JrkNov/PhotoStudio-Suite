@@ -1508,27 +1508,54 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
 
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h) {
     if (!m || !bgra || w <= 0 || h <= 0) return;
-    if ((size_t)w * (size_t)h > 3000000ULL && src && src->rgba) {
+    if ((size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
         int hw = w / 2, hh = h / 2;
-        uint8_t *hbgra = (uint8_t*)calloc((size_t)hw * (size_t)hh, 4);
-        if (hbgra) {
-            pl_preview_mask_overlay(src, m, params, hbgra, hw, hh);
+        float cx0 = (params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
+        float cy0 = (params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
+        float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
+        float ch = (params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
+        int fw = (int)roundf((float)hw / cw), fh = (int)roundf((float)hh / ch);
+        float *half_rgba = (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float));
+        if (half_rgba) {
+            int sw = src->width, sh = src->height;
+            float wb_r = 1.0f, wb_g = 1.0f, wb_b = 1.0f;
+            if (params && params->wb_enabled) {
+                float ms = (1000000.0f / 5500.0f) - (1000000.0f / clampf(params->wb_temp, 1400.0f, 12000.0f));
+                wb_r = clampf(powf(2.0f, ms / 135.0f), 0.05f, 16.0f);
+                wb_b = clampf(powf(2.0f, -ms / 135.0f), 0.05f, 16.0f);
+                wb_g = clampf(powf(2.0f, -params->wb_tint * 0.45f), 0.12f, 3.5f);
+            }
             #pragma omp parallel for collapse(2)
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    int hx = (x / 2 < hw) ? (x / 2) : (hw - 1);
-                    int hy = (y / 2 < hh) ? (y / 2) : (hh - 1);
-                    const uint8_t *hp = hbgra + ((size_t)hy * hw + hx) * 4;
-                    float a = (float)hp[3] / 255.0f;
-                    if (a > 0.01f) {
-                        uint8_t *dp = bgra + ((size_t)y * w + x) * 4;
-                        dp[0] = (uint8_t)(dp[0] * (1.0f - a) + hp[0]);
-                        dp[1] = (uint8_t)(dp[1] * (1.0f - a) + hp[1]);
-                        dp[2] = (uint8_t)(dp[2] * (1.0f - a) + hp[2]);
-                    }
+            for (int y = 0; y < hh; y++) {
+                for (int x = 0; x < hw; x++) {
+                    float nx = cx0 + ((float)x + 0.5f) / (float)hw * cw;
+                    float ny = cy0 + ((float)y + 0.5f) / (float)hh * ch;
+                    int sx = (int)clampf(nx * (float)(sw - 1) + 0.5f, 0.0f, (float)(sw - 1));
+                    int sy = (int)clampf(ny * (float)(sh - 1) + 0.5f, 0.0f, (float)(sh - 1));
+                    const float *sp = src->rgba + ((size_t)sy * (size_t)sw + (size_t)sx) * 4;
+                    float *o = half_rgba + ((size_t)y * (size_t)hw + (size_t)x) * 4;
+                    o[0] = sp[0] * wb_r; o[1] = sp[1] * wb_g; o[2] = sp[2] * wb_b; o[3] = 1.0f;
                 }
             }
-            free(hbgra);
+            float *hmap = pl_build_blurred_mask_roi(half_rgba, hw, hh, (int)roundf(cx0 * fw), (int)roundf(cy0 * fh), fw, fh, m);
+            free(half_rgba);
+            if (hmap) {
+                #pragma omp parallel for collapse(2)
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int hx = (x / 2 < hw) ? (x / 2) : (hw - 1);
+                        int hy = (y / 2 < hh) ? (y / 2) : (hh - 1);
+                        float a = hmap[(size_t)hy * hw + hx] * 0.60f;
+                        if (a > 0.01f) {
+                            uint8_t *p = bgra + ((size_t)y * w + x) * 4;
+                            p[0] = (uint8_t)(p[0] * (1.0f - a) + 25.0f * a);
+                            p[1] = (uint8_t)(p[1] * (1.0f - a) + 215.0f * a);
+                            p[2] = (uint8_t)(p[2] * (1.0f - a) + 255.0f * a);
+                        }
+                    }
+                }
+                free(hmap);
+            }
             return;
         }
     }
