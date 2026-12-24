@@ -129,6 +129,7 @@ public class PhotoLabHelpDialog : Adw.Window {
 • <b>Before / After Split (<tt>\</tt>):</b> Toggle split-screen comparison against the unedited base image; drag the vertical divider line directly on the canvas.
 • <b>Clipping Indicator (<tt>O</tt>):</b> Highlight blown highlights in red and crushed blacks in blue.
 • <b>Resolution, EXIF &amp; GPU Telemetry:</b> Live RGB histogram in the right panel, image pixel dimensions and EXIF settings in the Darkroom header bar, hover EXIF tooltips on Lighttable thumbnails, and real-time OpenCL GPU load readout.
+• <b>Configurable 32-bit RAW RAM Cache (<tt>Menu → Hardware → RAW Cache Limit (RAM)</tt>):</b> Choose between <b>Low (8 GB / ≤12 Mpx)</b>, <b>Standard (16 GB / ≤26 Mpx)</b>, <b>High (32 GB / ≤48 Mpx)</b>, and <b>Max (64 GB / ≤65 Mpx)</b> so the full 32-bit linear buffer stays cached in RAM for instant, flicker-free slider adjustments.
 • <b>Scrolling Modules &amp; Sliders:</b> Scroll the mouse wheel over any slider (or the 360° Hue wheel) to adjust values in calibrated steps; scroll over module headers/gaps to scroll the module list smoothly.""";
     }
 

@@ -1134,12 +1134,18 @@ public class DarkroomView : Box {
             updating_ui = false;
         }
         force_fast_proxy = false;
-        if (hq_buf != null) proxy_buf = hq_buf;
+        if (full_buf != null) proxy_buf = full_buf;
+        else if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (28, () => {
+        render_timer_id = Timeout.add (16, () => {
             render_timer_id = 0;
-            rerender_preview ();
+            if (full_buf != null && !crop_overlay_active) {
+                ++bg_render_gen;
+                trigger_full_res_worker ();
+            } else {
+                rerender_preview ();
+            }
             return false;
         });
         if (save_timer_id != 0) Source.remove (save_timer_id);
@@ -1364,6 +1370,7 @@ public class DarkroomView : Box {
                     if (can_roi && zoom_level > 1.05) {
                         roi_x = rx; roi_y = ry; roi_surface = fsurf; roi_active = true;
                     } else {
+                        update_histogram_from_bgra (fbgra, fow * foh);
                         roi_active = false; roi_surface = null; rendered_surface = fsurf; using_full_res = true; using_native_full = is_native;
                         if (items[current_index].is_edited && !do_mask_ov && !do_clip && !btn_before.active) sync_item_live_thumb (items[current_index], fsurf);
                     }
