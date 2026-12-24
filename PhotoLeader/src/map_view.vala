@@ -40,15 +40,7 @@ public class MiniMapPanel : Box {
         simple_map.halign = Align.FILL;
         simple_map.height_request = 220;
 
-        Timeout.add (80, () => {
-            int mw = this.get_width ();
-            if (mw > 100 && mw != last_map_w) {
-                last_map_w = mw;
-                int th = ((int) Math.round ((double) mw * 9.0 / 16.0)).clamp (160, 1200);
-                if (simple_map.height_request != th) simple_map.height_request = th;
-            }
-            return true;
-        });
+        this.notify["width-request"].connect (() => sync_width_aspect (this.get_width ()));
         simple_map.show_zoom_buttons = false;
         simple_map.get_scale ().visible = false;
         simple_map.get_license ().visible = false;
@@ -84,6 +76,15 @@ public class MiniMapPanel : Box {
         this.append (hdr);
         this.append (simple_map);
         this.append (lbl_coords);
+    }
+
+    public void sync_width_aspect (int avail_w) {
+        int mw = (avail_w > 100) ? avail_w : this.get_width ();
+        if (mw > 100 && mw != last_map_w) {
+            last_map_w = mw;
+            int th = ((int) Math.round ((double) mw * 9.0 / 16.0)).clamp (160, 1200);
+            if (simple_map.height_request != th) simple_map.height_request = th;
+        }
     }
 
     public void update_selection (MediaItem[] items) {

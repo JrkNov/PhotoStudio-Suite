@@ -66,6 +66,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private uint inspector_gen = 0;
     private float inspector_ratio = 1.5f;
     private int last_insp_w = 0;
+    private Box? right_panel_box = null;
     private Label lbl_insp_title;
     private Label lbl_insp_meta;
     private Expander exp_insp_exif;
@@ -209,6 +210,9 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
         var right_panel = build_right_panel ();
         inner_paned.set_end_child (right_panel);
+        inner_paned.notify["position"].connect (() => Idle.add (() => { sync_right_panel_sizes (); return false; }));
+        this.notify["default-width"].connect (() => Idle.add (() => { sync_right_panel_sizes (); return false; }));
+        this.notify["maximized"].connect (() => Timeout.add (60, () => { sync_right_panel_sizes (); return false; }));
         inner_paned.shrink_end_child = false;
         inner_paned.shrink_start_child = false;
 
@@ -236,6 +240,19 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
         open_target_path (initial_path ?? config.last_folder);
     }
+    private void sync_right_panel_sizes () {
+        if (right_panel_box == null) return;
+        int pw = right_panel_box.get_width () - right_panel_box.margin_start - right_panel_box.margin_end;
+        if (pw > 100) {
+            if (pw != last_insp_w) {
+                last_insp_w = pw;
+                int th = ((int) Math.round ((double) pw / (double) inspector_ratio)).clamp (120, 2400);
+                if (inspector_pic.height_request != th) inspector_pic.height_request = th;
+            }
+            if (mini_map_panel != null) mini_map_panel.sync_width_aspect (pw);
+        }
+    }
+
     public void open_target_path (string? raw_path) {
         if (raw_path == null || raw_path == "") return;
         var config = AppConfig.get_default ();
@@ -258,6 +275,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         scroll.width_request = 350;
 
         var box = new Box (Orientation.VERTICAL, 8);
+        right_panel_box = box;
         box.margin_top = 10;
         box.margin_bottom = 12;
         box.margin_start = 10;
@@ -279,15 +297,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         });
         inspector_pic.add_controller (insp_dbl);
 
-        Timeout.add (80, () => {
-            int pw = box.get_width () - box.margin_start - box.margin_end;
-            if (pw > 100 && pw != last_insp_w) {
-                last_insp_w = pw;
-                int th = ((int) Math.round ((double) pw / (double) inspector_ratio)).clamp (120, 2400);
-                if (inspector_pic.height_request != th) inspector_pic.height_request = th;
-            }
-            return true;
-        });
+
 
         lbl_insp_title = new Label ("<b>Select a photo...</b>");
         lbl_insp_title.use_markup = true;
