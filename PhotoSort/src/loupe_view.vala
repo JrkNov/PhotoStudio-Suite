@@ -239,6 +239,23 @@ public class LoupeView : Box {
         }
     }
 
+    public void pan_to_normalized_center (double cx, double cy) {
+        if (cached_pixbuf == null || zoom_level <= 1.005) return;
+        double area_w = (double) drawing_area.get_width ();
+        double area_h = (double) drawing_area.get_height ();
+        if (area_w < 10.0 || area_h < 10.0) return;
+        double img_w = (double) cached_pixbuf.width;
+        double img_h = (double) cached_pixbuf.height;
+        double base_scale = double.min (area_w / img_w, area_h / img_h);
+        double disp_w = img_w * base_scale * zoom_level;
+        double disp_h = img_h * base_scale * zoom_level;
+        pan_x = (0.5 - cx.clamp (0.0, 1.0)) * disp_w;
+        pan_y = (0.5 - cy.clamp (0.0, 1.0)) * disp_h;
+        drag_last_x = pan_x;
+        drag_last_y = pan_y;
+        drawing_area.queue_draw ();
+    }
+
     public void reset_view () {
         zoom_level = 1.0;
         pan_x = 0.0;

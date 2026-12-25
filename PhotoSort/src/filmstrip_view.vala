@@ -26,6 +26,7 @@ public class FilmstripView : Box {
 
     public signal void selection_changed (int index);
     public signal void folder_loaded (PhotoPair[] all_pairs);
+    public signal void viewport_pan_requested (double cx, double cy);
 
     public FilmstripView () {
         Object (orientation: Orientation.VERTICAL, spacing: 0);
@@ -118,6 +119,7 @@ public class FilmstripView : Box {
         if (Math.fabs (vp_x - x) < 0.002 && Math.fabs (vp_y - y) < 0.002 && Math.fabs (vp_w - w) < 0.002 && Math.fabs (vp_h - h) < 0.002) return;
         vp_x = x; vp_y = y; vp_w = w; vp_h = h;
         if (idx >= 0 && idx < pairs.length && pairs[idx].thumb_overlay != null) {
+            pairs[idx].thumb_overlay.can_target = (vp_w < 0.995 || vp_h < 0.995);
             pairs[idx].thumb_overlay.queue_draw ();
         }
     }
@@ -356,6 +358,46 @@ public class FilmstripView : Box {
             draw_stars_badge (cr, w, 28, p.rating);
             cr.restore ();
         });
+        void pan_from_thumb_xy (double mx, double my) {
+            int w = stars_area.get_width ();
+            int h = stars_area.get_height ();
+            if (w <= 10 || h <= 10 || p.width <= 0 || p.height <= 0) return;
+            double ir = (double) p.width / (double) p.height;
+            double ar = (double) w / (double) h;
+            double iw = (ir > ar) ? (double) w : (double) h * ir;
+            double ih = (ir > ar) ? (double) w / ir : (double) h;
+            double ix = ((double) w - iw) / 2.0;
+            double iy = ((double) h - ih) / 2.0;
+            double cx = ((mx - ix) / iw).clamp (0.0, 1.0);
+            double cy = ((my - iy) / ih).clamp (0.0, 1.0);
+            viewport_pan_requested (cx, cy);
+        }
+
+        var thumb_click = new GestureClick ();
+        thumb_click.button = 1;
+        thumb_click.pressed.connect ((n_press, x, y) => {
+            if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
+                pan_from_thumb_xy (x, y);
+            }
+        });
+        stars_area.add_controller (thumb_click);
+
+        var thumb_drag = new GestureDrag ();
+        thumb_drag.button = 1;
+        double start_x = 0.0, start_y = 0.0;
+        thumb_drag.drag_begin.connect ((x, y) => {
+            start_x = x; start_y = y;
+            if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
+                pan_from_thumb_xy (x, y);
+            }
+        });
+        thumb_drag.drag_update.connect ((ox, oy) => {
+            if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
+                pan_from_thumb_xy (start_x + ox, start_y + oy);
+            }
+        });
+        stars_area.add_controller (thumb_drag);
+
         overlay.add_overlay (stars_area);
         p.thumb_overlay = stars_area;
 
