@@ -267,15 +267,17 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
                         continue;
                     }
                 }
-                const float *px = work_rgba + i * 4;
+                float r0 = work_rgba ? work_rgba[i * 4 + 0] : 0.0f;
+                float g0 = work_rgba ? work_rgba[i * 4 + 1] : 0.0f;
+                float b0 = work_rgba ? work_rgba[i * 4 + 2] : 0.0f;
                 if (m->type == PL_MASK_PATH && path_scnt >= 3) {
                     float wd = eval_precomputed_path(nx, ny, path_sx, path_sy, path_scnt, path_minx, path_maxx, path_miny, path_maxy, m->path_feather);
-                    float wp = eval_parametric_jzhz(m, px[0], px[1], px[2]);
-                    float wv = (m->combine_mode == 1) ? fmaxf(wd, wp) : ((m->combine_mode == 2) ? clampf_m(wd * (1.0f - wp), 0.0f, 1.0f) : wd * wp);
+                    float wp = (m->param_enabled != 0) ? eval_parametric_jzhz(m, r0, g0, b0) : 1.0f;
+                    float wv = (m->param_enabled != 0) ? ((m->combine_mode == 1) ? fmaxf(wd, wp) : ((m->combine_mode == 2) ? clampf_m(wd * (1.0f - wp), 0.0f, 1.0f) : wd * wp)) : wd;
                     if (m->inverted) wv = 1.0f - wv;
                     val = clampf_m(wv * clampf_m(m->opacity, 0.0f, 1.0f), 0.0f, 1.0f);
                 } else {
-                    val = pl_eval_mask_pixel_wh(m, nx, ny, ax, ay, px[0], px[1], px[2]);
+                    val = pl_eval_mask_pixel_wh(m, nx, ny, ax, ay, r0, g0, b0);
                 }
                 map[i] = val;
                 if (x + 1 < w) map[i + 1] = val;
@@ -294,16 +296,18 @@ float* pl_build_blurred_mask_roi(const float *work_rgba, int w, int h, int rx_of
             int gx = (int)(nx * 31.99f), gy = (int)(ny * 31.99f);
             if (!cell_active[gy * 32 + gx]) { map[i] = 0.0f; continue; }
         }
-        const float *px = work_rgba + i * 4;
+        float r0 = work_rgba ? work_rgba[i * 4 + 0] : 0.0f;
+        float g0 = work_rgba ? work_rgba[i * 4 + 1] : 0.0f;
+        float b0 = work_rgba ? work_rgba[i * 4 + 2] : 0.0f;
         if (m->type == PL_MASK_PATH && path_scnt >= 3) {
             float wd = eval_precomputed_path(nx, ny, path_sx, path_sy, path_scnt, path_minx, path_maxx, path_miny, path_maxy, m->path_feather);
             bool hp = (m->param_enabled != 0);
-            float wp = hp ? eval_parametric_jzhz(m, *(px + 0), *(px + 1), *(px + 2)) : 1.0f;
+            float wp = hp ? eval_parametric_jzhz(m, r0, g0, b0) : 1.0f;
             float wv = hp ? (m->combine_mode == 1 ? fmaxf(wd, wp) : (m->combine_mode == 2 ? clampf_m(wd * (1.0f - wp), 0.0f, 1.0f) : wd * wp)) : wd;
             if (m->inverted) wv = 1.0f - wv;
             map[i] = clampf_m(wv * clampf_m(m->opacity, 0.0f, 1.0f), 0.0f, 1.0f);
         } else {
-            map[i] = pl_eval_mask_pixel_wh(m, nx, ny, ax, ay, *(px + 0), *(px + 1), *(px + 2));
+            map[i] = pl_eval_mask_pixel_wh(m, nx, ny, ax, ay, r0, g0, b0);
         }
     }
     }
