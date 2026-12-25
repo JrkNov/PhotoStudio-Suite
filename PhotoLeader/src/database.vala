@@ -17,7 +17,7 @@ public class PhotoDatabase : Object {
     public int64 active_scope_album_id = 0;
 
     private static string escape_like (string raw) {
-        return raw.replace ("\\", "\\\\").replace ("%", "\\%").replace ("_", "\\_").replace ("'", "''");
+        return raw.replace ("\\", "\\\\").replace ("%", "\\%").replace ("_", "\\_");
     }
 
     private string get_scoped_tag_count_sql () {
@@ -25,12 +25,10 @@ public class PhotoDatabase : Object {
             return @"SELECT COUNT(*) FROM photo_tags pt INNER JOIN album_photos ap ON pt.photo_id = ap.photo_id WHERE pt.tag_id = t.id AND ap.album_id = $active_scope_album_id";
         }
         if (active_scope_folder != "") {
-            string esc = active_scope_folder.replace ("'", "''");
-            string esc_l = escape_like (active_scope_folder);
             if (active_scope_recursive) {
-                return @"SELECT COUNT(*) FROM photo_tags pt INNER JOIN photos p ON pt.photo_id = p.id WHERE pt.tag_id = t.id AND (p.folder_path = '$esc' OR p.folder_path LIKE '$esc_l/%' ESCAPE '\\')";
+                return "SELECT COUNT(*) FROM photo_tags pt INNER JOIN photos p ON pt.photo_id = p.id WHERE pt.tag_id = t.id AND (p.folder_path = ?2 OR p.folder_path LIKE ?3 ESCAPE '\\')";
             } else {
-                return @"SELECT COUNT(*) FROM photo_tags pt INNER JOIN photos p ON pt.photo_id = p.id WHERE pt.tag_id = t.id AND p.folder_path = '$esc'";
+                return "SELECT COUNT(*) FROM photo_tags pt INNER JOIN photos p ON pt.photo_id = p.id WHERE pt.tag_id = t.id AND p.folder_path = ?2";
             }
         }
         return "SELECT COUNT(*) FROM photo_tags pt WHERE pt.tag_id = t.id";
@@ -274,12 +272,10 @@ public class PhotoDatabase : Object {
         }
         where_extra += get_geo_where_sql ();
         if (folder_scope != "") {
-            string esc_dir = folder_scope.replace ("'", "''");
-            string esc_dir_l = escape_like (folder_scope);
             if (recursive) {
-                where_extra += @" AND (p.folder_path = '$esc_dir' OR p.folder_path LIKE '$esc_dir_l/%' ESCAPE '\\')";
+                where_extra += " AND (p.folder_path = ?5 OR p.folder_path LIKE ?6 ESCAPE '\\')";
             } else {
-                where_extra += @" AND p.folder_path = '$esc_dir'";
+                where_extra += " AND p.folder_path = ?5";
             }
         }
 
@@ -302,6 +298,10 @@ public class PhotoDatabase : Object {
         stmt.bind_text (2, pat);
         stmt.bind_text (3, pat);
         stmt.bind_text (4, pat);
+        if (folder_scope != "") {
+            stmt.bind_text (5, folder_scope);
+            if (recursive) stmt.bind_text (6, escape_like (folder_scope) + "/%");
+        }
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
@@ -331,10 +331,22 @@ public class PhotoDatabase : Object {
     }
 
     public void delete_folder_records (string root_path) {
-        string esc = root_path.replace ("'", "''");
-        db.exec (@"DELETE FROM album_photos WHERE photo_id IN (SELECT id FROM photos WHERE folder_path = '$esc' OR folder_path LIKE '$esc/%');");
-        db.exec (@"DELETE FROM photo_tags WHERE photo_id IN (SELECT id FROM photos WHERE folder_path = '$esc' OR folder_path LIKE '$esc/%');");
-        db.exec (@"DELETE FROM photos WHERE folder_path = '$esc' OR folder_path LIKE '$esc/%';");
+        string pat = escape_like (root_path) + "/%";
+        string[] sqls = {
+            "DELETE FROM album_photos WHERE photo_id IN (SELECT id FROM photos WHERE folder_path = ?1 OR folder_path LIKE ?2 ESCAPE '\\');",
+            "DELETE FROM photo_tags WHERE photo_id IN (SELECT id FROM photos WHERE folder_path = ?1 OR folder_path LIKE ?2 ESCAPE '\\');",
+            "DELETE FROM photos WHERE folder_path = ?1 OR folder_path LIKE ?2 ESCAPE '\\';"
+        };
+        begin_transaction ();
+        foreach (string q in sqls) {
+            Statement stmt;
+            if (db.prepare_v2 (q, -1, out stmt) == Sqlite.OK) {
+                stmt.bind_text (1, root_path);
+                stmt.bind_text (2, pat);
+                stmt.step ();
+            }
+        }
+        commit_transaction ();
     }
 
     public bool is_duplicate_in_catalog (int64 file_size, string capture_date) {
@@ -433,10 +445,10 @@ public class PhotoDatabase : Object {
         if (FileUtils.test (dest, FileTest.EXISTS)) {
             FileUtils.unlink (dest);
         }
-        string esc_dest = dest.replace ("'", "''");
-        if (db.exec (@"VACUUM INTO '$esc_dest';") != Sqlite.OK) {
-            return null;
-        }
+        Statement vstmt;
+        if (db.prepare_v2 ("VACUUM INTO ?1;", -1, out vstmt) != Sqlite.OK) return null;
+        vstmt.bind_text (1, dest);
+        if (vstmt.step () != Sqlite.DONE) return null;
         // Rotace poslednich N zaloh (keep_max)
         try {
             var dir = Dir.open (folder_path, 0);
@@ -838,17 +850,19 @@ public class PhotoDatabase : Object {
         if (active_scope_album_id > 0) {
             q += @" INNER JOIN album_photos ap ON pt.photo_id = ap.photo_id WHERE ap.album_id = $active_scope_album_id";
         } else if (active_scope_folder != "") {
-            string esc = active_scope_folder.replace ("'", "''");
             if (active_scope_recursive) {
-                string esc_l = escape_like (active_scope_folder);
-                q += @" INNER JOIN photos p ON pt.photo_id = p.id WHERE (p.folder_path = '$esc' OR p.folder_path LIKE '$esc_l/%' ESCAPE '\\')";
+                q += " INNER JOIN photos p ON pt.photo_id = p.id WHERE (p.folder_path = ?1 OR p.folder_path LIKE ?2 ESCAPE '\\')";
             } else {
-                q += @" INNER JOIN photos p ON pt.photo_id = p.id WHERE p.folder_path = '$esc'";
+                q += " INNER JOIN photos p ON pt.photo_id = p.id WHERE p.folder_path = ?1";
             }
         }
 
         Statement st;
         if (db.prepare_v2 (q, -1, out st) == Sqlite.OK) {
+            if (active_scope_album_id == 0 && active_scope_folder != "") {
+                st.bind_text (1, active_scope_folder);
+                if (active_scope_recursive) st.bind_text (2, escape_like (active_scope_folder) + "/%");
+            }
             while (st.step () == Sqlite.ROW) {
                 int64 tid = st.column_int64 (0);
                 int64 pid = st.column_int64 (1);
@@ -878,11 +892,15 @@ public class PhotoDatabase : Object {
     private void append_tag_children (int64 parent_id, string prefix, int depth, ref TagNode[] out_list) {
         string cnt_sub = get_scoped_tag_count_sql ();
         string sql = (parent_id > 0)
-            ? @"SELECT t.id, t.name, ($cnt_sub) FROM tags t WHERE t.parent_id = ? ORDER BY t.name ASC;"
+            ? @"SELECT t.id, t.name, ($cnt_sub) FROM tags t WHERE t.parent_id = ?1 ORDER BY t.name ASC;"
             : @"SELECT t.id, t.name, ($cnt_sub) FROM tags t WHERE t.parent_id IS NULL ORDER BY t.name ASC;";
         Statement stmt;
         if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return;
         if (parent_id > 0) stmt.bind_int64 (1, parent_id);
+        if (active_scope_album_id == 0 && active_scope_folder != "") {
+            stmt.bind_text (2, active_scope_folder);
+            if (active_scope_recursive) stmt.bind_text (3, escape_like (active_scope_folder) + "/%");
+        }
 
         TagNode[] level_nodes = {};
         while (stmt.step () == Sqlite.ROW) {
@@ -1032,17 +1050,14 @@ public class PhotoDatabase : Object {
         if (album_scope > 0) {
             where_extra += @" AND EXISTS (SELECT 1 FROM album_photos ap WHERE ap.photo_id = p.id AND ap.album_id = $album_scope)";
         } else if (folder_scope != "") {
-            string esc_dir = folder_scope.replace ("'", "''");
-            string esc_dir_l = escape_like (folder_scope);
             if (recursive) {
-                where_extra += @" AND (p.folder_path = '$esc_dir' OR p.folder_path LIKE '$esc_dir_l/%' ESCAPE '\\')";
+                where_extra += " AND (p.folder_path = ?1 OR p.folder_path LIKE ?2 ESCAPE '\\')";
             } else {
-                where_extra += @" AND p.folder_path = '$esc_dir'";
+                where_extra += " AND p.folder_path = ?1";
             }
         }
         if (text_query.strip () != "") {
-            string esc_q = escape_like (text_query.strip ());
-            where_extra += @" AND (p.base_name LIKE '%$esc_q%' ESCAPE '\\' OR p.camera_model LIKE '%$esc_q%' ESCAPE '\\' OR p.lens_model LIKE '%$esc_q%' ESCAPE '\\' OR p.exif_summary LIKE '%$esc_q%' ESCAPE '\\')";
+            where_extra += " AND (p.base_name LIKE ?3 ESCAPE '\\' OR p.camera_model LIKE ?3 ESCAPE '\\' OR p.lens_model LIKE ?3 ESCAPE '\\' OR p.exif_summary LIKE ?3 ESCAPE '\\')";
         }
 
         string sql = @"
@@ -1059,6 +1074,13 @@ public class PhotoDatabase : Object {
         Statement stmt;
         MediaItem[] results = {};
         if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return results;
+        if (album_scope == 0 && folder_scope != "") {
+            stmt.bind_text (1, folder_scope);
+            if (recursive) stmt.bind_text (2, escape_like (folder_scope) + "/%");
+        }
+        if (text_query.strip () != "") {
+            stmt.bind_text (3, "%" + escape_like (text_query.strip ()) + "%");
+        }
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
