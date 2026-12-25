@@ -1215,7 +1215,11 @@ public class DarkroomView : Box {
                 break;
             }
         }
-        try { tex.save_to_png (it.get_cached_thumb_path ()); } catch (Error e) {}
+        string cpath = it.get_cached_thumb_path ();
+        new Thread<void*> ("pl-save-thumb", () => {
+            try { tex.save_to_png (cpath); } catch (Error e) {}
+            return null;
+        });
     }
 
     private void selective_copy_modules () {
@@ -1379,6 +1383,11 @@ public class DarkroomView : Box {
             bool ok_f = can_roi
                 ? fbuf.process_roi_to_bgra (ref p_copy, rx, ry, rw, rh, fbgra, out fow, out foh)
                 : fbuf.process_to_bgra (ref p_copy, fbgra, out fow, out foh);
+            uint8[]? clean_thumb_bgra = null;
+            if (ok_f && !can_roi && (do_mask_ov || do_clip)) {
+                clean_thumb_bgra = new uint8[fow * foh * 4];
+                Memory.copy (clean_thumb_bgra, fbgra, fow * foh * 4);
+            }
             if (ok_f && !can_roi && do_mask_ov) fbuf.preview_mask_overlay (ref am_copy, ref p_copy, fbgra, fow, foh);
             if (ok_f && do_clip) {
                 for (int i = 0; i < fow * foh; i++) {
@@ -1399,7 +1408,14 @@ public class DarkroomView : Box {
                     } else {
                         update_histogram_from_bgra (fbgra, fow * foh);
                         roi_active = false; roi_surface = null; rendered_surface = fsurf; using_full_res = true; using_native_full = is_native;
-                        if (!do_mask_ov && !do_clip && !btn_before.active) sync_item_live_thumb (items[current_index], fsurf);
+                        if (clean_thumb_bgra != null) {
+                            var csurf = new Cairo.ImageSurface (Cairo.Format.ARGB32, fow, foh);
+                            Memory.copy (csurf.get_data (), clean_thumb_bgra, fow * foh * 4);
+                            csurf.mark_dirty ();
+                            sync_item_live_thumb (items[current_index], csurf);
+                        } else if (!btn_before.active) {
+                            sync_item_live_thumb (items[current_index], fsurf);
+                        }
                     }
                     canvas.queue_draw ();
                 }
@@ -3425,6 +3441,7 @@ public class DarkroomView : Box {
             var pic = new Picture ();
             pic.width_request = 96;
             pic.height_request = 66;
+            pic.can_shrink = true;
             pic.content_fit = ContentFit.CONTAIN;
             if (it.thumb_texture != null) pic.paintable = it.thumb_texture;
 
