@@ -433,11 +433,10 @@ public class DarkroomView : Box {
         if (ai_reload_tid != 0) { Source.remove (ai_reload_tid); ai_reload_tid = 0; }
         ++ai_reload_gen;
         if (full_timer_id != 0) { Source.remove (full_timer_id); full_timer_id = 0; }
-        if (full_buf != null) {
-            if (full_worker_busy) retired_bufs += (owned) full_buf;
-            else full_buf = null;
-        }
-        hq_buf = null;
+        bool any_w = (full_worker_busy || ai_worker_running);
+        if (full_buf != null) { if (any_w) retired_bufs += (owned) full_buf; else full_buf = null; }
+        if (hq_buf != null) { if (any_w) retired_bufs += (owned) hq_buf; else hq_buf = null; }
+        if (screen_buf != null) { if (any_w) retired_bufs += (owned) screen_buf; else screen_buf = null; }
         rendered_surface = null;
         roi_surface = null;
         before_surface = null;
@@ -450,9 +449,10 @@ public class DarkroomView : Box {
         if (full_timer_id != 0) { Source.remove (full_timer_id); full_timer_id = 0; }
         items = {};
         current_index = -1;
-        if (full_buf != null) { if (full_worker_busy) retired_bufs += (owned) full_buf; else full_buf = null; }
-        if (hq_buf != null) { if (full_worker_busy) retired_bufs += (owned) hq_buf; else hq_buf = null; }
-        screen_buf = null;
+        bool any_w2 = (full_worker_busy || ai_worker_running);
+        if (full_buf != null) { if (any_w2) retired_bufs += (owned) full_buf; else full_buf = null; }
+        if (hq_buf != null) { if (any_w2) retired_bufs += (owned) hq_buf; else hq_buf = null; }
+        if (screen_buf != null) { if (any_w2) retired_bufs += (owned) screen_buf; else screen_buf = null; }
         proxy_buf = null;
         active_render_buf = null;
         rendered_surface = null;
@@ -755,9 +755,11 @@ public class DarkroomView : Box {
         rendered_surface = null;
         roi_surface = null;
         before_surface = null;
-        if (full_buf != null) { if (full_worker_busy) retired_bufs += (owned) full_buf; else full_buf = null; }
-        if (hq_buf != null) { if (full_worker_busy) retired_bufs += (owned) hq_buf; else hq_buf = null; }
-        screen_buf = null; proxy_buf = null;
+        bool any_w3 = (full_worker_busy || ai_worker_running);
+        if (full_buf != null) { if (any_w3) retired_bufs += (owned) full_buf; else full_buf = null; }
+        if (hq_buf != null) { if (any_w3) retired_bufs += (owned) hq_buf; else hq_buf = null; }
+        if (screen_buf != null) { if (any_w3) retired_bufs += (owned) screen_buf; else screen_buf = null; }
+        proxy_buf = null;
         canvas.queue_draw ();
         it.sync_layers_to_params ();
         if (it.params.ai_denoise_mode == 2) {
@@ -1370,7 +1372,7 @@ public class DarkroomView : Box {
             }
             Idle.add (() => {
                 full_worker_busy = false;
-                if (retired_bufs.length > 0) retired_bufs = {};
+                if (!full_worker_busy && !ai_worker_running && retired_bufs.length > 0) retired_bufs = {};
                 if (ok_f && gen == bg_render_gen && current_index >= 0 && current_index < items.length) {
                     var fsurf = new Cairo.ImageSurface (Cairo.Format.ARGB32, fow, foh);
                     Memory.copy (fsurf.get_data (), fbgra, fow * foh * 4);
