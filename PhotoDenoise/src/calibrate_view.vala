@@ -1,6 +1,9 @@
 using Gtk;
 using Adw;
 
+[CCode (cname = "waitpid", cheader_filename = "sys/wait.h")]
+private extern int pd_waitpid (Pid pid, out int status, int options);
+
 namespace PhotoDenoise {
 
     private class RawCalFile : Object {
@@ -607,9 +610,9 @@ namespace PhotoDenoise {
                         Pid child_pid;
                         int std_out_fd;
                         int std_err_fd;
-                        Process.spawn_async_with_pipes (null, argv, null, SpawnFlags.SEARCH_PATH, null, out child_pid, null, out std_out_fd, out std_err_fd);
+                        Process.spawn_async_with_pipes (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.DO_NOT_REAP_CHILD, null, out child_pid, null, out std_out_fd, out std_err_fd);
                         var err_dis = new DataInputStream (new GLib.UnixInputStream (std_err_fd, true));
-                        new Thread<void*> ("pd-cal-stderr", () => {
+                        var err_thr = new Thread<void*> ("pd-cal-stderr", () => {
                             try {
                                 string? el = null;
                                 while ((el = err_dis.read_line (null)) != null) {
@@ -639,6 +642,9 @@ namespace PhotoDenoise {
                                 }
                             }
                         }
+                        err_thr.join ();
+                        int wait_status = 0;
+                        pd_waitpid (child_pid, out wait_status, 0);
                         Process.close_pid (child_pid);
                         FileUtils.unlink (manifest_path);
                         if (!FileUtils.test (out_onnx, FileTest.EXISTS)) res = -10;
