@@ -862,7 +862,7 @@ public class DarkroomView : Box {
         int ch = int.max (1, (int) Math.round (it.params.crop_h * fh));
         double mpx = (cw * (double) ch) / 1000000.0;
         crop_px_lbl.label = @"Output crop: $cw × $ch px (%.1f Mpx)".printf (mpx);
-        if (lbl_info_dims != null) lbl_info_dims.label = @"Sensor: $((int) fw) × $((int) fh) px\nOutput: $cw × $ch px (%.1f Mpx)".printf (mpx);
+        if (lbl_info_dims != null) lbl_info_dims.label = @"Sensor: $((int) Math.round (fw)) × $((int) Math.round (fh)) px\nOutput: $cw × $ch px (%.1f Mpx)".printf (mpx);
     }
 
     private double get_crop_base_aspect (uint idx) {
@@ -2328,7 +2328,7 @@ public class DarkroomView : Box {
         wheel.scroll.connect ((dx, dy) => {
             double d = (dy.abs () > dx.abs ()) ? -dy : dx;
             double wheel_step = step;
-            if (label != "Hue Center" && label != "Hue Width") {
+            if (label != "Hue Center" && label != "Hue Width" && label != "Exposure (EV)" && label != "Highlights" && label != "Shadows" && label != "Black Point") {
                 double target_step = (max - min) / 40.0;
                 double mult = double.max (1.0, Math.round (target_step / step));
                 wheel_step = mult * step;
