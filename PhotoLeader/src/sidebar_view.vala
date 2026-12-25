@@ -85,6 +85,30 @@ public class LibrarySidebarView : Box {
         }
     }
 
+    private static Gtk.SearchEntry? find_search_entry_recursive (Gtk.Widget root) {
+        if (root is Gtk.SearchEntry) return (Gtk.SearchEntry) root;
+        for (Gtk.Widget? ch = root.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+            var found = find_search_entry_recursive (ch);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static void attach_dropdown_autofocus (Gtk.DropDown dd) {
+        for (Gtk.Widget? ch = dd.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+            if (ch is Gtk.Popover) {
+                var pop = (Gtk.Popover) ch;
+                pop.map.connect (() => {
+                    Idle.add (() => {
+                        var se = find_search_entry_recursive (pop);
+                        if (se != null) se.grab_focus ();
+                        return false;
+                    });
+                });
+            }
+        }
+    }
+
     public LibrarySidebarView () {
         Object (orientation: Orientation.VERTICAL, spacing: 0);
         expanded_dirs = new HashTable<string, bool> (str_hash, str_equal);
@@ -359,6 +383,7 @@ public class LibrarySidebarView : Box {
         drop_tag.enable_search = true;
         drop_tag.search_match_mode = StringFilterMatchMode.SUBSTRING;
         drop_tag.expression = new PropertyExpression (typeof (StringObject), null, "string");
+        attach_dropdown_autofocus (drop_tag);
         drop_tag.notify["selected"].connect (() => {
             if (suppress_tag_notify) return;
             uint idx = drop_tag.selected;
@@ -381,6 +406,7 @@ public class LibrarySidebarView : Box {
         drop_tag2.enable_search = true;
         drop_tag2.search_match_mode = StringFilterMatchMode.SUBSTRING;
         drop_tag2.expression = new PropertyExpression (typeof (StringObject), null, "string");
+        attach_dropdown_autofocus (drop_tag2);
         drop_tag2.notify["selected"].connect (() => {
             if (suppress_tag_notify) return;
             uint idx = drop_tag2.selected;
