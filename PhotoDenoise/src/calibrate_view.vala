@@ -451,7 +451,7 @@ namespace PhotoDenoise {
                 if (py != "python3" && FileUtils.test (py, FileTest.EXISTS)) {
                     try {
                         string so, se; int st;
-                        Process.spawn_command_line_sync (@"\"$py\" -c \"import torch, rawpy, onnx; print(torch.cuda.is_available())\"", out so, out se, out st);
+                        Process.spawn_sync (null, { py, "-c", "import torch, rawpy, onnx; print(torch.cuda.is_available())" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
                         if (st == 0) {
                             bool cuda_ok = so.strip ().down () == "true";
                             if (has_gpu && !cuda_ok) label = "Upgrade AI Env to GPU (CUDA)";
@@ -480,11 +480,22 @@ namespace PhotoDenoise {
             DirUtils.create_with_parents (Path.get_dirname (venv_dir), 0755);
 
             new Thread<void*> ("setup-ai-venv", () => {
-                string cu_url = "https://pytorch.org";
-                string idx = has_gpu ? @"--index-url $cu_url" : "";
-                string cmd = @"rm -rf \"$venv_dir\" && python3 -m venv \"$venv_dir\" && \"$venv_dir/bin/pip\" install -q --upgrade pip && (\"$venv_dir/bin/pip\" install -q torch $idx || \"$venv_dir/bin/pip\" install -q torch) && \"$venv_dir/bin/pip\" install -q rawpy onnx onnxscript";
+                string pip_bin = Path.build_filename (venv_dir, "bin", "pip");
                 string so, se; int st = 0;
-                try { Process.spawn_command_line_sync (@"bash -c '$cmd'", out so, out se, out st); } catch { st = -1; }
+                try {
+                    Process.spawn_sync (null, { "rm", "-rf", venv_dir }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                    if (st == 0) Process.spawn_sync (null, { "python3", "-m", "venv", venv_dir }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                    if (st == 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "--upgrade", "pip" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                    if (st == 0) {
+                        if (has_gpu) {
+                            Process.spawn_sync (null, { pip_bin, "install", "-q", "torch", "--index-url", "https://pytorch.org" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                            if (st != 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "torch" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                        } else {
+                            Process.spawn_sync (null, { pip_bin, "install", "-q", "torch" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                        }
+                    }
+                    if (st == 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "rawpy", "onnx", "onnxscript" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                } catch { st = -1; }
 
                 Idle.add (() => {
                     progress_bar.fraction = 1.0;
@@ -589,14 +600,24 @@ namespace PhotoDenoise {
 
                     string py = get_venv_python ();
                     string script = find_train_script ();
-                    string cpu_flag = force_cpu ? "--cpu" : "";
-                    string cmd = @"\"$py\" \"$script\" --manifest \"$manifest_path\" --output \"$out_onnx\" --epochs 35 $cpu_flag 2>&1";
+                    string[] argv = { py, script, "--manifest", manifest_path, "--output", out_onnx, "--epochs", "35" };
+                    if (force_cpu) argv += "--cpu";
 
                     try {
                         Pid child_pid;
                         int std_out_fd;
-                        string[] argv = { "bash", "-c", cmd };
-                        Process.spawn_async_with_pipes (null, argv, null, SpawnFlags.SEARCH_PATH, null, out child_pid, null, out std_out_fd, null);
+                        int std_err_fd;
+                        Process.spawn_async_with_pipes (null, argv, null, SpawnFlags.SEARCH_PATH, null, out child_pid, null, out std_out_fd, out std_err_fd);
+                        var err_dis = new DataInputStream (new GLib.UnixInputStream (std_err_fd, true));
+                        new Thread<void*> ("pd-cal-stderr", () => {
+                            try {
+                                string? el = null;
+                                while ((el = err_dis.read_line (null)) != null) {
+                                    if (el.strip () != "") last_py_err = el.strip ();
+                                }
+                            } catch (Error e) {}
+                            return null;
+                        });
 
                         var dis = new DataInputStream (new GLib.UnixInputStream (std_out_fd, true));
                         string? line = null;
