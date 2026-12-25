@@ -866,9 +866,12 @@ public class ImportDialog : Adw.Window {
                     }
 
                     string dst_file = Path.build_filename (target_dir, resolved_base + ext);
+                    string low_e = ext.down ();
+                    bool is_raw_ext = (low_e == ".cr2" || low_e == ".cr3" || low_e == ".nef" || low_e == ".arw" || low_e == ".orf" || low_e == ".rw2" || low_e == ".raf" || low_e == ".dng" || low_e == ".pef" || low_e == ".srw");
                     try {
                         File.new_for_path (src_file).copy (File.new_for_path (dst_file), FileCopyFlags.NONE);
                         any_copied = true;
+                        if (is_raw_ext) write_import_xmp_metadata (group, dst_file);
                     } catch (Error e) {}
                 }
 
