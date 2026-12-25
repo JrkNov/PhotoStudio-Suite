@@ -26,6 +26,7 @@ public class LoupeView : Box {
     public signal void rating_updated (int index);
     public signal void delete_current_requested (int index);
     public signal void delete_unrated_requested ();
+    public signal void viewport_changed (int index, double vx, double vy, double vw, double vh);
 
     public LoupeView () {
         Object (orientation: Orientation.VERTICAL, spacing: 0);
@@ -326,6 +327,22 @@ public class LoupeView : Box {
         cr.get_source ().set_filter (zoom_level > 2.0 ? Cairo.Filter.NEAREST : Cairo.Filter.BILINEAR);
         cr.paint ();
         cr.restore ();
+
+        if (current_index >= 0 && current_index < pairs.length) {
+            if (zoom_level <= 1.005) {
+                viewport_changed (current_index, 0.0, 0.0, 1.0, 1.0);
+            } else {
+                double disp_w = w * zoom_level;
+                double disp_h = h * zoom_level;
+                double img_left = area_w / 2.0 + pan_x - disp_w / 2.0;
+                double img_top = area_h / 2.0 + pan_y - disp_h / 2.0;
+                double x0 = ((-img_left) / disp_w).clamp (0.0, 1.0);
+                double y0 = ((-img_top) / disp_h).clamp (0.0, 1.0);
+                double x1 = ((area_w - img_left) / disp_w).clamp (0.0, 1.0);
+                double y1 = ((area_h - img_top) / disp_h).clamp (0.0, 1.0);
+                viewport_changed (current_index, x0, y0, double.max (0.01, x1 - x0), double.max (0.01, y1 - y0));
+            }
+        }
     }
 
     public bool handle_key_event (uint keyval, Gdk.ModifierType state) {

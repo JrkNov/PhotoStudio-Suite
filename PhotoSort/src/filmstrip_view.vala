@@ -19,6 +19,10 @@ public class FilmstripView : Box {
     private uint load_generation = 0;
     private string cache_base_dir;
     private bool suppress_select_signal = false;
+    private double vp_x = 0.0;
+    private double vp_y = 0.0;
+    private double vp_w = 1.0;
+    private double vp_h = 1.0;
 
     public signal void selection_changed (int index);
     public signal void folder_loaded (PhotoPair[] all_pairs);
@@ -108,6 +112,15 @@ public class FilmstripView : Box {
         vadj.set_value (target_val);
     }
 
+
+    public void update_viewport_rect (int idx, double x, double y, double w, double h) {
+        if (idx != selected_index) return;
+        if (Math.fabs (vp_x - x) < 0.002 && Math.fabs (vp_y - y) < 0.002 && Math.fabs (vp_w - w) < 0.002 && Math.fabs (vp_h - h) < 0.002) return;
+        vp_x = x; vp_y = y; vp_w = w; vp_h = h;
+        if (idx >= 0 && idx < pairs.length && pairs[idx].thumb_overlay != null) {
+            pairs[idx].thumb_overlay.queue_draw ();
+        }
+    }
 
     public void refresh_item_visuals (int idx) {
         if (idx >= 0 && idx < pairs.length) {
@@ -302,11 +315,46 @@ public class FilmstripView : Box {
         overlay.set_child (pic);
 
         var stars_area = new DrawingArea ();
-        stars_area.height_request = 28;
-        stars_area.valign = Align.END;
+        stars_area.hexpand = true;
+        stars_area.vexpand = true;
         stars_area.can_target = false;
         stars_area.set_draw_func ((area, cr, w, h) => {
-            draw_stars_badge (cr, w, h, p.rating);
+            bool is_sel = (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p);
+            if (is_sel && (vp_w < 0.995 || vp_h < 0.995) && p.width > 0 && p.height > 0) {
+                double ir = (double) p.width / (double) p.height;
+                double ar = (double) w / (double) h;
+                double iw = (ir > ar) ? (double) w : (double) h * ir;
+                double ih = (ir > ar) ? (double) w / ir : (double) h;
+                double ix = ((double) w - iw) / 2.0;
+                double iy = ((double) h - ih) / 2.0;
+
+                double rx = ix + vp_x * iw;
+                double ry = iy + vp_y * ih;
+                double rw = vp_w * iw;
+                double rh = vp_h * ih;
+
+                cr.save ();
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.52);
+                cr.rectangle (ix, iy, iw, ih);
+                cr.rectangle (rx, ry, rw, rh);
+                cr.set_fill_rule (Cairo.FillRule.EVEN_ODD);
+                cr.fill ();
+
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.85);
+                cr.set_line_width (2.4);
+                cr.rectangle (rx, ry, rw, rh);
+                cr.stroke ();
+
+                cr.set_source_rgba (0.95, 0.95, 0.95, 0.95);
+                cr.set_line_width (1.2);
+                cr.rectangle (rx, ry, rw, rh);
+                cr.stroke ();
+                cr.restore ();
+            }
+            cr.save ();
+            cr.translate (0.0, (double) h - 28.0);
+            draw_stars_badge (cr, w, 28, p.rating);
+            cr.restore ();
         });
         overlay.add_overlay (stars_area);
         p.thumb_overlay = stars_area;

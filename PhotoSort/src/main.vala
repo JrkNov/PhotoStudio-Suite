@@ -143,6 +143,10 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
             filmstrip_view.refresh_item_visuals (idx);
         });
 
+        loupe_view.viewport_changed.connect ((idx, vx, vy, vw, vh) => {
+            filmstrip_view.update_viewport_rect (idx, vx, vy, vw, vh);
+        });
+
         // AUDIT NOTE: Confirmation dialog is intentionally omitted for Del and Shift+Del
         // because rapid, uninterrupted single-keystroke elimination culling is the core purpose
         // of PhotoSort, and all files are safely moved to the system Trash (never unlinked).
