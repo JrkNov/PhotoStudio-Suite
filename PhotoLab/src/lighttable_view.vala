@@ -442,8 +442,29 @@ public class LighttableView : Box {
                 Gdk.Pixbuf? pb = null;
                 if (it.thumb_texture == null) {
                     string cp = it.get_cached_thumb_path ();
-                    if (FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS) && FileUtils.test (cp, FileTest.EXISTS)) {
-                        try { pb = new Gdk.Pixbuf.from_file (cp); } catch (Error e) {}
+                    if (FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS)) {
+                        if (FileUtils.test (cp, FileTest.EXISTS)) {
+                            try { pb = new Gdk.Pixbuf.from_file (cp); } catch (Error e) {}
+                        }
+                        if (pb == null) {
+                            it.sync_layers_to_params ();
+                            PhotoLabEngine.Params ep = it.params;
+                            var sbuf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, 360, it.resolve_effective_orientation (), ref ep, false);
+                            if (sbuf != null) {
+                                int sw = sbuf.get_width (), sh = sbuf.get_height (), ow = 0, oh = 0;
+                                uint8[] bgra = new uint8[sw * sh * 4];
+                                if (sbuf.process_to_bgra (ref ep, bgra, out ow, out oh) && ow > 0 && oh > 0) {
+                                    pb = new Gdk.Pixbuf (Gdk.Colorspace.RGB, false, 8, ow, oh);
+                                    unowned uint8[] dst = pb.get_pixels ();
+                                    int rs = pb.rowstride;
+                                    for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) {
+                                        int si = (y * ow + x) * 4, di = y * rs + x * 3;
+                                        dst[di] = bgra[si + 2]; dst[di + 1] = bgra[si + 1]; dst[di + 2] = bgra[si];
+                                    }
+                                    try { pb.save (cp, "jpeg", "quality", "85"); } catch (Error e) {}
+                                }
+                            }
+                        }
                     } else if (!it.is_raw) {
                         try {
                             pb = new Gdk.Pixbuf.from_file_at_scale (it.file_path, 640, 480, true);

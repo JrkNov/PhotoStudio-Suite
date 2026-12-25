@@ -868,8 +868,12 @@ public class DarkroomView : Box {
 
     private void get_real_image_dims (out double out_w, out double out_h) {
         if (full_buf != null) {
-            real_sensor_w = full_buf.get_width ();
-            real_sensor_h = full_buf.get_height ();
+            int fw_b = full_buf.get_width ();
+            int fh_b = full_buf.get_height ();
+            if ((fw_b & 1) == 1) fw_b++;
+            if ((fh_b & 1) == 1) fh_b++;
+            real_sensor_w = fw_b;
+            real_sensor_h = fh_b;
         }
         if (real_sensor_w > 0 && real_sensor_h > 0) {
             out_w = (double) real_sensor_w;
@@ -1382,7 +1386,8 @@ public class DarkroomView : Box {
         if (sn == null) return;
         in_undo = true; var it = items[current_index]; it.params = sn.p; it.extra_layers = sn.l;
         it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
-        rebuild_module_panels (); rerender_preview (); in_undo = false; refresh_history_ui ();
+        rebuild_module_panels (); in_undo = false; refresh_history_ui ();
+        if (full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
     }
     private void schedule_live_update (LabItem it) {
         if (!in_undo) {
@@ -2558,8 +2563,6 @@ public class DarkroomView : Box {
             } else {
                 active_module_title = "";
             }
-            side_box.queue_resize ();
-            side_scroll.queue_draw ();
         });
 
         hbox.append (chk);
@@ -2635,7 +2638,7 @@ public class DarkroomView : Box {
         active_mask_module = 100 + auto_expand_layer_idx;
         it.is_edited = true; it.save_sidecar ();
         rebuild_module_panels ();
-        rerender_preview ();
+        if (full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
     }
 
     private void remove_extra_instance (LabItem it, int idx) {
@@ -2896,7 +2899,8 @@ public class DarkroomView : Box {
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
             set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
             if (m.type == 3) toggle_exclusive_mask_eye (mod_id, true);
-            refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview ();
+            refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar ();
+            if (full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
         });
         chk_p.toggled.connect (() => { if (!updating_ui) { m = get_mask_by_id (items[current_index], mod_id); m.param_enabled = chk_p.active; if (!m.param_enabled && m.type == 4) m.type = 0; box_p.visible = m.param_enabled; sub.visible = (m.type != 0 || m.param_enabled); active_mask_module = sub.visible ? mod_id : 0; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
         drop_c.notify["selected"].connect (() => { if (!updating_ui) { m.combine_mode = (int) drop_c.selected; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); items[current_index].is_edited = true; items[current_index].save_sidecar (); rerender_preview (); } });
