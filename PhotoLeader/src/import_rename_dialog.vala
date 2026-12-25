@@ -73,11 +73,16 @@ public class RenameEngine : Object {
         try {
             var meta = new GExiv2.Metadata ();
             meta.open_path (path);
-            return meta.try_get_tag_string ("Exif.Photo.DateTimeOriginal")
-                ?? meta.try_get_tag_string ("Exif.Image.DateTime") ?? "";
-        } catch (Error e) {
-            return "";
-        }
+            string? dt = meta.try_get_tag_string ("Exif.Photo.DateTimeOriginal")
+                ?? meta.try_get_tag_string ("Exif.Image.DateTime");
+            if (dt != null && dt.length >= 10) return dt;
+        } catch (Error e) {}
+        try {
+            string so = "", se = ""; int st = 0;
+            Process.spawn_sync (null, { "exiv2", "-g", "Exif.Photo.DateTimeOriginal", "-Pv", path }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+            if (st == 0 && so.strip ().length >= 10) return so.strip ();
+        } catch (Error e2) {}
+        return "";
     }
 }
 
@@ -619,6 +624,43 @@ public class ImportDialog : Adw.Window {
                 }
             } catch (Error e) {}
         });
+    }
+
+    private static void write_import_xmp_metadata (string[] src_files, string dst_raw_path) {
+        int dot = dst_raw_path.last_index_of_char ('.');
+        if (dot <= 0) return;
+        string xmp_path = dst_raw_path.substring (0, dot) + ".xmp";
+        if (!FileUtils.test (xmp_path, FileTest.EXISTS)) {
+            string min_xmp = "<?xpacket begin=\"\ufeff\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://w3.org\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://adobe.com\" xmlns:exif=\"http://adobe.com\" xmlns:tiff=\"http://adobe.com\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
+            try { FileUtils.set_contents (xmp_path, min_xmp); } catch (Error e) { return; }
+        }
+        try {
+            var xm = new GExiv2.Metadata ();
+            xm.open_path (xmp_path);
+            bool got_gps = false;
+            string[] tags = { "Exif.Photo.DateTimeOriginal", "Exif.Image.Model", "Exif.Photo.LensModel", "Exif.Photo.ExposureTime", "Exif.Photo.FNumber", "Exif.Photo.ISOSpeedRatings", "Exif.Photo.FocalLength" };
+            foreach (string sf in src_files) {
+                try {
+                    var sm = new GExiv2.Metadata ();
+                    sm.open_path (sf);
+                    foreach (string t in tags) {
+                        string? cur = xm.try_get_tag_string (t);
+                        if (cur == null || cur == "") {
+                            string? val = sm.try_get_tag_string (t);
+                            if (val != null && val != "") xm.try_set_tag_string (t, val);
+                        }
+                    }
+                    if (!got_gps) {
+                        double lon = 0, lat = 0, alt = 0;
+                        if (sm.get_gps_info (out lon, out lat, out alt) && (Math.fabs (lon) > 1e-6 || Math.fabs (lat) > 1e-6)) {
+                            xm.set_gps_info (lon, lat, alt);
+                            got_gps = true;
+                        }
+                    }
+                } catch (Error e2) {}
+            }
+            xm.save_file (xmp_path);
+        } catch (Error e1) {}
     }
 
     private void run_import () {
