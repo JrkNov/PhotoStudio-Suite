@@ -2179,7 +2179,7 @@ public class DarkroomView : Box {
             }
         }
         if (target_card == null) return;
-        Timeout.add (35, () => {
+        Idle.add (() => {
             if (side_scroll == null || target_card == null) return false;
             Graphene.Rect bounds = Graphene.Rect.zero ();
             if (target_card.compute_bounds (side_box, out bounds)) {
@@ -2278,7 +2278,7 @@ public class DarkroomView : Box {
                     anchor_screen_y = -1.0;
                 }
                 active_module_title = title;
-                if (mask_mod_id != active_mask_module) {
+                if (active_mask_module != 0 && mask_mod_id != active_mask_module) {
                     toggle_exclusive_mask_eye (0, false);
                 }
                 rev_ref.visible = true;
@@ -2706,15 +2706,18 @@ public class DarkroomView : Box {
     private void toggle_exclusive_mask_eye (int mod_id, bool show) {
         if (current_index < 0 || current_index >= items.length) return;
         var it = items[current_index];
+        bool changed = false;
         int[] base_ids = { 1, 2, 3, 4, 5, 6 };
         foreach (int bid in base_ids) {
             var bm = get_mask_by_id (it, bid);
-            bm._show_mask = (show && bid == mod_id) ? 1 : 0;
+            int nv = (show && bid == mod_id) ? 1 : 0;
+            if (bm._show_mask != nv) { bm._show_mask = nv; changed = true; }
             set_mask_for_module (it, bid, bm);
         }
         for (int ei = 0; ei < it.extra_layers.length; ei++) {
             int eid = 100 + ei;
-            it.extra_layers[ei].mask._show_mask = (show && eid == mod_id) ? 1 : 0;
+            int nv = (show && eid == mod_id) ? 1 : 0;
+            if (it.extra_layers[ei].mask._show_mask != nv) { it.extra_layers[ei].mask._show_mask = nv; changed = true; }
         }
         updating_ui = true;
         for (int i = 0; i < all_mask_eye_ids.length; i++) {
@@ -2722,9 +2725,15 @@ public class DarkroomView : Box {
         }
         updating_ui = false;
         active_mask_module = show ? mod_id : 0;
-        rerender_preview ();
-        if (!show && rendered_surface != null && !btn_clip.active && !btn_before.active) {
-            sync_item_live_thumb (it, rendered_surface);
+        if (!changed) {
+            canvas.queue_draw ();
+            return;
+        }
+        if (full_buf != null && !crop_overlay_active) {
+            ++bg_render_gen;
+            trigger_full_res_worker ();
+        } else {
+            rerender_preview ();
         }
     }
 
