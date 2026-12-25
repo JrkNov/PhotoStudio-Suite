@@ -10,7 +10,14 @@ public class DarkroomView : Box {
     private ToggleButton btn_clip;
     private ToggleButton btn_before;
     private ToggleButton btn_filmstrip;
+    private ToggleButton btn_left_panel;
     private ToggleButton btn_panel;
+    private Box left_col;
+    private DrawingArea nav_area;
+    private Label lbl_info_gear;
+    private Label lbl_info_exif;
+    private Label lbl_info_dims;
+    private int active_thumb_saves = 0;
     private DrawingArea canvas;
     private ProgressBar busy_bar;
     private Gtk.Spinner busy_spinner;
@@ -146,6 +153,13 @@ public class DarkroomView : Box {
         var btn_fit = new Button.with_label ("Fit (X)");
         btn_fit.focusable = false;
         btn_fit.clicked.connect (() => reset_view ());
+
+        btn_left_panel = new ToggleButton.with_label ("Navigator (L)");
+        btn_left_panel.focusable = false;
+        btn_left_panel.active = true;
+        btn_left_panel.tooltip_text = "Show / hide left Navigator & Info panel (L)";
+        btn_left_panel.toggled.connect (() => { if (left_col != null) left_col.visible = btn_left_panel.active; });
+        top_bar.append (btn_left_panel);
 
         btn_filmstrip = new ToggleButton.with_label ("Filmstrip (F)");
         btn_filmstrip.focusable = false;
@@ -406,6 +420,130 @@ public class DarkroomView : Box {
         filmstrip_revealer.set_child (filmstrip_scroll);
         center_vbox.append (filmstrip_revealer);
 
+        left_col = new Box (Orientation.VERTICAL, 8);
+        left_col.width_request = 256;
+        left_col.hexpand = false;
+        left_col.margin_top = 8;
+        left_col.margin_bottom = 8;
+        left_col.margin_start = 8;
+        left_col.margin_end = 8;
+
+        nav_area = new DrawingArea ();
+        nav_area.width_request = 240;
+        nav_area.height_request = 164;
+        nav_area.hexpand = false;
+        nav_area.set_draw_func ((area, cr, w, h) => {
+            cr.set_source_rgb (0.10, 0.10, 0.11);
+            cr.paint ();
+            var surf = btn_before.active ? before_surface : rendered_surface;
+            if (nav_area != null) nav_area.queue_draw ();
+        if (surf == null) return;
+            double sw = (double) surf.get_width ();
+            double sh = (double) surf.get_height ();
+            if (sw <= 0.0 || sh <= 0.0) return;
+            double sc = double.min ((double) w / sw, (double) h / sh);
+            double dw = sw * sc, dh = sh * sc;
+            double dx = ((double) w - dw) * 0.5, dy = ((double) h - dh) * 0.5;
+            cr.save ();
+            cr.translate (dx, dy);
+            cr.scale (sc, sc);
+            cr.set_source_surface (surf, 0.0, 0.0);
+            cr.get_source ().set_filter (Cairo.Filter.BILINEAR);
+            cr.paint ();
+            cr.restore ();
+
+            if (zoom_level > 1.02) {
+                double cw = (double) canvas.get_width ();
+                double ch = (double) canvas.get_height ();
+                double fit = double.min (cw / sw, ch / sh);
+                double disp_w = sw * fit * zoom_level;
+                double disp_h = sh * fit * zoom_level;
+                double img_l = cw * 0.5 + pan_x - disp_w * 0.5;
+                double img_t = ch * 0.5 + pan_y - disp_h * 0.5;
+                double vx0 = ((-img_l) / disp_w).clamp (0.0, 1.0);
+                double vy0 = ((-img_t) / disp_h).clamp (0.0, 1.0);
+                double vx1 = ((cw - img_l) / disp_w).clamp (0.0, 1.0);
+                double vy1 = ((ch - img_t) / disp_h).clamp (0.0, 1.0);
+                double rx = dx + vx0 * dw, ry = dy + vy0 * dh;
+                double rw = double.max (4.0, (vx1 - vx0) * dw), rh = double.max (4.0, (vy1 - vy0) * dh);
+
+                cr.save ();
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.52);
+                cr.rectangle (dx, dy, dw, dh);
+                cr.rectangle (rx, ry, rw, rh);
+                cr.set_fill_rule (Cairo.FillRule.EVEN_ODD);
+                cr.fill ();
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.85);
+                cr.set_line_width (2.4);
+                cr.rectangle (rx, ry, rw, rh);
+                cr.stroke ();
+                cr.set_source_rgba (0.96, 0.96, 0.98, 0.95);
+                cr.set_line_width (1.2);
+                cr.rectangle (rx, ry, rw, rh);
+                cr.stroke ();
+                cr.restore ();
+            }
+        });
+
+        void steer_nav (double mx, double my) {
+            var surf = btn_before.active ? before_surface : rendered_surface;
+            if (surf == null || zoom_level <= 1.02) return;
+            double sw = (double) surf.get_width (), sh = (double) surf.get_height ();
+            double w = (double) nav_area.get_width (), h = (double) nav_area.get_height ();
+            double sc = double.min (w / sw, h / sh);
+            double dw = sw * sc, dh = sh * sc;
+            double dx = (w - dw) * 0.5, dy = (h - dh) * 0.5;
+            pan_to_normalized_center ((mx - dx) / dw, (my - dy) / dh);
+        }
+        var nav_clk = new GestureClick ();
+        nav_clk.button = 1;
+        nav_clk.pressed.connect ((n, x, y) => steer_nav (x, y));
+        nav_area.add_controller (nav_clk);
+        var nav_drg = new GestureDrag ();
+        nav_drg.button = 1;
+        double nsx = 0.0, nsy = 0.0;
+        nav_drg.drag_begin.connect ((x, y) => { nsx = x; nsy = y; steer_nav (x, y); });
+        nav_drg.drag_update.connect ((ox, oy) => steer_nav (nsx + ox, nsy + oy));
+        nav_area.add_controller (nav_drg);
+
+        var info_card = new Box (Orientation.VERTICAL, 5);
+        info_card.add_css_class ("card");
+        var info_pad = new Box (Orientation.VERTICAL, 4);
+        info_pad.margin_top = 8; info_pad.margin_bottom = 8;
+        info_pad.margin_start = 10; info_pad.margin_end = 10;
+        var lbl_ih = new Label ("<b>Image &amp; Crop Info</b>");
+        lbl_ih.use_markup = true; lbl_ih.xalign = 0.0f;
+        lbl_info_gear = new Label ("—");
+        lbl_info_gear.xalign = 0.0f; lbl_info_gear.wrap = true; lbl_info_gear.add_css_class ("caption");
+        lbl_info_exif = new Label ("—");
+        lbl_info_exif.xalign = 0.0f; lbl_info_exif.wrap = true; lbl_info_exif.add_css_class ("caption"); lbl_info_exif.add_css_class ("dim-label");
+        lbl_info_dims = new Label ("—");
+        lbl_info_dims.xalign = 0.0f; lbl_info_dims.wrap = true; lbl_info_dims.add_css_class ("caption"); lbl_info_dims.add_css_class ("numeric");
+        info_pad.append (lbl_ih); info_pad.append (lbl_info_gear); info_pad.append (lbl_info_exif); info_pad.append (lbl_info_dims);
+        info_card.append (info_pad);
+
+        var qa_card = new Box (Orientation.VERTICAL, 5);
+        qa_card.add_css_class ("card");
+        var qa_pad = new Box (Orientation.VERTICAL, 6);
+        qa_pad.margin_top = 8; qa_pad.margin_bottom = 8;
+        qa_pad.margin_start = 10; qa_pad.margin_end = 10;
+        var lbl_qh = new Label ("<b>Quick Style Transfer</b>");
+        lbl_qh.use_markup = true; lbl_qh.xalign = 0.0f;
+        var btn_sc = new Button.with_label ("Selective Copy…");
+        btn_sc.tooltip_text = "Copy selected modules (Ctrl+Shift+C)";
+        btn_sc.clicked.connect (() => selective_copy_modules ());
+        var btn_sp = new Button.with_label ("Selective Paste…");
+        btn_sp.tooltip_text = "Paste selected modules (Ctrl+Shift+V)";
+        btn_sp.clicked.connect (() => selective_paste_modules ());
+        qa_pad.append (lbl_qh); qa_pad.append (btn_sc); qa_pad.append (btn_sp);
+        qa_card.append (qa_pad);
+
+        left_col.append (nav_area);
+        left_col.append (info_card);
+        left_col.append (qa_card);
+
+        main_hbox.append (left_col);
+        main_hbox.append (new Separator (Orientation.VERTICAL));
         main_hbox.append (center_vbox);
         main_hbox.append (new Separator (Orientation.VERTICAL));
         main_hbox.append (right_col);
@@ -646,7 +784,7 @@ public class DarkroomView : Box {
                 PhotoLabEngine.ImageBuffer? hqb = null;
                 PhotoLabEngine.ImageBuffer? scb = null;
                 if (fb != null && my_ai_gen == ai_reload_gen && gn == load_gen) {
-                    hqb = fb.downsample (2560);
+                    hqb = fb.downsample (1920);
                     scb = fb.downsample (1600);
                 }
                 Idle.add (() => {
@@ -710,6 +848,7 @@ public class DarkroomView : Box {
         int ch = int.max (1, (int) Math.round (it.params.crop_h * fh));
         double mpx = (cw * (double) ch) / 1000000.0;
         crop_px_lbl.label = @"Output crop: $cw × $ch px (%.1f Mpx)".printf (mpx);
+        if (lbl_info_dims != null) lbl_info_dims.label = @"Sensor: $((int) fw) × $((int) fh) px\nOutput: $cw × $ch px (%.1f Mpx)".printf (mpx);
     }
 
     private double get_crop_base_aspect (uint idx) {
@@ -744,6 +883,11 @@ public class DarkroomView : Box {
         }
         string exif_str = format_exif_summary (it.file_path);
         lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (it.file_name))</b>$exif_str");
+        if (lbl_info_gear != null && lbl_info_exif != null) {
+            string[] lines = it.exif_tooltip.split ("\n");
+            lbl_info_gear.label = (lines.length >= 3) ? lines[2] : it.file_name;
+            lbl_info_exif.label = (lines.length >= 2) ? lines[1] : "";
+        }
         if (dr_rating_widget != null) { dr_rating_widget.rating = it.rating; dr_rating_widget.queue_draw (); }
 
         int eff_orient = it.resolve_effective_orientation ();
@@ -829,7 +973,7 @@ public class DarkroomView : Box {
                         PhotoLabEngine.ImageBuffer? scb = null;
                         if (fb != null && my_gen == load_gen) {
                             if (load_p.ai_denoise_mode == 2) PhotoLabEngine.set_ai_progress (0.95f);
-                            hqb = fb.downsample (2560);
+                            hqb = fb.downsample (1920);
                             if (load_p.ai_denoise_mode == 2) {
                                 PhotoLabEngine.set_ai_progress (0.98f);
                                 scb = fb.downsample (1600);
@@ -905,6 +1049,24 @@ public class DarkroomView : Box {
 
 
 
+
+    private void pan_to_normalized_center (double cx, double cy) {
+        if (rendered_surface == null || zoom_level <= 1.02) return;
+        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
+        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
+        double cw = (double) canvas.get_width ();
+        double ch = (double) canvas.get_height ();
+        if (iw <= 0.0 || ih <= 0.0 || cw <= 0.0 || ch <= 0.0) return;
+        double fit = double.min (cw / iw, ch / ih);
+        double scale = fit * zoom_level;
+        pan_x = (0.5 - cx.clamp (0.0, 1.0)) * (iw * scale);
+        pan_y = (0.5 - cy.clamp (0.0, 1.0)) * (ih * scale);
+        drag_last_x = pan_x;
+        drag_last_y = pan_y;
+        clamp_pan ();
+        canvas.queue_draw ();
+        if (nav_area != null) nav_area.queue_draw ();
+    }
 
     private void clamp_pan () {
         if (rendered_surface == null) return;
@@ -1215,11 +1377,15 @@ public class DarkroomView : Box {
                 break;
             }
         }
-        string cpath = it.get_cached_thumb_path ();
-        new Thread<void*> ("pl-save-thumb", () => {
-            try { tex.save_to_png (cpath); } catch (Error e) {}
-            return null;
-        });
+        if (AtomicInt.get (ref active_thumb_saves) < 2) {
+            AtomicInt.inc (ref active_thumb_saves);
+            string cpath = it.get_cached_thumb_path ();
+            new Thread<void*> ("pl-save-thumb", () => {
+                try { tex.save_to_png (cpath); } catch (Error e) {}
+                AtomicInt.dec_and_test (ref active_thumb_saves);
+                return null;
+            });
+        }
     }
 
     private void selective_copy_modules () {
@@ -2071,6 +2237,7 @@ public class DarkroomView : Box {
         if (keyval == Gdk.Key.o || keyval == Gdk.Key.O) { btn_clip.active = !btn_clip.active; return true; }
         if (keyval == Gdk.Key.x || keyval == Gdk.Key.X) { reset_view (); return true; }
         if (keyval == Gdk.Key.d || keyval == Gdk.Key.D) { btn_panel.active = !btn_panel.active; return true; }
+        if (keyval == Gdk.Key.l || keyval == Gdk.Key.L) { btn_left_panel.active = !btn_left_panel.active; return true; }
         if (keyval == Gdk.Key.f || keyval == Gdk.Key.F) { btn_filmstrip.active = !btn_filmstrip.active; return true; }
         if ((keyval == Gdk.Key.backslash || keyval == Gdk.Key.dead_diaeresis || keyval == Gdk.Key.apostrophe || keyval == Gdk.Key.b || keyval == Gdk.Key.B)) { btn_before.active = !btn_before.active; return true; }
         if (keyval == Gdk.Key.space || keyval == Gdk.Key.Page_Down) {
