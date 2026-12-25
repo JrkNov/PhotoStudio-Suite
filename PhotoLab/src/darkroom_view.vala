@@ -17,6 +17,7 @@ public class DarkroomView : Box {
     private Label lbl_info_gear;
     private Label lbl_info_exif;
     private Label lbl_info_dims;
+    private Box history_list_box;
     private int active_thumb_saves = 0;
     private DrawingArea canvas;
     private ProgressBar busy_bar;
@@ -76,7 +77,7 @@ public class DarkroomView : Box {
     private CheckButton? current_module_chk = null;
     private GenericArray<Revealer> all_module_revealers = new GenericArray<Revealer> ();
     private GenericArray<Image> all_module_arrows = new GenericArray<Image> ();
-    private struct UndoSnap { public PhotoLabEngine.Params p; public PhotoLabEngine.ExtraLayer[] l; }
+    private struct UndoSnap { public string label; public PhotoLabEngine.Params p; public PhotoLabEngine.ExtraLayer[] l; }
     private GenericArray<UndoSnap?> undo_stack = new GenericArray<UndoSnap?> ();
     private int undo_idx = -1;
     private bool in_undo = false;
@@ -507,6 +508,13 @@ public class DarkroomView : Box {
         nav_drg.drag_begin.connect ((x, y) => { nsx = x; nsy = y; steer_nav (x, y); });
         nav_drg.drag_update.connect ((ox, oy) => steer_nav (nsx + ox, nsy + oy));
         nav_area.add_controller (nav_drg);
+        var nav_scr = new EventControllerScroll (EventControllerScrollFlags.VERTICAL);
+        nav_scr.scroll.connect ((dx, dy) => {
+            if (rendered_surface == null) return false;
+            step_zoom_at (canvas.get_width () * 0.5, canvas.get_height () * 0.5, dy < 0);
+            return true;
+        });
+        nav_area.add_controller (nav_scr);
 
         var info_card = new Box (Orientation.VERTICAL, 5);
         info_card.add_css_class ("card");
@@ -540,9 +548,27 @@ public class DarkroomView : Box {
         qa_pad.append (lbl_qh); qa_pad.append (btn_sc); qa_pad.append (btn_sp);
         qa_card.append (qa_pad);
 
+        var hist_card = new Box (Orientation.VERTICAL, 5);
+        hist_card.add_css_class ("card");
+        hist_card.vexpand = true;
+        var hist_pad = new Box (Orientation.VERTICAL, 6);
+        hist_pad.margin_top = 8; hist_pad.margin_bottom = 8;
+        hist_pad.margin_start = 10; hist_pad.margin_end = 10;
+        var lbl_hh = new Label ("<b>Edit History</b>");
+        lbl_hh.use_markup = true; lbl_hh.xalign = 0.0f;
+        var hist_scroll = new ScrolledWindow ();
+        hist_scroll.vexpand = true;
+        hist_scroll.set_policy (PolicyType.NEVER, PolicyType.AUTOMATIC);
+        history_list_box = new Box (Orientation.VERTICAL, 3);
+        hist_scroll.set_child (history_list_box);
+        hist_pad.append (lbl_hh);
+        hist_pad.append (hist_scroll);
+        hist_card.append (hist_pad);
+
         left_col.append (nav_area);
         left_col.append (info_card);
         left_col.append (qa_card);
+        left_col.append (hist_card);
 
         main_hbox.append (left_col);
         main_hbox.append (new Separator (Orientation.VERTICAL));
@@ -1026,6 +1052,7 @@ public class DarkroomView : Box {
             return false;
         });
         rebuild_module_panels ();
+        refresh_history_ui ();
         if (filmstrip_revealer.reveal_child) { rebuild_filmstrip (); scroll_filmstrip_to_current (); }
         canvas.grab_focus ();
         if (last_panel_scroll > 0.0 && side_scroll != null) side_scroll.vadjustment.value = last_panel_scroll;
@@ -1303,6 +1330,41 @@ public class DarkroomView : Box {
         }
     }
 
+    private void refresh_history_ui () {
+        if (history_list_box == null) return;
+        Widget? ch = history_list_box.get_first_child ();
+        while (ch != null) { var nx = ch.get_next_sibling (); history_list_box.remove (ch); ch = nx; }
+        if (undo_idx != current_index || undo_stack.length == 0) {
+            var empty = new Label ("No steps recorded yet");
+            empty.xalign = 0.0f; empty.add_css_class ("caption"); empty.add_css_class ("dim-label");
+            history_list_box.append (empty);
+            return;
+        }
+        for (int i = undo_stack.length - 1; i >= 0; i--) {
+            int step_i = i;
+            var sn = undo_stack[i];
+            if (sn == null) continue;
+            string title = (sn.label != "") ? sn.label : @"Step $(i + 1)";
+            var b = new Button.with_label (@"$(i + 1). $title");
+            b.add_css_class ("flat");
+            ((Label) b.get_child ()).xalign = 0.0f;
+            b.clicked.connect (() => {
+                if (current_index < 0 || undo_idx != current_index || step_i >= undo_stack.length) return;
+                var target = undo_stack[step_i];
+                if (target == null) return;
+                undo_stack.remove_range (step_i, undo_stack.length - step_i);
+                in_undo = true;
+                var it = items[current_index];
+                it.params = target.p; it.extra_layers = target.l;
+                it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
+                rebuild_module_panels (); rerender_preview ();
+                in_undo = false;
+                refresh_history_ui ();
+            });
+            history_list_box.append (b);
+        }
+    }
+
     private void push_undo (LabItem it) {
         if (in_undo) return;
         if (undo_idx != current_index) { undo_stack.remove_range (0, undo_stack.length); undo_idx = current_index; }
@@ -1310,7 +1372,9 @@ public class DarkroomView : Box {
         PhotoLabEngine.ExtraLayer[] lc = new PhotoLabEngine.ExtraLayer[it.extra_layers.length];
         for (int i = 0; i < it.extra_layers.length; i++) lc[i] = it.extra_layers[i];
         if (undo_stack.length >= 25) undo_stack.remove_index (0);
-        undo_stack.add (UndoSnap () { p = it.params, l = (owned) lc });
+        string lbl = (current_slider_key != "") ? current_slider_key : "Adjustment";
+        undo_stack.add (UndoSnap () { label = lbl, p = it.params, l = (owned) lc });
+        refresh_history_ui ();
     }
     private void do_undo () {
         if (current_index < 0 || undo_idx != current_index || undo_stack.length == 0) return;
@@ -1318,7 +1382,7 @@ public class DarkroomView : Box {
         if (sn == null) return;
         in_undo = true; var it = items[current_index]; it.params = sn.p; it.extra_layers = sn.l;
         it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
-        rebuild_module_panels (); rerender_preview (); in_undo = false;
+        rebuild_module_panels (); rerender_preview (); in_undo = false; refresh_history_ui ();
     }
     private void schedule_live_update (LabItem it) {
         if (!in_undo) {
