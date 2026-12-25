@@ -424,7 +424,7 @@ public class DarkroomView : Box {
         center_vbox.append (filmstrip_revealer);
 
         left_col = new Box (Orientation.VERTICAL, 8);
-        left_col.width_request = 308;
+        left_col.width_request = 368;
         left_col.hexpand = false;
         left_col.margin_top = 8;
         left_col.margin_bottom = 8;
@@ -432,8 +432,8 @@ public class DarkroomView : Box {
         left_col.margin_end = 8;
 
         nav_area = new DrawingArea ();
-        nav_area.width_request = 292;
-        nav_area.height_request = 196;
+        nav_area.width_request = 352;
+        nav_area.height_request = 236;
         nav_area.hexpand = false;
         nav_area.set_draw_func ((area, cr, w, h) => {
             cr.set_source_rgb (0.10, 0.10, 0.11);
@@ -566,7 +566,19 @@ public class DarkroomView : Box {
         return (current_index >= 0 && current_index < items.length) ? items[current_index].file_path : null;
     }
 
+    private void flush_pending_sidecar () {
+        if (save_timer_id != 0) {
+            Source.remove (save_timer_id);
+            save_timer_id = 0;
+            if (current_index >= 0 && current_index < items.length) {
+                items[current_index].is_edited = true;
+                items[current_index].save_sidecar ();
+            }
+        }
+    }
+
     public void release_heavy_buffers () {
+        flush_pending_sidecar ();
         ++load_gen;
         if (fast_load_tid != 0) { Source.remove (fast_load_tid); fast_load_tid = 0; }
         if (full_load_tid != 0) { Source.remove (full_load_tid); full_load_tid = 0; }
@@ -866,6 +878,7 @@ public class DarkroomView : Box {
 
     private void load_index (int idx) {
         if (idx < 0 || idx >= items.length) return;
+        flush_pending_sidecar ();
         rendered_surface = null;
         roi_surface = null;
         roi_active = false;
@@ -1339,7 +1352,7 @@ public class DarkroomView : Box {
             return false;
         });
         if (save_timer_id != 0) Source.remove (save_timer_id);
-        save_timer_id = Timeout.add (650, () => {
+        save_timer_id = Timeout.add (1500, () => {
             save_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
