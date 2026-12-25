@@ -155,7 +155,7 @@ public class DetailViewPage : Box {
 
         var btn_del = new Button.from_icon_name ("user-trash-symbolic");
         btn_del.focusable = false;
-        btn_del.tooltip_text = "Delete Photo from Disk";
+        btn_del.tooltip_text = "Move Photo to Trash";
         btn_del.clicked.connect (() => delete_requested (current_index));
 
         var btn_fs = new Button.from_icon_name ("view-fullscreen-symbolic");

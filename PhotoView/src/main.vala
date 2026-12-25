@@ -333,22 +333,43 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
     }
 
     private void delete_photo_dialog (MediaItem m) {
-        var dlg = new Adw.MessageDialog (this, "Delete Photo?", @"Permanently delete $(m.get_display_filename ()) from disk?");
+        var dlg = new Adw.AlertDialog (
+            "Move Photo to Trash?",
+            @"Move $(m.get_display_filename ()) and any paired RAW/XMP files to the system Trash?"
+        );
         dlg.add_response ("cancel", "Cancel");
-        dlg.add_response ("delete", "Delete");
-        dlg.set_response_appearance ("delete", Adw.ResponseAppearance.DESTRUCTIVE);
+        dlg.add_response ("trash", "Move to Trash");
+        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.DESTRUCTIVE);
+        dlg.set_default_response ("cancel");
+        dlg.set_close_response ("cancel");
         dlg.response.connect ((resp) => {
-            if (resp == "delete") {
-                int keep_idx = detail_view.get_current_index ();
-                if (m.jpeg_path != null) FileUtils.unlink (m.jpeg_path);
-                if (m.raw_path != null) FileUtils.unlink (m.raw_path);
-                if (m.raw_path != null) FileUtils.unlink (m.raw_path + ".xmp");
-                open_target (current_folder);
-                if (items.length > 0) detail_view.show_items (items, keep_idx.clamp (0, items.length - 1));
-                toast_overlay.add_toast (new Adw.Toast ("Photo deleted."));
+            if (resp != "trash") return;
+            int keep_idx = detail_view.get_current_index ();
+            string[] candidates = {};
+            if (m.jpeg_path != null) candidates += m.jpeg_path;
+            if (m.raw_path != null) {
+                candidates += m.raw_path;
+                candidates += Path.build_filename (m.folder_path, m.base_name + ".xmp");
+                candidates += (m.raw_path + ".xmp");
             }
+            bool all_ok = true;
+            foreach (string fp in candidates) {
+                if (!FileUtils.test (fp, FileTest.EXISTS)) continue;
+                try {
+                    File.new_for_path (fp).trash ();
+                } catch (Error e) {
+                    all_ok = false;
+                }
+            }
+            if (!all_ok) {
+                toast_overlay.add_toast (new Adw.Toast ("Could not move file(s) to system Trash."));
+                return;
+            }
+            open_target (current_folder);
+            if (items.length > 0) detail_view.show_items (items, keep_idx.clamp (0, items.length - 1));
+            toast_overlay.add_toast (new Adw.Toast ("Moved photo to Trash."));
         });
-        dlg.present ();
+        dlg.present (this);
     }
 
     private void open_with_external (MediaItem m) {
