@@ -73,6 +73,8 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private Label lbl_insp_exif_full;
     private Button btn_remove_from_album;
     private Adw.ToastOverlay toast_overlay;
+    private Button btn_eject_media;
+    private VolumeMonitor? vol_monitor = null;
 
     private string current_folder = "";
     private MediaItem[] clipboard_items = {};
@@ -118,6 +120,12 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_import.tooltip_text = "Import & Rename Photos from Card or Folder";
         btn_import.clicked.connect (() => open_import_dialog ());
         header_bar.pack_start (btn_import);
+
+        btn_eject_media = new Button.from_icon_name ("media-eject-symbolic");
+        btn_eject_media.visible = false;
+        btn_eject_media.clicked.connect (() => eject_removable_media ());
+        header_bar.pack_start (btn_eject_media);
+        setup_volume_monitor ();
 
         main_stack = new Adw.ViewStack ();
         var switcher = new Adw.ViewSwitcher ();
@@ -749,13 +757,97 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         toast_overlay.add_toast (new Adw.Toast (@"Set rating to $r ★ for $(sel.length) item(s)."));
     }
 
+    private Mount[] get_removable_mounts () {
+        Mount[] res = {};
+        if (vol_monitor == null) return res;
+        foreach (var m in vol_monitor.get_mounts ()) {
+            if (m.is_shadowed ()) continue;
+            var root = m.get_root ();
+            string? rp = (root != null) ? root.get_path () : null;
+            bool in_media = (rp != null && (rp.has_prefix ("/media/") || rp.has_prefix ("/run/media/") || rp.has_prefix ("/mnt/")));
+            if (m.can_eject () || (m.can_unmount () && in_media)) {
+                res += m;
+            }
+        }
+        return res;
+    }
+
+    private void refresh_eject_button () {
+        if (btn_eject_media == null) return;
+        var mounts = get_removable_mounts ();
+        if (mounts.length == 0) {
+            btn_eject_media.visible = false;
+        } else {
+            string[] names = {};
+            foreach (var m in mounts) names += m.get_name ();
+            btn_eject_media.tooltip_text = @"Safely Eject Card / Device ($(string.joinv (", ", names)))";
+            btn_eject_media.visible = true;
+        }
+    }
+
+    private void setup_volume_monitor () {
+        vol_monitor = VolumeMonitor.get ();
+        vol_monitor.mount_added.connect ((m) => refresh_eject_button ());
+        vol_monitor.mount_removed.connect ((m) => refresh_eject_button ());
+        vol_monitor.mount_changed.connect ((m) => refresh_eject_button ());
+        refresh_eject_button ();
+    }
+
+    public void eject_removable_media (string? preferred_path = null) {
+        var mounts = get_removable_mounts ();
+        if (mounts.length == 0) {
+            toast_overlay.add_toast (new Adw.Toast ("No removable memory card or camera mounted."));
+            return;
+        }
+        Mount target = mounts[0];
+        if (preferred_path != null && preferred_path != "") {
+            foreach (var m in mounts) {
+                var r = m.get_root ();
+                string? rp = (r != null) ? r.get_path () : null;
+                if (rp != null && (preferred_path == rp || preferred_path.has_prefix (rp + "/"))) {
+                    target = m;
+                    break;
+                }
+            }
+        }
+        string dev_name = target.get_name ();
+        var mount_op = new Gtk.MountOperation (this);
+        if (target.can_eject ()) {
+            target.eject_with_operation.begin (MountUnmountFlags.NONE, mount_op, null, (obj, res) => {
+                try {
+                    target.eject_with_operation.end (res);
+                    refresh_eject_button ();
+                    toast_overlay.add_toast (new Adw.Toast (@"Safe to remove $dev_name."));
+                } catch (Error e) {
+                    toast_overlay.add_toast (new Adw.Toast (@"Could not eject $dev_name: $(e.message)"));
+                }
+            });
+        } else if (target.can_unmount ()) {
+            target.unmount_with_operation.begin (MountUnmountFlags.NONE, mount_op, null, (obj, res) => {
+                try {
+                    target.unmount_with_operation.end (res);
+                    refresh_eject_button ();
+                    toast_overlay.add_toast (new Adw.Toast (@"Safe to remove $dev_name."));
+                } catch (Error e) {
+                    toast_overlay.add_toast (new Adw.Toast (@"Could not unmount $dev_name: $(e.message)"));
+                }
+            });
+        }
+    }
+
     private void open_import_dialog () {
         var dlg = new ImportDialog (this);
-        dlg.import_completed.connect ((dest_folder, count) => {
+        dlg.import_completed.connect ((dest_folder, count, eject_src) => {
             sidebar_view.rebuild_folder_tree ();
             sidebar_view.select_folder (dest_folder);
             open_folder (dest_folder);
             toast_overlay.add_toast (new Adw.Toast (@"Imported $count photo pair(s) into $(Path.get_basename (dest_folder))."));
+            if (eject_src != "") {
+                Timeout.add (350, () => {
+                    eject_removable_media (eject_src);
+                    return false;
+                });
+            }
         });
         dlg.present ();
     }

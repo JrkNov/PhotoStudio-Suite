@@ -306,6 +306,7 @@ public class ImportDialog : Adw.Window {
     private CheckButton chk_skip_dups;
     private CheckButton chk_lower_ext;
     private CheckButton chk_date_subfolder;
+    private CheckButton chk_eject_after;
     private Label lbl_preview;
     private Label lbl_status;
     private ProgressBar progress_bar;
@@ -315,7 +316,7 @@ public class ImportDialog : Adw.Window {
     private bool cancel_requested = false;
 
     private PhotoDatabase.AlbumInfo[] albums;
-    public signal void import_completed (string dest_folder, int imported_count);
+    public signal void import_completed (string dest_folder, int imported_count, string eject_source_path);
 
     public ImportDialog (Gtk.Window parent) {
         Object (transient_for: parent, modal: true, title: "Import Photos from Card / Folder", default_width: 560, default_height: 470);
@@ -533,6 +534,8 @@ public class ImportDialog : Adw.Window {
         box.append (entry_text);
         box.append (drop_album);
         box.append (chk_date_subfolder);
+        chk_eject_after = new CheckButton.with_label ("Safely eject memory card / camera after import");
+        box.append (chk_eject_after);
         box.append (chk_skip_dups);
         box.append (chk_lower_ext);
         box.append (lbl_preview);
@@ -880,14 +883,15 @@ public class ImportDialog : Adw.Window {
                 import_running = false;
                 btn_import.sensitive = true;
                 btn_cancel.visible = false;
+                string ej = chk_eject_after.active ? (selected_files.length > 0 ? Path.get_dirname (selected_files[0]) : src_dir) : "";
                 if (was_cancelled) {
                     lbl_status.label = @"Import cancelled! Imported $final_imported item(s).";
-                    if (final_imported > 0) import_completed (final_dir, final_imported);
+                    if (final_imported > 0) import_completed (final_dir, final_imported, "");
                 } else if (final_imported == 0) {
                     progress_bar.visible = false;
                     lbl_status.label = @"0 files imported ($final_skipped skipped by date filter or already in catalog).";
                 } else {
-                    import_completed (final_dir, final_imported);
+                    import_completed (final_dir, final_imported, ej);
                     this.close ();
                 }
                 return false;
