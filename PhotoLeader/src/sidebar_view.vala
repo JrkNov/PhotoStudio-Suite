@@ -99,9 +99,11 @@ public class LibrarySidebarView : Box {
             if (ch is Gtk.Popover) {
                 var pop = (Gtk.Popover) ch;
                 pop.map.connect (() => {
-                    Idle.add (() => {
-                        var se = find_search_entry_recursive (pop);
-                        if (se != null) se.grab_focus ();
+                    Timeout.add (60, () => {
+                        if (pop.visible) {
+                            var se = find_search_entry_recursive (pop);
+                            if (se != null) se.grab_focus ();
+                        }
                         return false;
                     });
                 });

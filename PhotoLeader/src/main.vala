@@ -240,7 +240,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         toast_overlay.set_child (toolbar_view);
         this.set_content (toast_overlay);
         this.maximize ();
-        this.notify["is-active"].connect (() => { if (this.is_active && main_stack.visible_child_name == "library") Timeout.add (120, () => { grid_view.focus_grid (); return false; }); });
+        this.notify["is-active"].connect (() => { if (this.is_active && main_stack.visible_child_name == "library") Timeout.add (120, () => { if (!(this.get_focus () is Gtk.Editable)) grid_view.focus_grid (); return false; }); });
 
         connect_signals ();
         register_actions ();
