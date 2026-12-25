@@ -238,16 +238,20 @@ public class PrintViewPage : Box {
         cr.stroke ();
         cr.restore ();
 
-        // 4b. Bezpecnostni zona (~2.5 mm od okraje) v rezimu Fill (Borderless) proti oriznuti detaily ovladacem
+        // 4b. Zretelna dvouvrstva bezpecnostni zona (~3.5 mm od okraje) v rezimu Fill (Borderless)
         if (is_fill) {
             double paper_long_mm = (job.paper_format == "A4") ? 297.0 : ((job.paper_format == "13x18") ? 180.0 : 150.0);
             double long_px = double.max (paper_w, paper_h);
-            double inset = long_px * (2.5 / paper_long_mm);
+            double inset = long_px * (3.5 / paper_long_mm);
             if (paper_w > inset * 4.0 && paper_h > inset * 4.0) {
                 cr.save ();
-                cr.set_source_rgba (1.0, 0.82, 0.25, 0.85);
-                cr.set_line_width (1.1);
-                cr.set_dash ({ 5.0, 4.0 }, 0.0);
+                cr.set_dash ({ 8.0, 5.0 }, 0.0);
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.70);
+                cr.set_line_width (2.4);
+                cr.rectangle (-paper_w / 2.0 + inset, -paper_h / 2.0 + inset, paper_w - 2.0 * inset, paper_h - 2.0 * inset);
+                cr.stroke ();
+                cr.set_source_rgba (1.0, 0.88, 0.20, 0.95);
+                cr.set_line_width (1.4);
                 cr.rectangle (-paper_w / 2.0 + inset, -paper_h / 2.0 + inset, paper_w - 2.0 * inset, paper_h - 2.0 * inset);
                 cr.stroke ();
                 cr.restore ();
@@ -333,7 +337,7 @@ public class PrintViewPage : Box {
 
         var op = new PrintOperation ();
         op.job_name = "PhotoPrint - Photo Print Job";
-        op.use_full_page = true;
+        op.use_full_page = (job.layout_style == "Fill");
         op.n_pages = queue_items.length;
 
         var page_setup = new PageSetup ();
