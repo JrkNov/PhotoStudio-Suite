@@ -1265,21 +1265,19 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         if (sel.length == 0) return;
 
         var dlg = new Adw.AlertDialog (
-            @"Delete $(sel.length) Selected Photo(s)?",
-            "Choose whether to move the selected files (JPG, RAW & XMP) to the system Trash or delete them permanently from disk and catalog."
+            @"Move $(sel.length) Selected Photo(s) to Trash?",
+            "The selected files (JPG, RAW & XMP) will be moved to the system Trash and removed from your catalog."
         );
         dlg.add_response ("cancel", "Cancel");
         dlg.add_response ("trash", "Move to Trash");
-        dlg.add_response ("perm", "Delete Permanently");
-        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.SUGGESTED);
-        dlg.set_response_appearance ("perm", Adw.ResponseAppearance.DESTRUCTIVE);
+        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.DESTRUCTIVE);
         dlg.set_default_response ("trash");
 
         dlg.response.connect ((resp) => {
-            if (resp != "trash" && resp != "perm") return;
-            bool use_trash = (resp == "trash");
+            if (resp != "trash") return;
             var db = PhotoDatabase.get_default ();
             int deleted_cnt = 0;
+            int failed_cnt = 0;
 
             foreach (var m in sel) {
                 string[] files_to_del = {};
@@ -1287,17 +1285,23 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 if (m.raw_path != null) files_to_del += m.raw_path;
                 string xmp_p = Path.build_filename (m.folder_path, m.base_name + ".xmp");
                 if (FileUtils.test (xmp_p, FileTest.EXISTS)) files_to_del += xmp_p;
+                if (m.raw_path != null && FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) files_to_del += (m.raw_path + ".xmp");
 
+                bool ok_all = true;
                 foreach (string fp in files_to_del) {
                     if (!FileUtils.test (fp, FileTest.EXISTS)) continue;
                     try {
-                        var f = File.new_for_path (fp);
-                        if (use_trash) f.trash ();
-                        else f.delete ();
-                    } catch (Error e) {}
+                        File.new_for_path (fp).trash ();
+                    } catch (Error e) {
+                        ok_all = false;
+                    }
                 }
-                if (m.id > 0) db.delete_photo_by_id (m.id);
-                deleted_cnt++;
+                if (ok_all) {
+                    if (m.id > 0) db.delete_photo_by_id (m.id);
+                    deleted_cnt++;
+                } else {
+                    failed_cnt++;
+                }
             }
             int keep_idx = reopen_detail ? detail_view.get_current_index () : grid_view.get_first_selected_index ();
             ignore_fs_until_us = get_monotonic_time () + 1500000;
@@ -1318,30 +1322,12 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     return false;
                 });
             }
-            toast_overlay.add_toast (new Adw.Toast (use_trash
-                ? @"Moved $deleted_cnt photo(s) to Trash."
-                : @"Permanently deleted $deleted_cnt photo(s)."));
+            string tmsg = (failed_cnt > 0)
+                ? @"Moved $deleted_cnt photo(s) to Trash ($failed_cnt could not be trashed)."
+                : @"Moved $deleted_cnt photo(s) to Trash.";
+            toast_overlay.add_toast (new Adw.Toast (tmsg));
         });
         dlg.present (this);
-    }
-
-    private void delete_folder_recursive_disk (string dir_path, bool use_trash) {
-        if (use_trash) {
-            try {
-                File.new_for_path (dir_path).trash ();
-                return;
-            } catch (Error e) {}
-        }
-        try {
-            var d = Dir.open (dir_path, 0);
-            string? name = null;
-            while ((name = d.read_name ()) != null) {
-                string full = Path.build_filename (dir_path, name);
-                if (FileUtils.test (full, FileTest.IS_DIR)) delete_folder_recursive_disk (full, false);
-                else FileUtils.unlink (full);
-            }
-            DirUtils.remove (dir_path);
-        } catch (Error e) {}
     }
 
     private void delete_folder_dialog (string dir_path) {
@@ -1351,29 +1337,32 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         if (targets.length == 0 && dir_path != "" && dir_path != cfg.library_root && FileUtils.test (dir_path, FileTest.IS_DIR)) targets += dir_path;
         if (targets.length == 0) return;
 
-        string title = (targets.length == 1) ? @"Delete Folder '$(Path.get_basename (targets[0]))'?" : @"Delete $(targets.length) Selected Folders?";
+        string title = (targets.length == 1) ? @"Move Folder '$(Path.get_basename (targets[0]))' to Trash?" : @"Move $(targets.length) Selected Folders to Trash?";
         string body = (targets.length == 1)
-            ? @"This will remove folder '$(Path.get_basename (targets[0]))' and all files inside it from disk and from your SQLite catalog."
-            : @"This will remove $(targets.length) selected folders and all files inside them from disk and from your SQLite catalog.";
+            ? @"Folder '$(Path.get_basename (targets[0]))' and all files inside it will be moved to the system Trash and removed from your SQLite catalog."
+            : @"$(targets.length) selected folders and all files inside them will be moved to the system Trash and removed from your SQLite catalog.";
 
         var dlg = new Adw.AlertDialog (title, body);
         dlg.add_response ("cancel", "Cancel");
         dlg.add_response ("trash", "Move to Trash");
-        dlg.add_response ("perm", "Delete Permanently");
-        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.SUGGESTED);
-        dlg.set_response_appearance ("perm", Adw.ResponseAppearance.DESTRUCTIVE);
+        dlg.set_response_appearance ("trash", Adw.ResponseAppearance.DESTRUCTIVE);
         dlg.set_default_response ("trash");
 
         dlg.response.connect ((resp) => {
-            if (resp != "trash" && resp != "perm") return;
-            bool use_trash = (resp == "trash");
+            if (resp != "trash") return;
             var db = PhotoDatabase.get_default ();
             bool need_fallback = (current_multi_folders.length > 0);
             string fallback_dir = Path.get_dirname (targets[0]);
+            int moved_trash = 0;
             foreach (string sd in targets) {
-                delete_folder_recursive_disk (sd, use_trash);
-                db.delete_folder_records (sd);
-                if (current_folder == sd || current_folder.has_prefix (sd + "/")) need_fallback = true;
+                try {
+                    File.new_for_path (sd).trash ();
+                    db.delete_folder_records (sd);
+                    moved_trash++;
+                    if (current_folder == sd || current_folder.has_prefix (sd + "/")) need_fallback = true;
+                } catch (Error e) {
+                    toast_overlay.add_toast (new Adw.Toast (@"Could not move '$(Path.get_basename (sd))' to Trash: $(e.message)"));
+                }
             }
             current_multi_folders = {};
             sidebar_view.rebuild_folder_tree ();
@@ -1384,7 +1373,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             } else {
                 reload_current_view ();
             }
-            toast_overlay.add_toast (new Adw.Toast (@"Removed $(targets.length) folder(s)."));
+            if (moved_trash > 0) toast_overlay.add_toast (new Adw.Toast (@"Moved $moved_trash folder(s) to Trash."));
         });
         dlg.present (this);
     }
