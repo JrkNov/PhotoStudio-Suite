@@ -433,7 +433,7 @@ public class DarkroomView : Box {
 
         nav_area = new DrawingArea ();
         nav_area.width_request = 352;
-        nav_area.height_request = 236;
+        nav_area.height_request = 352;
         nav_area.hexpand = false;
         nav_area.set_draw_func ((area, cr, w, h) => {
             cr.set_source_rgb (0.10, 0.10, 0.11);
@@ -2327,9 +2327,12 @@ public class DarkroomView : Box {
         wheel.set_propagation_phase (PropagationPhase.CAPTURE);
         wheel.scroll.connect ((dx, dy) => {
             double d = (dy.abs () > dx.abs ()) ? -dy : dx;
-            double target_step = (max - min) / 40.0;
-            double mult = double.max (1.0, Math.round (target_step / step));
-            double wheel_step = mult * step;
+            double wheel_step = step;
+            if (label != "Hue Center" && label != "Hue Width") {
+                double target_step = (max - min) / 40.0;
+                double mult = double.max (1.0, Math.round (target_step / step));
+                wheel_step = mult * step;
+            }
             scale.set_value ((scale.get_value () + d * wheel_step).clamp (min, max));
             return true;
         });
