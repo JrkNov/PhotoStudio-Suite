@@ -1089,6 +1089,7 @@ public class LibraryGridView : Box {
             if (m.jpeg_path != null) {
                 raw = new Gdk.Pixbuf.from_file_at_scale (m.jpeg_path, 340, 340, true);
             } else if (m.raw_path != null) {
+                uint8[]? preview_bytes = null;
                 exiv_mutex.lock ();
                 try {
                     var meta = new GExiv2.Metadata ();
@@ -1097,11 +1098,15 @@ public class LibraryGridView : Box {
                     if (previews != null && previews.length > 0) {
                         var best = previews[previews.length - 1];
                         var img_data = meta.get_preview_image (best);
-                        var stream = new MemoryInputStream.from_data (img_data.get_data ());
-                        raw = new Gdk.Pixbuf.from_stream_at_scale (stream, 340, 340, true);
+                        preview_bytes = img_data.get_data ();
                     }
+                } catch (Error e) {
                 } finally {
                     exiv_mutex.unlock ();
+                }
+                if (preview_bytes != null && preview_bytes.length > 0) {
+                    var stream = new MemoryInputStream.from_data (preview_bytes);
+                    raw = new Gdk.Pixbuf.from_stream_at_scale (stream, 340, 340, true);
                 }
             }
 
