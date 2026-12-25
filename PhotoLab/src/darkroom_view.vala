@@ -436,8 +436,7 @@ public class DarkroomView : Box {
             cr.set_source_rgb (0.10, 0.10, 0.11);
             cr.paint ();
             var surf = btn_before.active ? before_surface : rendered_surface;
-            if (nav_area != null) nav_area.queue_draw ();
-        if (surf == null) return;
+            if (surf == null) return;
             double sw = (double) surf.get_width ();
             double sh = (double) surf.get_height ();
             if (sw <= 0.0 || sh <= 0.0) return;
@@ -1595,6 +1594,7 @@ public class DarkroomView : Box {
     private void on_draw (DrawingArea area, Cairo.Context cr, int width, int height) {
         cr.set_source_rgb (0.11, 0.11, 0.12);
         cr.paint ();
+        if (nav_area != null) nav_area.queue_draw ();
         var surf = btn_before.active ? before_surface : rendered_surface;
         if (surf == null) return;
 
