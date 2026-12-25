@@ -2366,8 +2366,11 @@ public class DarkroomView : Box {
     private Label? active_rad_rx_lbl = null;
     private Label? active_rad_ry_lbl = null;
 
+    private string current_build_module = "";
+
     private Box make_slider_row (string label, double min, double max, double step, double val, ParamUpdater cb) {
         var mod_chk = current_module_chk;
+        string owner_mod = current_build_module;
         var box = new Box (Orientation.VERTICAL, 2);
         var top = new Box (Orientation.HORIZONTAL, 4);
         var lbl = new Label (label);
@@ -2416,7 +2419,7 @@ public class DarkroomView : Box {
 
         scale.value_changed.connect (() => {
             if (updating_ui) return;
-            current_slider_key = label;
+            current_slider_key = (owner_mod != "") ? @"$label  ·  $owner_mod" : label;
             if (!updating_ui && mod_chk != null && !mod_chk.active) {
                 mod_chk.active = true;
             }
@@ -2477,6 +2480,7 @@ public class DarkroomView : Box {
     }
 
     private Box make_module_box (string title, bool enabled, out CheckButton chk, out Revealer rev, ResetCallback? on_reset = null, ResetCallback? on_add_instance = null, int mask_mod_id = 0) {
+        current_build_module = title.strip ();
         var outer = new Box (Orientation.VERTICAL, 0);
         outer.add_css_class ("card");
         outer.valign = Align.START;
