@@ -350,18 +350,12 @@ public class PhotoDatabase : Object {
     }
 
     public bool is_duplicate_in_catalog (int64 file_size, string capture_date) {
-        if (file_size <= 0) return false;
+        if (file_size <= 0 || capture_date == "") return false;
         Statement stmt;
-        if (capture_date != "") {
-            string sql = "SELECT 1 FROM photos WHERE file_size = ? AND capture_date = ? LIMIT 1;";
-            if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return false;
-            stmt.bind_int64 (1, file_size);
-            stmt.bind_text (2, capture_date);
-        } else {
-            string sql = "SELECT 1 FROM photos WHERE file_size = ? LIMIT 1;";
-            if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return false;
-            stmt.bind_int64 (1, file_size);
-        }
+        string sql = "SELECT 1 FROM photos WHERE file_size = ? AND capture_date = ? LIMIT 1;";
+        if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return false;
+        stmt.bind_int64 (1, file_size);
+        stmt.bind_text (2, capture_date);
         return (stmt.step () == Sqlite.ROW);
     }
 

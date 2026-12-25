@@ -748,7 +748,18 @@ public class ImportDialog : Adw.Window {
                     return false;
                 });
 
-                string exif_dt = RenameEngine.read_exif_date (primary);
+                string exif_dt = "";
+                foreach (string gf in group) {
+                    exif_dt = RenameEngine.read_exif_date (gf);
+                    if (exif_dt.length >= 10) break;
+                }
+                if (exif_dt.length < 10) {
+                    try {
+                        var fi = File.new_for_path (primary).query_info (FileAttribute.TIME_MODIFIED, FileQueryInfoFlags.NONE);
+                        var mdt = new DateTime.from_unix_local ((int64) fi.get_attribute_uint64 (FileAttribute.TIME_MODIFIED));
+                        if (mdt != null) exif_dt = mdt.format ("%Y:%m:%d %H:%M:%S");
+                    } catch (Error e) {}
+                }
                 if (min_date_val.length >= 10 && exif_dt.length >= 10) {
                     string photo_day = exif_dt.substring (0, 10).replace (":", "-");
                     if (strcmp (photo_day, min_date_val.substring (0, 10)) < 0) {
@@ -821,6 +832,7 @@ public class ImportDialog : Adw.Window {
 
             string final_dir = last_target_dir;
             int final_imported = imported;
+            int final_skipped = skipped;
             bool was_cancelled = cancel_requested;
             Idle.add (() => {
                 import_running = false;
@@ -829,6 +841,9 @@ public class ImportDialog : Adw.Window {
                 if (was_cancelled) {
                     lbl_status.label = @"Import cancelled! Imported $final_imported item(s).";
                     if (final_imported > 0) import_completed (final_dir, final_imported);
+                } else if (final_imported == 0) {
+                    progress_bar.visible = false;
+                    lbl_status.label = @"0 files imported ($final_skipped skipped by date filter or already in catalog).";
                 } else {
                     import_completed (final_dir, final_imported);
                     this.close ();
