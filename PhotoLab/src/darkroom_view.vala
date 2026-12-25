@@ -437,6 +437,10 @@ public class DarkroomView : Box {
         if (full_buf != null) { if (any_w) retired_bufs += (owned) full_buf; else full_buf = null; }
         if (hq_buf != null) { if (any_w) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w) retired_bufs += (owned) screen_buf; else screen_buf = null; }
+        proxy_buf = null;
+        active_render_buf = null;
+        if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
+        if (save_timer_id != 0) { Source.remove (save_timer_id); save_timer_id = 0; }
         rendered_surface = null;
         roi_surface = null;
         before_surface = null;
@@ -473,7 +477,17 @@ public class DarkroomView : Box {
 
     public void open_items (LabItem[] all_items, int index) {
         this.items = all_items;
-        reset_view ();
+        zoom_level = 1.0;
+        zoom_step = 0;
+        pan_x = 0.0;
+        pan_y = 0.0;
+        drag_last_x = 0.0;
+        drag_last_y = 0.0;
+        btn_zoom.label = "Fit (Z)";
+        using_full_res = false;
+        using_native_full = false;
+        roi_active = false;
+        roi_surface = null;
         load_index (index);
     }
 
@@ -825,7 +839,9 @@ public class DarkroomView : Box {
                         uint ai_g_snap = ai_reload_gen;
                         Idle.add (() => {
                             if (my_gen != load_gen || ai_g_snap != ai_reload_gen) { fb = null; return false; }
-                            if (full_buf != null) { if (full_worker_busy) retired_bufs += (owned) full_buf; else full_buf = null; }
+                            bool busy_fl = (full_worker_busy || ai_worker_running);
+                            if (full_buf != null) { if (busy_fl) retired_bufs += (owned) full_buf; else full_buf = null; }
+                            if (hq_buf != null) { if (busy_fl) retired_bufs += (owned) hq_buf; else hq_buf = null; }
                             full_buf = (owned) fb;
                             hq_buf = (owned) hqb;
                             if (hq_buf != null) proxy_buf = hq_buf;
