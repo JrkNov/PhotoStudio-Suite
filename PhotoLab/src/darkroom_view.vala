@@ -1181,9 +1181,6 @@ public class DarkroomView : Box {
                 rerender_preview ();
             }
             it.is_edited = true; it.save_sidecar ();
-            bool any_mask_vis = (it.params.exp_mask._show_mask != 0 || it.params.agx_mask._show_mask != 0 || it.params.cb_mask._show_mask != 0 || it.params.lc_mask._show_mask != 0 || it.params.denoise_mask._show_mask != 0 || it.params.sharp_mask._show_mask != 0);
-            for (int ei = 0; ei < it.extra_layers.length; ei++) if (it.extra_layers[ei].mask._show_mask != 0) any_mask_vis = true;
-            if (rendered_surface != null && !btn_clip.active && !btn_before.active && !any_mask_vis) sync_item_live_thumb (it, rendered_surface);
             return false;
         });
     }
@@ -1207,11 +1204,15 @@ public class DarkroomView : Box {
         Memory.copy (copy, raw, stride * th);
         var tex = new Gdk.MemoryTexture (tw, th, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes.take ((owned) copy), stride);
         it.thumb_texture = tex;
-        if (current_index >= 0 && current_index < strip_buttons.length && items[current_index] == it) {
-            var pic = strip_buttons[current_index].get_child () as Picture;
-            if (pic != null) {
-                pic.paintable = tex;
-                pic.queue_draw ();
+        for (int si = 0; si < items.length && si < strip_buttons.length; si++) {
+            if (items[si] == it) {
+                var pic = strip_buttons[si].get_child () as Picture;
+                if (pic != null) {
+                    pic.paintable = tex;
+                    pic.queue_draw ();
+                }
+                strip_buttons[si].queue_draw ();
+                break;
             }
         }
         try { tex.save_to_png (it.get_cached_thumb_path ()); } catch (Error e) {}
@@ -1398,7 +1399,7 @@ public class DarkroomView : Box {
                     } else {
                         update_histogram_from_bgra (fbgra, fow * foh);
                         roi_active = false; roi_surface = null; rendered_surface = fsurf; using_full_res = true; using_native_full = is_native;
-                        if (items[current_index].is_edited && !do_mask_ov && !do_clip && !btn_before.active) sync_item_live_thumb (items[current_index], fsurf);
+                        if (!do_mask_ov && !do_clip && !btn_before.active) sync_item_live_thumb (items[current_index], fsurf);
                     }
                     canvas.queue_draw ();
                 }
@@ -3390,6 +3391,12 @@ public class DarkroomView : Box {
     private void rebuild_filmstrip () {
         string sig = items.length > 0 ? @"$(items.length):$(items[0].file_path)" : "";
         if (strip_folder_sig == sig && strip_buttons.length == items.length) {
+            for (int si = 0; si < items.length; si++) {
+                if (items[si].thumb_texture != null) {
+                    var pic = strip_buttons[si].get_child () as Picture;
+                    if (pic != null) pic.paintable = items[si].thumb_texture;
+                }
+            }
             update_filmstrip_highlight ();
             scroll_filmstrip_to_current ();
             return;
