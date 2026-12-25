@@ -238,16 +238,16 @@ public class PrintViewPage : Box {
         cr.stroke ();
         cr.restore ();
 
-        // 4b. Zretelna dvouvrstva bezpecnostni zona (~3.5 mm od okraje papiru) v rezimu Fill (Borderless)
-        if (is_fill) {
+        // 4b. Zretelna dvouvrstva bezpecnostni zona (~3.5 mm od okraje papiru) v nahledu tisku
+        {
             double paper_long_mm = (job.paper_format == "A4") ? 297.0 : ((job.paper_format == "13x18") ? 180.0 : 150.0);
             double long_px = double.max (paper_w, paper_h);
             double inset = long_px * (3.5 / paper_long_mm);
             if (paper_w > inset * 4.0 && paper_h > inset * 4.0) {
                 cr.save ();
                 cr.set_dash ({ 9.0, 6.0 }, 0.0);
-                cr.set_source_rgba (0.0, 0.0, 0.0, 0.82);
-                cr.set_line_width (3.0);
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.85);
+                cr.set_line_width (3.2);
                 cr.rectangle (-paper_w / 2.0 + inset, -paper_h / 2.0 + inset, paper_w - 2.0 * inset, paper_h - 2.0 * inset);
                 cr.stroke ();
                 cr.set_source_rgba (1.0, 0.88, 0.15, 1.0);
@@ -256,15 +256,18 @@ public class PrintViewPage : Box {
                 cr.stroke ();
                 cr.set_dash ({}, 0.0);
                 cr.select_font_face ("Sans", Cairo.FontSlant.NORMAL, Cairo.FontWeight.BOLD);
-                cr.set_font_size (11.0);
-                double tx = -paper_w / 2.0 + inset + 6.0;
-                double ty = -paper_h / 2.0 + inset + 14.0;
-                cr.set_source_rgba (0.0, 0.0, 0.0, 0.85);
+                cr.set_font_size (11.5);
+                string sz_lbl = is_fill ? "Safe Zone (3.5 mm bleed)" : "Printer Margin Guide (3.5 mm)";
+                Cairo.TextExtents sz_ext;
+                cr.text_extents (sz_lbl, out sz_ext);
+                double tx = -sz_ext.width / 2.0;
+                double ty = -paper_h / 2.0 + inset + 15.0;
+                cr.set_source_rgba (0.0, 0.0, 0.0, 0.88);
                 cr.move_to (tx + 1.0, ty + 1.0);
-                cr.show_text ("Safe Zone (3.5 mm)");
+                cr.show_text (sz_lbl);
                 cr.set_source_rgba (1.0, 0.88, 0.15, 1.0);
                 cr.move_to (tx, ty);
-                cr.show_text ("Safe Zone (3.5 mm)");
+                cr.show_text (sz_lbl);
                 cr.restore ();
             }
         }
