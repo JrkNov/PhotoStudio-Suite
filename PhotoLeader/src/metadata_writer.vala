@@ -89,6 +89,27 @@ public class MetadataWriter : Object {
                 if (m.capture_date != "") {
                     xmeta.try_set_tag_string ("Xmp.exif.DateTimeOriginal", m.capture_date);
                 }
+                string[] exif_srcs = {};
+                if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) exif_srcs += m.raw_path;
+                if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) exif_srcs += m.jpeg_path;
+                string[] copy_tags = {
+                    "Exif.Image.Model", "Exif.Photo.LensModel", "Exif.Photo.FocalLength",
+                    "Exif.Photo.ExposureTime", "Exif.Photo.FNumber", "Exif.Photo.ISOSpeedRatings",
+                    "Exif.Photo.DateTimeOriginal"
+                };
+                foreach (string esrc in exif_srcs) {
+                    try {
+                        var smeta = new GExiv2.Metadata ();
+                        smeta.open_path (esrc);
+                        foreach (string t in copy_tags) {
+                            string? cur = xmeta.try_get_tag_string (t);
+                            if (cur == null || cur == "") {
+                                string? val = smeta.try_get_tag_string (t);
+                                if (val != null && val != "") xmeta.try_set_tag_string (t, val);
+                            }
+                        }
+                    } catch (Error e_src) {}
+                }
                 if (m.has_gps) {
                     double ex_lon = 0, ex_lat = 0, ex_alt = 0;
                     xmeta.get_gps_info (out ex_lon, out ex_lat, out ex_alt);
