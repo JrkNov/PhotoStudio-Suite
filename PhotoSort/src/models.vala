@@ -92,17 +92,26 @@ public class PhotoPair : Object {
         }
     }
 
-    public void delete_all_files () {
-        if (jpeg_path != null && FileUtils.test (jpeg_path, FileTest.EXISTS)) {
-            FileUtils.unlink (jpeg_path);
-        }
-        if (raw_path != null && FileUtils.test (raw_path, FileTest.EXISTS)) {
+    public bool delete_all_files () {
+        // Bezpecny presun celeho paru (JPEG + RAW + XMP sidecary) vyhradne do systemoveho Kose (nikdy FileUtils.unlink)
+        bool all_ok = true;
+        string[] candidates = {};
+        if (jpeg_path != null) candidates += jpeg_path;
+        if (raw_path != null) {
             string dir = Path.get_dirname (raw_path);
-            string xmp1 = Path.build_filename (dir, base_name + ".xmp");
-            string xmp2 = raw_path + ".xmp";
-            if (FileUtils.test (xmp1, FileTest.EXISTS)) FileUtils.unlink (xmp1);
-            if (FileUtils.test (xmp2, FileTest.EXISTS)) FileUtils.unlink (xmp2);
-            FileUtils.unlink (raw_path);
+            candidates += Path.build_filename (dir, base_name + ".xmp");
+            candidates += (raw_path + ".xmp");
+            candidates += raw_path;
         }
+        foreach (string fp in candidates) {
+            if (!FileUtils.test (fp, FileTest.EXISTS)) continue;
+            try {
+                File.new_for_path (fp).trash ();
+            } catch (Error e) {
+                warning ("Could not move %s to Trash: %s", fp, e.message);
+                all_ok = false;
+            }
+        }
+        return all_ok;
     }
 }

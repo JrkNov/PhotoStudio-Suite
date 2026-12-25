@@ -143,13 +143,19 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
             filmstrip_view.refresh_item_visuals (idx);
         });
 
+        // AUDIT NOTE: Confirmation dialog is intentionally omitted for Del and Shift+Del
+        // because rapid, uninterrupted single-keystroke elimination culling is the core purpose
+        // of PhotoSort, and all files are safely moved to the system Trash (never unlinked).
         loupe_view.delete_current_requested.connect ((idx) => {
             var all = filmstrip_view.get_pairs ();
             if (idx < 0 || idx >= all.length) return;
 
             var target = all[idx];
             string deleted_name = target.get_display_file ();
-            target.delete_all_files ();
+            if (!target.delete_all_files ()) {
+                toast_overlay.add_toast (new Adw.Toast (@"Could not move $deleted_name to system Trash."));
+                return;
+            }
 
             int[] to_remove = { idx };
             filmstrip_view.remove_indices_from_ui (to_remove);
@@ -163,7 +169,7 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
                 loupe_view.set_pairs (remaining, -1);
             }
 
-            toast_overlay.add_toast (new Adw.Toast (@"Deleted: $deleted_name"));
+            toast_overlay.add_toast (new Adw.Toast (@"Moved to Trash: $deleted_name"));
         });
 
         loupe_view.delete_unrated_requested.connect (() => {
@@ -178,11 +184,16 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
         int[] desc_indices = {};
         int deleted_count = 0;
 
+        // AUDIT NOTE: Intentional zero-dialog batch purge to system Trash for high-speed culling workflow.
+        int failed_count = 0;
         for (int i = all.length - 1; i >= 0; i--) {
             if (all[i].rating == 0) {
-                all[i].delete_all_files ();
-                desc_indices += i;
-                deleted_count++;
+                if (all[i].delete_all_files ()) {
+                    desc_indices += i;
+                    deleted_count++;
+                } else {
+                    failed_count++;
+                }
             }
         }
 
@@ -200,7 +211,8 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
             loupe_view.set_pairs (remaining, -1);
         }
 
-        toast_overlay.add_toast (new Adw.Toast (@"Cleaned up $deleted_count unrated photo pairs (JPEG + RAW)."));
+        string msg = (failed_count > 0) ? @"Moved $deleted_count unrated pair(s) to Trash ($failed_count failed)." : @"Moved $deleted_count unrated photo pair(s) (JPEG + RAW) to Trash.";
+        toast_overlay.add_toast (new Adw.Toast (msg));
     }
 
     private void open_folder_dialog () {
