@@ -546,7 +546,15 @@ public class LighttableView : Box {
                         if (it.card_pic != null && it.card_pic.get_parent () != null) it.card_pic.set_paintable (it.thumb_texture);
                     }
                     update_thumb_progress (0, 1);
-                    if (is_last && filter_drop.selected != 0) rebuild_grid ();
+                    if (is_last) {
+                        int qlen = queue.length;
+                        lbl_status.label = @"Done — updated $qlen photo(s).";
+                        Timeout.add (4000, () => {
+                            if (lbl_status != null && lbl_status.label.has_prefix ("Done")) lbl_status.label = "Ready.";
+                            return false;
+                        });
+                        if (filter_drop.selected != 0) rebuild_grid ();
+                    }
                     return false;
                 });
             }
