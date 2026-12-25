@@ -238,6 +238,22 @@ public class PrintViewPage : Box {
         cr.stroke ();
         cr.restore ();
 
+        // 4b. Bezpecnostni zona (~2.5 mm od okraje) v rezimu Fill (Borderless) proti oriznuti detaily ovladacem
+        if (is_fill) {
+            double paper_long_mm = (job.paper_format == "A4") ? 297.0 : ((job.paper_format == "13x18") ? 180.0 : 150.0);
+            double long_px = double.max (paper_w, paper_h);
+            double inset = long_px * (2.5 / paper_long_mm);
+            if (paper_w > inset * 4.0 && paper_h > inset * 4.0) {
+                cr.save ();
+                cr.set_source_rgba (1.0, 0.82, 0.25, 0.85);
+                cr.set_line_width (1.1);
+                cr.set_dash ({ 5.0, 4.0 }, 0.0);
+                cr.rectangle (-paper_w / 2.0 + inset, -paper_h / 2.0 + inset, paper_w - 2.0 * inset, paper_h - 2.0 * inset);
+                cr.stroke ();
+                cr.restore ();
+            }
+        }
+
         // 5. Vodoznak / datum / EXIF v bezpečné zóně
         double safe_w = is_fill ? paper_w : draw_w;
         double safe_h = is_fill ? paper_h : draw_h;

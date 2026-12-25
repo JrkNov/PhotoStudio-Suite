@@ -345,9 +345,13 @@ public class DetailViewPage : Box {
         var op = new PrintOperation ();
         op.set_job_name (job_title);
         op.set_use_full_page (false);
+        op.set_allow_async (true);
         op.set_n_pages (1);
         op.set_unit (Unit.POINTS);
         op.set_embed_page_setup (true);
+        var ps = new PageSetup ();
+        ps.set_orientation (print_pb.width > print_pb.height ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT);
+        op.set_default_page_setup (ps);
         op.draw_page.connect ((ctx, page_nr) => {
             var cr = ctx.get_cairo_context ();
             double pw = ctx.get_width ();
