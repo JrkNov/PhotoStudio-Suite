@@ -90,7 +90,7 @@ static int ensure_gpu_worker(const char *onnx_path) {
     if (!write_all(g_w_in, &cmd, 4) || !write_all(g_w_in, &plen, 4) || !write_all(g_w_in, onnx_path, plen) || !read_all(g_w_out, &ok, 4)) {
         if (g_w_in >= 0) close(g_w_in);
         if (g_w_out >= 0) close(g_w_out);
-        g_w_pid = -1; g_w_in = -1; g_w_out = -1;
+        if (g_w_pid > 0) { waitpid(g_w_pid, NULL, WNOHANG); g_w_pid = -1; } g_w_in = -1; g_w_out = -1;
         return 0;
     }
     return ok == 1;
