@@ -363,9 +363,11 @@ public class LibrarySidebarView : Box {
             if (suppress_tag_notify) return;
             uint idx = drop_tag.selected;
             if (idx == 0 || idx - 1 >= cached_tags.length) {
+                active_tag1_id = 0;
                 tag_filter_selected (0, "");
             } else {
                 var t = cached_tags[idx - 1];
+                active_tag1_id = t.id;
                 tag_filter_selected (t.id, t.full_path);
             }
         });
@@ -383,9 +385,11 @@ public class LibrarySidebarView : Box {
             if (suppress_tag_notify) return;
             uint idx = drop_tag2.selected;
             if (idx == 0 || idx - 1 >= cached_tags.length) {
+                active_tag2_id = 0;
                 tag2_filter_selected (0);
             } else {
-                tag2_filter_selected (cached_tags[idx - 1].id);
+                active_tag2_id = cached_tags[idx - 1].id;
+                tag2_filter_selected (active_tag2_id);
             }
         });
 
@@ -396,6 +400,8 @@ public class LibrarySidebarView : Box {
 
         var chk_untagged = new CheckButton.with_label ("Only untagged photos (No Tags)");
         var chk_nogps = new CheckButton.with_label ("Only photos without GPS (No GPS)");
+        chk_untagged_ref = chk_untagged;
+        chk_nogps_ref = chk_nogps;
         chk_untagged.toggled.connect (() => extra_filters_changed (chk_untagged.active, chk_nogps.active));
         chk_nogps.toggled.connect (() => extra_filters_changed (chk_untagged.active, chk_nogps.active));
         content.append (chk_untagged);
@@ -478,6 +484,12 @@ public class LibrarySidebarView : Box {
 
         content.append (lbl_sort);
         content.append (drop_sort);
+
+        var btn_reset_filters = new Button.with_label ("Clear All Filters");
+        btn_reset_filters.margin_top = 6;
+        btn_reset_filters.tooltip_text = "Reset Rating, Tag, Text, No-GPS, and Map Area filters";
+        btn_reset_filters.clicked.connect (() => reset_all_filters ());
+        content.append (btn_reset_filters);
 
     }
 
@@ -949,6 +961,30 @@ public class LibrarySidebarView : Box {
     
     private string last_tag_model_sig = "";
 
+    private int64 active_tag1_id = 0;
+    private int64 active_tag2_id = 0;
+    private CheckButton? chk_untagged_ref = null;
+    private CheckButton? chk_nogps_ref = null;
+
+    public void reset_all_filters () {
+        suppress_tag_notify = true;
+        active_tag1_id = 0;
+        active_tag2_id = 0;
+        if (drop_rating != null) drop_rating.selected = 0;
+        if (drop_tag != null) drop_tag.selected = 0;
+        if (drop_tag2 != null) drop_tag2.selected = 0;
+        if (chk_untagged_ref != null) chk_untagged_ref.active = false;
+        if (chk_nogps_ref != null) chk_nogps_ref.active = false;
+        if (search_entry != null && search_entry.text != "") search_entry.text = "";
+        suppress_tag_notify = false;
+        set_map_area_filter_ui (false);
+        map_area_cleared ();
+        filter_changed (0, false);
+        extra_filters_changed (false, false);
+        tag2_filter_selected (0);
+        tag_filter_selected (0, "");
+    }
+
     public void refresh_tag_filter () {
         if (suppress_tag_notify) return;
         cached_tags = PhotoDatabase.get_default ().get_tag_tree_flat ();
@@ -960,15 +996,6 @@ public class LibrarySidebarView : Box {
         last_tag_model_sig = sig_sb.str;
 
         suppress_tag_notify = true;
-        int64 prev_id1 = 0;
-        if (drop_tag != null && drop_tag.selected > 0 && drop_tag.selected - 1 < cached_tags.length) {
-            prev_id1 = cached_tags[drop_tag.selected - 1].id;
-        }
-        int64 prev_id2 = 0;
-        if (drop_tag2 != null && drop_tag2.selected > 0 && drop_tag2.selected - 1 < cached_tags.length) {
-            prev_id2 = cached_tags[drop_tag2.selected - 1].id;
-        }
-
         string[] labels = { "All Tags" };
         string[] labels2 = { "None (Single Tag)" };
         uint restore1 = 0;
@@ -977,8 +1004,8 @@ public class LibrarySidebarView : Box {
             string item_lbl = @"$(cached_tags[i].full_path) ($(cached_tags[i].photo_count))";
             labels += item_lbl;
             labels2 += item_lbl;
-            if (cached_tags[i].id == prev_id1) restore1 = (uint) (i + 1);
-            if (cached_tags[i].id == prev_id2) restore2 = (uint) (i + 1);
+            if (cached_tags[i].id == active_tag1_id) restore1 = (uint) (i + 1);
+            if (cached_tags[i].id == active_tag2_id) restore2 = (uint) (i + 1);
         }
         drop_tag.model = new StringList (labels);
         drop_tag.selected = restore1;
@@ -986,7 +1013,10 @@ public class LibrarySidebarView : Box {
             drop_tag2.model = new StringList (labels2);
             drop_tag2.selected = restore2;
         }
-        suppress_tag_notify = false;
+        Idle.add (() => {
+            suppress_tag_notify = false;
+            return false;
+        });
     }
 
 }

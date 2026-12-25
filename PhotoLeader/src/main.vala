@@ -434,8 +434,10 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         sidebar_view.folders_multi_selected.connect ((paths, recursive) => {
             folder_tree_focused = true;
             current_multi_folders = paths;
+            current_folder = (paths.length > 0) ? paths[0] : "";
             current_album_id = 0;
             current_recursive = recursive;
+            sync_tag_scope_counts ();
             reload_current_view ();
         });
         sidebar_view.folder_selected.connect ((path, recursive) => {
