@@ -1415,6 +1415,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
             int rad = (int)clampf(L->p2 * ((float)w / 1800.0f), 2.0f, 60.0f);
             float *blur = (float*)malloc(npix * 4 * sizeof(float));
             float *tmp = (float*)malloc(npix * 4 * sizeof(float));
+            if (!blur || !tmp) { free(blur); free(tmp); if (l_bmap) free(l_bmap); continue; }
             box_blur_rgb(work, blur, tmp, w, h, rad);
             box_blur_rgb(blur, blur, tmp, w, h, rad / 2 > 1 ? rad / 2 : 1);
             #pragma omp parallel for
