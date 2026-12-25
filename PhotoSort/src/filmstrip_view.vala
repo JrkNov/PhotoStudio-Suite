@@ -85,8 +85,17 @@ public class FilmstripView : Box {
 
         public void select_index (int idx, bool scroll_to) {
         if (idx < 0 || idx >= pairs.length) return;
+        int prev_idx = selected_index;
         selected_index = idx;
         update_label_styles (idx);
+        if (prev_idx >= 0 && prev_idx < pairs.length && prev_idx != idx && pairs[prev_idx].thumb_overlay != null) {
+            pairs[prev_idx].thumb_overlay.can_target = false;
+            pairs[prev_idx].thumb_overlay.queue_draw ();
+        }
+        if (pairs[idx].thumb_overlay != null) {
+            pairs[idx].thumb_overlay.can_target = (vp_w < 0.995 || vp_h < 0.995);
+            pairs[idx].thumb_overlay.queue_draw ();
+        }
 
         var row = list_box.get_row_at_index (idx);
         if (row != null) {
