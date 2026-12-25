@@ -80,6 +80,9 @@ public class DarkroomView : Box {
     private GenericArray<UndoSnap?> undo_stack = new GenericArray<UndoSnap?> ();
     private int undo_idx = -1;
     private bool in_undo = false;
+    private string last_undo_key = "";
+    private int64 last_undo_us = 0;
+    private string current_slider_key = "";
     private GenericArray<Widget> all_module_cards = new GenericArray<Widget> ();
     private GenericArray<string> all_module_titles = new GenericArray<string> ();
     private GenericArray<ToggleButton> all_mask_eyes = new GenericArray<ToggleButton> ();
@@ -421,7 +424,7 @@ public class DarkroomView : Box {
         center_vbox.append (filmstrip_revealer);
 
         left_col = new Box (Orientation.VERTICAL, 8);
-        left_col.width_request = 256;
+        left_col.width_request = 308;
         left_col.hexpand = false;
         left_col.margin_top = 8;
         left_col.margin_bottom = 8;
@@ -429,8 +432,8 @@ public class DarkroomView : Box {
         left_col.margin_end = 8;
 
         nav_area = new DrawingArea ();
-        nav_area.width_request = 240;
-        nav_area.height_request = 164;
+        nav_area.width_request = 292;
+        nav_area.height_request = 196;
         nav_area.hexpand = false;
         nav_area.set_draw_func ((area, cr, w, h) => {
             cr.set_source_rgb (0.10, 0.10, 0.11);
@@ -1305,7 +1308,13 @@ public class DarkroomView : Box {
         rebuild_module_panels (); rerender_preview (); in_undo = false;
     }
     private void schedule_live_update (LabItem it) {
-        if (!in_undo && render_timer_id == 0 && save_timer_id == 0) push_undo (it);
+        if (!in_undo) {
+            int64 now_us = get_monotonic_time ();
+            bool same_ctrl = (current_slider_key != "" && current_slider_key == last_undo_key && (now_us - last_undo_us) < 1200000);
+            if (!same_ctrl) push_undo (it);
+            last_undo_key = current_slider_key;
+            last_undo_us = now_us;
+        }
         it.is_edited = true;
         if (!updating_ui && preset_drop != null && preset_drop.selected != 0) {
             updating_ui = true;
@@ -1330,7 +1339,7 @@ public class DarkroomView : Box {
             return false;
         });
         if (save_timer_id != 0) Source.remove (save_timer_id);
-        save_timer_id = Timeout.add (150, () => {
+        save_timer_id = Timeout.add (650, () => {
             save_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
@@ -1376,15 +1385,7 @@ public class DarkroomView : Box {
                 break;
             }
         }
-        if (AtomicInt.get (ref active_thumb_saves) < 2) {
-            AtomicInt.inc (ref active_thumb_saves);
-            string cpath = it.get_cached_thumb_path ();
-            new Thread<void*> ("pl-save-thumb", () => {
-                try { tex.save_to_png (cpath); } catch (Error e) {}
-                AtomicInt.dec_and_test (ref active_thumb_saves);
-                return null;
-            });
-        }
+
     }
 
     private void selective_copy_modules () {
@@ -2335,6 +2336,7 @@ public class DarkroomView : Box {
 
         scale.value_changed.connect (() => {
             if (updating_ui) return;
+            current_slider_key = label;
             if (!updating_ui && mod_chk != null && !mod_chk.active) {
                 mod_chk.active = true;
             }
