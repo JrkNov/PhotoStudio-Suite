@@ -1166,9 +1166,9 @@ public class DarkroomView : Box {
         clamp_pan ();
         btn_zoom.label = @"$((int) Math.round (target_pct))% (Z)";
         canvas.queue_draw ();
-        if (target_pct >= 70.0 && !using_native_full) {
+        if (zoom_level > 1.05 && !using_native_full) {
             if (full_timer_id != 0) Source.remove (full_timer_id);
-            full_timer_id = Timeout.add (180, () => { full_timer_id = 0; trigger_full_res_worker (); return false; });
+            full_timer_id = Timeout.add (90, () => { full_timer_id = 0; ++bg_render_gen; trigger_full_res_worker (); return false; });
         }
     }
 
