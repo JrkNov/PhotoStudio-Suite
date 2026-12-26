@@ -491,8 +491,8 @@ namespace PhotoDenoise {
                     if (st == 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "--upgrade", "pip" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
                     if (st == 0) {
                         if (has_gpu) {
-                            Process.spawn_sync (null, { pip_bin, "install", "-q", "torch", "--index-url", "https://pytorch.org" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
-                            if (st != 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "torch", "--index-url", "https://pytorch.org" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                            Process.spawn_sync (null, { pip_bin, "install", "-q", "torch", "--index-url", "https://pytorch.org" + "cu124" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                            if (st != 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "torch", "--index-url", "https://pytorch.org" + "cu121" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
                             if (st != 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "torch" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
                         } else {
                             Process.spawn_sync (null, { pip_bin, "install", "-q", "torch" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
