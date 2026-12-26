@@ -1507,9 +1507,9 @@ public class DarkroomView : Box {
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
 
-        unowned PhotoLabEngine.ImageBuffer src_buf = (full_buf != null)
+        unowned PhotoLabEngine.ImageBuffer src_buf = (zoom_level > 1.05 && full_buf != null)
             ? full_buf
-            : ((hq_buf != null) ? hq_buf : (screen_buf ?? proxy_buf));
+            : ((screen_buf != null) ? screen_buf : ((hq_buf != null) ? hq_buf : (full_buf ?? proxy_buf)));
         using_full_res = (src_buf == hq_buf || src_buf == full_buf);
         using_native_full = (src_buf == full_buf);
         active_render_buf = src_buf;
