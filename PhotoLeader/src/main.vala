@@ -902,7 +902,10 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             string? new_raw = null;
             if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
                 string dst = Path.build_filename (m.folder_path, new_stem + jpg_ext);
-                if (move_single_file (m.jpeg_path, dst)) new_jpg = dst;
+                if (move_single_file (m.jpeg_path, dst)) {
+                    new_jpg = dst;
+                    if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) move_single_file (m.jpeg_path + ".photolab.json", dst + ".photolab.json");
+                }
             }
             if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
                 string dst = Path.build_filename (m.folder_path, new_stem + raw_ext);
@@ -916,6 +919,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     if (FileUtils.test (old_dt_xmp, FileTest.EXISTS)) {
                         move_single_file (old_dt_xmp, dst + ".xmp");
                     }
+                    if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) move_single_file (m.raw_path + ".photolab.json", dst + ".photolab.json");
                 }
             }
             if (new_jpg != null || new_raw != null) {
@@ -1376,8 +1380,8 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
             foreach (var m in sel) {
                 string[] files_to_del = {};
-                if (m.jpeg_path != null) files_to_del += m.jpeg_path;
-                if (m.raw_path != null) files_to_del += m.raw_path;
+                if (m.jpeg_path != null) { files_to_del += m.jpeg_path; if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) files_to_del += (m.jpeg_path + ".photolab.json"); }
+                if (m.raw_path != null) { files_to_del += m.raw_path; if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) files_to_del += (m.raw_path + ".photolab.json"); }
                 string xmp_p = Path.build_filename (m.folder_path, m.base_name + ".xmp");
                 if (FileUtils.test (xmp_p, FileTest.EXISTS)) files_to_del += xmp_p;
                 if (m.raw_path != null && FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) files_to_del += (m.raw_path + ".xmp");
@@ -1570,6 +1574,9 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                                 }
                                 if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
                                     copy_single_file (m.raw_path + ".xmp", Path.build_filename (dest_dir, Path.get_basename (m.raw_path) + ".xmp"));
+                                }
+                                if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) {
+                                    copy_single_file (m.raw_path + ".photolab.json", Path.build_filename (dest_dir, Path.get_basename (m.raw_path) + ".photolab.json"));
                                 }
                             }
                         }
@@ -1800,6 +1807,9 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                         if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
                             move_single_file (m.raw_path + ".xmp", dst + ".xmp");
                         }
+                        if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) {
+                            move_single_file (m.raw_path + ".photolab.json", dst + ".photolab.json");
+                        }
                     }
                 }
                 if (new_jpg != null || new_raw != null) {
@@ -1920,6 +1930,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                         string old_xmp = Path.build_filename (m.folder_path, stem + ".xmp");
                         if (FileUtils.test (old_xmp, FileTest.EXISTS)) copy_single_file (old_xmp, Path.build_filename (dest_dir, target_stem + ".xmp"));
                         if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) copy_single_file (m.raw_path + ".xmp", Path.build_filename (dest_dir, target_stem + raw_ext + ".xmp"));
+                        if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) copy_single_file (m.raw_path + ".photolab.json", Path.build_filename (dest_dir, target_stem + raw_ext + ".photolab.json"));
                     }
                 }
                 if (ok_any) copied_count++;

@@ -226,6 +226,8 @@ public class BatchRenameDialog : Adw.Window {
         string?[] tmp_raw = new string?[n];
         string?[] tmp_xmp = new string?[n];
         string?[] tmp_dtxmp = new string?[n];
+        string?[] tmp_pl_j = new string?[n];
+        string?[] tmp_pl_r = new string?[n];
         string[] jpg_ext = new string[n];
         string[] raw_ext = new string[n];
         string[] clean_orig_base = new string[n];
@@ -242,7 +244,13 @@ public class BatchRenameDialog : Adw.Window {
             if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
                 jpg_ext[i] = get_ext (m.jpeg_path, chk_lower_ext.active);
                 string t = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_j$(jpg_ext[i])");
-                if (FileUtils.rename (m.jpeg_path, t) == 0) tmp_jpg[i] = t;
+                if (FileUtils.rename (m.jpeg_path, t) == 0) {
+                    tmp_jpg[i] = t;
+                    if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) {
+                        string tpl = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_plj.json");
+                        if (FileUtils.rename (m.jpeg_path + ".photolab.json", tpl) == 0) tmp_pl_j[i] = tpl;
+                    }
+                }
             }
             if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
                 raw_ext[i] = get_ext (m.raw_path, chk_lower_ext.active);
@@ -257,6 +265,10 @@ public class BatchRenameDialog : Adw.Window {
                     if (FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
                         string tdx = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_dx.xmp");
                         if (FileUtils.rename (m.raw_path + ".xmp", tdx) == 0) tmp_dtxmp[i] = tdx;
+                    }
+                    if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) {
+                        string tplr = Path.build_filename (m.folder_path, @".__ren_$(token)_$(i)_plr.json");
+                        if (FileUtils.rename (m.raw_path + ".photolab.json", tplr) == 0) tmp_pl_r[i] = tplr;
                     }
                 } else if (tmp_jpg[i] != null && m.jpeg_path != null) {
                     // Rollback JPG pri selhani RAW, aby par zustal neroztrzeny
@@ -284,7 +296,10 @@ public class BatchRenameDialog : Adw.Window {
             string? final_raw = null;
             if (tmp_jpg[i] != null) {
                 string dst = Path.build_filename (m.folder_path, resolved + jpg_ext[i]);
-                if (FileUtils.rename (tmp_jpg[i], dst) == 0) final_jpg = dst;
+                if (FileUtils.rename (tmp_jpg[i], dst) == 0) {
+                    final_jpg = dst;
+                    if (tmp_pl_j[i] != null) FileUtils.rename (tmp_pl_j[i], dst + ".photolab.json");
+                }
             }
             if (tmp_raw[i] != null) {
                 string dst = Path.build_filename (m.folder_path, resolved + raw_ext[i]);
@@ -292,6 +307,7 @@ public class BatchRenameDialog : Adw.Window {
                     final_raw = dst;
                     if (tmp_xmp[i] != null) FileUtils.rename (tmp_xmp[i], Path.build_filename (m.folder_path, resolved + ".xmp"));
                     if (tmp_dtxmp[i] != null) FileUtils.rename (tmp_dtxmp[i], dst + ".xmp");
+                    if (tmp_pl_r[i] != null) FileUtils.rename (tmp_pl_r[i], dst + ".photolab.json");
                 }
             }
 
