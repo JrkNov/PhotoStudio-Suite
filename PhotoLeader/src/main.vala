@@ -1779,7 +1779,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                         skipped_count++;
                         continue;
                     } else if (mode == "rename") {
-                        int n = 2;
+                        int n = 1;
                         while (true) {
                             string cand = @"$(stem)_$n";
                             bool taken = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, cand + jpg_ext), FileTest.EXISTS))
@@ -1911,7 +1911,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 bool exists_in_dst = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, target_stem + jpg_ext), FileTest.EXISTS))
                                   || (m.raw_path != null && FileUtils.test (Path.build_filename (dest_dir, target_stem + raw_ext), FileTest.EXISTS));
                 if (exists_in_dst) {
-                    int n = 2;
+                    int n = 1;
                     while (true) {
                         string cand = @"$(stem)_$n";
                         bool taken = (m.jpeg_path != null && FileUtils.test (Path.build_filename (dest_dir, cand + jpg_ext), FileTest.EXISTS))

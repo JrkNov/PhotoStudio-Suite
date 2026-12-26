@@ -286,7 +286,7 @@ public class BatchRenameDialog : Adw.Window {
 
             string desired = RenameEngine.render_pattern (entry_pattern.text, m.capture_date, clean_orig_base[i], entry_text.text, i + 1);
             string resolved = desired;
-            int dup_idx = 2;
+            int dup_idx = 1;
             while (is_stem_taken_in_dir (m.folder_path, resolved)) {
                 resolved = @"$(desired)_$dup_idx";
                 dup_idx++;
@@ -878,7 +878,7 @@ public class ImportDialog : Adw.Window {
                 last_target_dir = target_dir;
 
                 string resolved_base = new_base;
-                int burst_idx = 2;
+                int burst_idx = 1;
                 while (true) {
                     bool name_taken = false;
                     foreach (string src_file in group) {
