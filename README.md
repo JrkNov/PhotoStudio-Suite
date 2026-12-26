@@ -1,4 +1,4 @@
-# PhotoStudio Suite (v3.8.169)
+# PhotoStudio Suite (v3.8.170)
 
 **A fast, native Linux photography workflow suite built with Vala, GTK4, libadwaita, C/OpenMP, OpenCL, and ONNX Runtime.**
 
@@ -68,8 +68,8 @@ sudo apt install build-essential meson ninja-build valac pkg-config libgtk-4-dev
 
 ### Build .deb Package & Install
 ```bash
-./build-suite.sh 3.8.169
-sudo dpkg -i photostudio-suite_3.8.169_amd64.deb
+./build-suite.sh 3.8.170
+sudo dpkg -i photostudio-suite_3.8.170_amd64.deb
 ```
 
 ---

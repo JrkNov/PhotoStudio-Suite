@@ -1423,7 +1423,7 @@ public class DarkroomView : Box {
             return false;
         });
         if (sharp_timer_id != 0) Source.remove (sharp_timer_id);
-        sharp_timer_id = Timeout.add (140, () => {
+        sharp_timer_id = Timeout.add (240, () => {
             sharp_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
@@ -1612,7 +1612,7 @@ public class DarkroomView : Box {
         PhotoLabEngine.ModuleMask am_copy = it.params.exp_mask;
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
-        bool fast_mask_drag = ((is_dragging_slider || do_mask_ov) && screen_buf != null);
+        bool fast_mask_drag = (is_dragging_slider && screen_buf != null);
         bool is_native = (!is_dragging_slider && (zoomed_in || hq_buf == null));
         unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());
