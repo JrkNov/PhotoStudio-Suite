@@ -1629,7 +1629,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     alert.add_response ("cancel", "Cancel");
                     alert.add_response ("skip", "Skip Existing");
                     alert.add_response ("overwrite", "Overwrite");
-                    alert.add_response ("rename", "Auto-Rename (_2, _3...)");
+                    alert.add_response ("rename", "Auto-Rename (_1, _2...)");
                     alert.set_response_appearance ("rename", Adw.ResponseAppearance.SUGGESTED);
                     alert.set_response_appearance ("overwrite", Adw.ResponseAppearance.DESTRUCTIVE);
                     alert.set_default_response ("rename");
