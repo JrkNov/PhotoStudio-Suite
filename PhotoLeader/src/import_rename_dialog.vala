@@ -739,6 +739,7 @@ public class ImportDialog : Adw.Window {
         import_running = true;
         cancel_requested = false;
         btn_import.sensitive = false;
+        btn_import.remove_css_class ("suggested-action");
         btn_cancel.visible = true;
         btn_cancel.sensitive = true;
         progress_bar.visible = true;
@@ -784,12 +785,14 @@ public class ImportDialog : Adw.Window {
                 if (d_idx > 0) orig_b = orig_b.substring (0, d_idx);
 
                 int cur_idx = i + 1;
+                int imp_so_far = imported;
+                int skip_so_far = skipped;
                 double frac = (double) cur_idx / (double) total_groups;
                 string fname_show = Path.get_basename (primary);
                 Idle.add (() => {
                     progress_bar.fraction = frac;
                     progress_bar.text = @"$cur_idx / $total_groups ($((int) (frac * 100))%)";
-                    lbl_status.label = @"Importing $cur_idx / $total_groups: $fname_show";
+                    lbl_status.label = @"Checking $cur_idx / $total_groups: $fname_show (imported: $imp_so_far, skipped: $skip_so_far)";
                     return false;
                 });
 
@@ -845,6 +848,7 @@ public class ImportDialog : Adw.Window {
                 }
 
                 bool any_copied = false;
+                bool announced_copy = false;
                 foreach (string src_file in group) {
                     int dot = src_file.last_index_of_char ('.');
                     string ext = (dot >= 0) ? src_file.substring (dot) : "";
@@ -868,6 +872,13 @@ public class ImportDialog : Adw.Window {
                     string dst_file = Path.build_filename (target_dir, resolved_base + ext);
                     string low_e = ext.down ();
                     bool is_raw_ext = (low_e == ".cr2" || low_e == ".cr3" || low_e == ".nef" || low_e == ".arw" || low_e == ".orf" || low_e == ".rw2" || low_e == ".raf" || low_e == ".dng" || low_e == ".pef" || low_e == ".srw");
+                    if (!announced_copy) {
+                        announced_copy = true;
+                        Idle.add (() => {
+                            lbl_status.label = @"Importing $cur_idx / $total_groups: $fname_show";
+                            return false;
+                        });
+                    }
                     try {
                         File.new_for_path (src_file).copy (File.new_for_path (dst_file), FileCopyFlags.NONE);
                         any_copied = true;
@@ -885,6 +896,7 @@ public class ImportDialog : Adw.Window {
             Idle.add (() => {
                 import_running = false;
                 btn_import.sensitive = true;
+                btn_import.add_css_class ("suggested-action");
                 btn_cancel.visible = false;
                 string ej = chk_eject_after.active ? (selected_files.length > 0 ? Path.get_dirname (selected_files[0]) : src_dir) : "";
                 if (was_cancelled) {
