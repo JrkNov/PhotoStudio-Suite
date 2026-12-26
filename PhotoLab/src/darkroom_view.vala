@@ -826,7 +826,7 @@ public class DarkroomView : Box {
                 PhotoLabEngine.ImageBuffer? hqb = null;
                 PhotoLabEngine.ImageBuffer? scb = null;
                 if (fb != null && my_ai_gen == ai_reload_gen && gn == load_gen) {
-                    hqb = fb.downsample (1920);
+                    hqb = fb.downsample (2560);
                     scb = fb.downsample (1600);
                 }
                 Idle.add (() => {
@@ -1022,7 +1022,7 @@ public class DarkroomView : Box {
                         PhotoLabEngine.ImageBuffer? scb = null;
                         if (fb != null && my_gen == load_gen) {
                             if (load_p.ai_denoise_mode == 2) PhotoLabEngine.set_ai_progress (0.95f);
-                            hqb = fb.downsample (1920);
+                            hqb = fb.downsample (2560);
                             if (load_p.ai_denoise_mode == 2) {
                                 PhotoLabEngine.set_ai_progress (0.98f);
                                 scb = fb.downsample (1600);

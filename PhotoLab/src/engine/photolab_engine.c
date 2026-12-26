@@ -441,7 +441,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
                 PlParams p0 = *params; p0.ai_denoise_mode = 0;
                 PlImageBuffer *ob = pl_load_image_internal(path, max_long_edge, &p0, false);
                 if (ob && ob->width == res_buf->width && ob->height == res_buf->height) { res_buf->rgba_orig = ob->rgba; ob->rgba = NULL; }
-                if (ob) pl_free_image(ob);
+                if (ob) { pl_free_image(ob); free(ob); }
             }
         }
         return res_buf;
@@ -501,7 +501,9 @@ void pl_free_image(PlImageBuffer *buf) {
     free(buf->cache_rgba);
     free(buf->rgba);
     free(buf->rgba_orig);
-    free(buf);
+    buf->cache_rgba = NULL;
+    buf->rgba = NULL;
+    buf->rgba_orig = NULL;
 }
 
 int pl_image_width(const PlImageBuffer *buf) { return buf ? buf->width : 0; }
@@ -1949,11 +1951,11 @@ bool pl_export_image_ex(const char *src_path, const char *dst_path, const PlPara
     if (!full) return false;
     int w = full->width, h = full->height;
     uint8_t *bgra = (uint8_t*)malloc((size_t)w * (size_t)h * 4);
-    if (!bgra) { pl_free_image(full); return false; }
+    if (!bgra) { pl_free_image(full); free(full); return false; }
 
     int ow = 0, oh = 0;
     if (!pl_process_to_bgra(full, params, bgra, &ow, &oh)) {
-        free(bgra); pl_free_image(full); return false;
+        free(bgra); pl_free_image(full); free(full); return false;
     }
     pl_free_image(full);
 
@@ -2038,11 +2040,11 @@ bool pl_export_jpeg(const char *src_path, const char *dst_jpeg_path, const PlPar
     if (!full) return false;
     int w = full->width, h = full->height;
     uint8_t *bgra = (uint8_t*)malloc((size_t)w * h * 4);
-    if (!bgra) { pl_free_image(full); return false; }
+    if (!bgra) { pl_free_image(full); free(full); return false; }
 
     int ow = 0, oh = 0;
     if (!pl_process_to_bgra(full, params, bgra, &ow, &oh)) {
-        free(bgra); pl_free_image(full); return false;
+        free(bgra); pl_free_image(full); free(full); return false;
     }
 
     GdkPixbuf *pb = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, ow, oh);
