@@ -346,11 +346,15 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
             if (resp != "trash") return;
             int keep_idx = detail_view.get_current_index ();
             string[] candidates = {};
-            if (m.jpeg_path != null) candidates += m.jpeg_path;
+            if (m.jpeg_path != null) {
+                candidates += m.jpeg_path;
+                candidates += (m.jpeg_path + ".photolab.json");
+            }
             if (m.raw_path != null) {
                 candidates += m.raw_path;
                 candidates += Path.build_filename (m.folder_path, m.base_name + ".xmp");
                 candidates += (m.raw_path + ".xmp");
+                candidates += (m.raw_path + ".photolab.json");
             }
             bool all_ok = true;
             foreach (string fp in candidates) {
