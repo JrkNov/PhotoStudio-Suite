@@ -831,6 +831,7 @@ public class DarkroomView : Box {
                 }
                 Idle.add (() => {
                     ai_worker_running = false;
+                    if (!full_worker_busy && !ai_worker_running && retired_bufs.length > 0) retired_bufs = {};
                     if (gn != load_gen || fb == null) {
                         if (ai_worker_pending) {
                             ai_worker_pending = false;
@@ -1029,6 +1030,7 @@ public class DarkroomView : Box {
                         AtomicInt.dec_and_test (ref active_full_loads);
                         uint ai_g_snap = ai_reload_gen;
                         Idle.add (() => {
+                            if (!full_worker_busy && !ai_worker_running && retired_bufs.length > 0) retired_bufs = {};
                             if (my_gen != load_gen || ai_g_snap != ai_reload_gen) { fb = null; return false; }
                             bool busy_fl = (full_worker_busy || ai_worker_running);
                             if (full_buf != null) { if (busy_fl) retired_bufs += (owned) full_buf; else full_buf = null; }
