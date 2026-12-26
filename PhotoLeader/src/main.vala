@@ -1,4 +1,3 @@
-using PhotoLeader;
 using Gtk;
 using Adw;
 
@@ -151,6 +150,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
                 list_view.set_items (grid_view.get_all_items (), sel);
                 view_stack.visible_child_name = "list";
+                list_view.focus_list ();
             }
         });
         mode_box.append (btn_mode_grid); mode_box.append (btn_mode_list);
@@ -245,6 +245,37 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         view_stack.add_named (list_view, "list");
         view_stack.visible_child_name = "grid";
         inner_paned.set_start_child (view_stack);
+        list_view.item_activated.connect ((it) => { var all = grid_view.get_all_items (); int idx = 0; for (int i = 0; i < all.length; i++) if (all[i].id == it.id) { idx = i; break; } skip_next_detail_sync = true; detail_view.show_items (all, idx); main_stack.visible_child_name = "detail"; });
+        list_view.selection_changed.connect ((si) => { tag_meta_panel.set_selection (si); mini_map_panel.update_selection (si); update_inspector_info (si); });
+        list_view.open_with_requested.connect (() => open_selected_with_dialog ());
+        list_view.add_to_album_requested.connect (() => add_selected_to_album_dialog ());
+        list_view.copy_to_folder_requested.connect (() => copy_selected_dialog ());
+        list_view.single_rename_requested.connect (() => open_single_rename_dialog ());
+        list_view.rename_requested.connect (() => open_batch_rename_dialog ());
+        list_view.move_to_folder_requested.connect (() => move_selected_dialog ());
+        list_view.print_requested.connect (() => launch_photoprint ());
+        list_view.delete_requested.connect (() => delete_selected_photos_dialog ());
+        list_view.item_activated.connect ((it) => {
+            var all = grid_view.get_all_items ();
+            int idx = 0;
+            for (int i = 0; i < all.length; i++) if (all[i].id == it.id) { idx = i; break; }
+            skip_next_detail_sync = true;
+            detail_view.show_items (all, idx);
+            main_stack.visible_child_name = "detail";
+        });
+        list_view.selection_changed.connect ((sel_items) => {
+            tag_meta_panel.set_selection (sel_items);
+            mini_map_panel.update_selection (sel_items);
+            update_inspector_info (sel_items);
+        });
+        list_view.open_with_requested.connect (() => open_selected_with_dialog ());
+        list_view.add_to_album_requested.connect (() => add_selected_to_album_dialog ());
+        list_view.copy_to_folder_requested.connect (() => copy_selected_dialog ());
+        list_view.single_rename_requested.connect (() => open_single_rename_dialog ());
+        list_view.rename_requested.connect (() => open_batch_rename_dialog ());
+        list_view.move_to_folder_requested.connect (() => move_selected_dialog ());
+        list_view.print_requested.connect (() => launch_photoprint ());
+        list_view.delete_requested.connect (() => delete_selected_photos_dialog ());
 
         var right_panel = build_right_panel ();
         inner_paned.set_end_child (right_panel);
@@ -530,6 +561,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             ignore_fs_until_us = get_monotonic_time () + 1500000;
             var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
             update_inspector_info (sel);
+        if (view_stack != null && view_stack.visible_child_name == "list") list_view.refresh_visible ();
             mini_map_panel.update_selection (sel);
             toast_overlay.add_toast (new Adw.Toast ("Metadata and XMP/EXIF updated."));
         });
@@ -576,6 +608,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         });
 
         grid_view.folder_loaded.connect ((all) => {
+            if (view_stack != null && view_stack.visible_child_name == "list") list_view.set_items (all, grid_view.get_selected_items ());
             if (pending_single_file != null) {
                 string target_base = Path.get_basename (pending_single_file);
                 for (int i = 0; i < all.length; i++) {
@@ -731,13 +764,25 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             if (keyval == Gdk.Key.F11) { toggle_fullscreen_mode (); return true; }
             if (!(this.get_focus () is Gtk.Editable)) {
                 if (main_stack.visible_child_name == "library") {
+                    bool is_list = (view_stack != null && view_stack.visible_child_name == "list");
+                    if ((keyval == Gdk.Key.g || keyval == Gdk.Key.G) && (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)) == 0) {
+                        if (btn_mode_grid.active) btn_mode_list.active = true; else btn_mode_grid.active = true;
+                        return true;
+                    }
                     if (keyval == Gdk.Key.m || keyval == Gdk.Key.M) { main_stack.visible_child_name = "map"; return true; }
-                    if (keyval == Gdk.Key.Left) { grid_view.move_selection (-1); return true; }
-                    if (keyval == Gdk.Key.Right) { grid_view.move_selection (1); return true; }
-                    if (keyval == Gdk.Key.Up) { grid_view.move_selection_row (-1); return true; }
-                    if (keyval == Gdk.Key.Down) { grid_view.move_selection_row (1); return true; }
-                    if (keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) { grid_view.activate_selected (); return true; }
-                    if (keyval == Gdk.Key.Delete || keyval == Gdk.Key.KP_Delete) { delete_selected_photos_dialog (); return true; }
+                    if (is_list) {
+                        if (keyval == Gdk.Key.Up || keyval == Gdk.Key.BackSpace) { list_view.move_selection (-1); return true; }
+                        if (keyval == Gdk.Key.Down || keyval == Gdk.Key.space) { list_view.move_selection (1); return true; }
+                        if (keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) { list_view.activate_selected (); return true; }
+                        if (keyval == Gdk.Key.Delete || keyval == Gdk.Key.KP_Delete) { delete_selected_photos_dialog (); return true; }
+                    } else {
+                        if (keyval == Gdk.Key.Left) { grid_view.move_selection (-1); return true; }
+                        if (keyval == Gdk.Key.Right) { grid_view.move_selection (1); return true; }
+                        if (keyval == Gdk.Key.Up) { grid_view.move_selection_row (-1); return true; }
+                        if (keyval == Gdk.Key.Down) { grid_view.move_selection_row (1); return true; }
+                        if (keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) { grid_view.activate_selected (); return true; }
+                        if (keyval == Gdk.Key.Delete || keyval == Gdk.Key.KP_Delete) { delete_selected_photos_dialog (); return true; }
+                    }
                 } else if (main_stack.visible_child_name == "map") {
                     if (keyval == Gdk.Key.Escape || keyval == Gdk.Key.m || keyval == Gdk.Key.M) {
                         main_stack.visible_child_name = "library";
