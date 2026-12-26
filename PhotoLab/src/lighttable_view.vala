@@ -16,6 +16,7 @@ public class LighttableView : Box {
     private int thumb_total = 0;
     private int thumb_done = 0;
     private uint folder_gen = 0;
+    private Mutex gexiv2_mtx = Mutex ();
 
     private LabItem[] items = {};
     private LabItem? style_clipboard = null;
@@ -472,16 +473,23 @@ public class LighttableView : Box {
                         } catch (Error e) {}
                     } else {
                         try {
+                            gexiv2_mtx.lock ();
                             var meta = new GExiv2.Metadata ();
                             meta.open_path (it.file_path);
                             var props = meta.get_preview_properties ();
                             if (props != null && props.length > 0) {
-                                var img_data = meta.get_preview_image (props[props.length - 1]);
+                                int best_i = 0; uint best_area = 0;
+                                for (int pi = 0; pi < props.length; pi++) {
+                                    uint area = props[pi].get_width () * props[pi].get_height ();
+                                    if (area >= best_area) { best_area = area; best_i = pi; }
+                                }
+                                var img_data = meta.get_preview_image (props[best_i]);
+                                gexiv2_mtx.unlock ();
                                 var stream = new MemoryInputStream.from_data (img_data.get_data ());
-                                pb = new Gdk.Pixbuf.from_stream_at_scale (stream, 640, 480, true);
+                                pb = new Gdk.Pixbuf.from_stream_at_scale (stream, 360, 360, true);
                                 pb = rotate_pixbuf_by_exif (pb, it.file_path);
-                            }
-                        } catch (Error e) {}
+                            } else { gexiv2_mtx.unlock (); }
+                        } catch (Error e) { gexiv2_mtx.unlock (); }
                     }
                 }
                 Gdk.Pixbuf? ready_pb = pb;
