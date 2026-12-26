@@ -50,15 +50,24 @@ public class AppConfig : Object {
     public void add_rename_preset (string pattern) {
         string clean = pattern.strip ();
         if (clean == "") return;
-        foreach (string existing in rename_presets) {
-            if (existing == clean) return;
-        }
         string[] updated = { clean };
         for (int i = 0; i < rename_presets.length && updated.length < 10; i++) {
-            updated += rename_presets[i];
+            if (rename_presets[i] != clean) updated += rename_presets[i];
         }
         rename_presets = updated;
         save ();
+    }
+
+    public void remove_rename_preset (string pattern) {
+        if (rename_presets.length <= 1) return;
+        string[] updated = {};
+        foreach (string existing in rename_presets) {
+            if (existing != pattern) updated += existing;
+        }
+        if (updated.length > 0) {
+            rename_presets = updated;
+            save ();
+        }
     }
 
     public void load () {

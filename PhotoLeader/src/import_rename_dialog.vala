@@ -124,14 +124,30 @@ public class BatchRenameDialog : Adw.Window {
         });
 
         var btn_save_preset = new Button.with_label ("Save Preset");
-        btn_save_preset.tooltip_text = "Save current pattern to presets (up to 10)";
+        btn_save_preset.tooltip_text = "Save current pattern (including custom {TEXT} if entered) to presets";
         btn_save_preset.clicked.connect (() => {
-            cfg.add_rename_preset (entry_pattern.text);
+            string pat_to_save = entry_pattern.text.strip ();
+            string txt_tok = RenameEngine.sanitize_token (entry_text.text);
+            if (txt_tok != "" && pat_to_save.contains ("{TEXT}")) pat_to_save = pat_to_save.replace ("{TEXT}", txt_tok);
+            cfg.add_rename_preset (pat_to_save);
             drop_presets.model = new StringList (cfg.rename_presets);
+            drop_presets.selected = 0;
+            entry_pattern.text = pat_to_save;
+        });
+
+        var btn_del_preset = new Button.from_icon_name ("user-trash-symbolic");
+        btn_del_preset.tooltip_text = "Delete selected preset";
+        btn_del_preset.clicked.connect (() => {
+            if (drop_presets.selected < cfg.rename_presets.length) {
+                cfg.remove_rename_preset (cfg.rename_presets[drop_presets.selected]);
+                drop_presets.model = new StringList (cfg.rename_presets);
+                drop_presets.selected = 0;
+            }
         });
 
         preset_row.append (drop_presets);
         preset_row.append (btn_save_preset);
+        preset_row.append (btn_del_preset);
 
         entry_pattern = new Entry ();
         entry_pattern.text = (cfg.rename_presets.length > 0) ? cfg.rename_presets[0] : "{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{SEQ3}";
@@ -447,12 +463,28 @@ public class ImportDialog : Adw.Window {
             }
         });
         var btn_save_p = new Button.with_label ("Save Preset");
+        btn_save_p.tooltip_text = "Save current pattern (including custom {TEXT} if entered) to presets";
         btn_save_p.clicked.connect (() => {
-            cfg.add_rename_preset (entry_pattern.text);
+            string pat_to_save = entry_pattern.text.strip ();
+            string txt_tok = RenameEngine.sanitize_token (entry_text.text);
+            if (txt_tok != "" && pat_to_save.contains ("{TEXT}")) pat_to_save = pat_to_save.replace ("{TEXT}", txt_tok);
+            cfg.add_rename_preset (pat_to_save);
             drop_presets.model = new StringList (cfg.rename_presets);
+            drop_presets.selected = 0;
+            entry_pattern.text = pat_to_save;
+        });
+        var btn_del_p = new Button.from_icon_name ("user-trash-symbolic");
+        btn_del_p.tooltip_text = "Delete selected preset";
+        btn_del_p.clicked.connect (() => {
+            if (drop_presets.selected < cfg.rename_presets.length) {
+                cfg.remove_rename_preset (cfg.rename_presets[drop_presets.selected]);
+                drop_presets.model = new StringList (cfg.rename_presets);
+                drop_presets.selected = 0;
+            }
         });
         preset_row.append (drop_presets);
         preset_row.append (btn_save_p);
+        preset_row.append (btn_del_p);
 
         entry_pattern = new Entry ();
         entry_pattern.text = (cfg.rename_presets.length > 0) ? cfg.rename_presets[0] : "{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{SEQ3}";
