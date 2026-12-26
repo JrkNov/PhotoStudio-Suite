@@ -299,7 +299,8 @@ public class LighttableView : Box {
             bg_slot.set_size_request (198, 136);
             pic_frame.set_child (bg_slot);
             var pic = new Picture ();
-            pic.halign = Align.CENTER; pic.valign = Align.CENTER;
+            pic.set_size_request (198, 136);
+            pic.hexpand = true; pic.vexpand = true;
             pic.can_shrink = true;
             pic.content_fit = ContentFit.CONTAIN;
             pic_frame.add_overlay (pic);
@@ -416,13 +417,22 @@ public class LighttableView : Box {
         return pb;
     }
 
+    private static bool is_thumb_cache_fresh (string sidecar_p, string cache_p) {
+        if (!FileUtils.test (cache_p, FileTest.EXISTS)) return false;
+        try {
+            var fs = File.new_for_path (sidecar_p).query_info (FileAttribute.TIME_MODIFIED, FileQueryInfoFlags.NONE);
+            var fc = File.new_for_path (cache_p).query_info (FileAttribute.TIME_MODIFIED, FileQueryInfoFlags.NONE);
+            return fc.get_attribute_uint64 (FileAttribute.TIME_MODIFIED) >= fs.get_attribute_uint64 (FileAttribute.TIME_MODIFIED);
+        } catch (Error e) { return false; }
+    }
+
     private void load_card_thumb (LabItem it, Picture pic) {
         if (it.thumb_texture != null) {
             pic.paintable = it.thumb_texture;
             return;
         }
         string cp = it.get_cached_thumb_path ();
-        if (FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS) && FileUtils.test (cp, FileTest.EXISTS)) {
+        if (FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS) && is_thumb_cache_fresh (it.get_sidecar_path (), cp)) {
             try {
                 var cpb = new Gdk.Pixbuf.from_file (cp);
                 it.thumb_texture = Gdk.Texture.for_pixbuf (cpb);
@@ -444,13 +454,14 @@ public class LighttableView : Box {
                 if (it.thumb_texture == null) {
                     string cp = it.get_cached_thumb_path ();
                     if (FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS)) {
-                        if (FileUtils.test (cp, FileTest.EXISTS)) {
+                        if (is_thumb_cache_fresh (it.get_sidecar_path (), cp)) {
                             try { pb = new Gdk.Pixbuf.from_file (cp); } catch (Error e) {}
                         }
                         if (pb == null) {
                             it.sync_layers_to_params ();
                             PhotoLabEngine.Params ep = it.params;
-                            var sbuf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, 360, it.resolve_effective_orientation (), ref ep, false);
+                            int req_e = ep.crop_enabled ? (int) (380.0 / double.max (0.2, double.min (ep.crop_w, ep.crop_h))).clamp (380, 1400) : 380;
+                            var sbuf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, req_e, it.resolve_effective_orientation (), ref ep, false);
                             if (sbuf != null) {
                                 int sw = sbuf.get_width (), sh = sbuf.get_height (), ow = 0, oh = 0;
                                 uint8[] bgra = new uint8[sw * sh * 4];
@@ -543,7 +554,8 @@ public class LighttableView : Box {
                 var it = queue[i];
                 it.sync_layers_to_params ();
                 PhotoLabEngine.Params p = it.params;
-                var small_buf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, 360, it.resolve_effective_orientation (), ref p, false);
+                int req_e2 = p.crop_enabled ? (int) (380.0 / double.max (0.2, double.min (p.crop_w, p.crop_h))).clamp (380, 1400) : 380;
+                var small_buf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, req_e2, it.resolve_effective_orientation (), ref p, false);
                 Gdk.Pixbuf? ready_pb = null;
                 if (small_buf != null) {
                     int w = small_buf.get_width ();
