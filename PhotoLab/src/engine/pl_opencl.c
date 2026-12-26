@@ -58,8 +58,8 @@ static bool pl_cl_init_locked(void) {
     cl_int err = 0; g_ctx = clCreateContext(NULL, 1, &dev, NULL, NULL, &err); if (!g_ctx || err != CL_SUCCESS) return false;
     g_queue = clCreateCommandQueue(g_ctx, dev, 0, &err); if (!g_queue || err != CL_SUCCESS) return false;
     const char *srcs[2] = { PL_MATH_SHARED_SRC, CL_KERNEL_SRC }; g_prog = clCreateProgramWithSource(g_ctx, 2, srcs, NULL, &err);
-    if (!g_prog || clBuildProgram(g_prog, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) return false;
-    g_kern_tone = clCreateKernel(g_prog, "pl_tone_kernel", &err); if (!g_kern_tone || err != CL_SUCCESS) return false;
+    if (!g_prog || clBuildProgram(g_prog, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog) clReleaseProgram(g_prog); clReleaseCommandQueue(g_queue); clReleaseContext(g_ctx); g_prog = NULL; g_queue = NULL; g_ctx = NULL; return false; }
+    g_kern_tone = clCreateKernel(g_prog, "pl_tone_kernel", &err); if (!g_kern_tone || err != CL_SUCCESS) { clReleaseProgram(g_prog); clReleaseCommandQueue(g_queue); clReleaseContext(g_ctx); g_prog = NULL; g_queue = NULL; g_ctx = NULL; return false; }
     char dname[110] = {0}; clGetDeviceInfo(dev, CL_DEVICE_NAME, sizeof(dname) - 1, dname, NULL);
     snprintf(g_cl_name, sizeof(g_cl_name), "OpenCL GPU: %s", dname); g_cl_ready = true; return true;
 }

@@ -194,6 +194,7 @@ static PlImageBuffer* resize_linear_buffer(PlImageBuffer *src, int max_long_edge
     dst->width = nw;
     dst->height = nh;
     dst->rgba = (float*)malloc((size_t)nw * nh * 4 * sizeof(float));
+    if (!dst->rgba) { free(dst); pl_free_image(src); return NULL; }
     memcpy(dst->camera_make, src->camera_make, sizeof(src->camera_make));
     memcpy(dst->camera_model, src->camera_model, sizeof(src->camera_model));
     memcpy(dst->lens_model, src->lens_model, sizeof(src->lens_model));
@@ -408,6 +409,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
         buf->width = img->width;
         buf->height = img->height;
         buf->rgba = (float*)malloc((size_t)buf->width * buf->height * 4 * sizeof(float));
+        if (!buf->rgba) { free(buf); libraw_dcraw_clear_mem(img); libraw_close(raw); return NULL; }
         snprintf(buf->camera_make, sizeof(buf->camera_make), "%s", raw->idata.make);
         snprintf(buf->camera_model, sizeof(buf->camera_model), "%s", raw->idata.model);
         const char *l_str = (*(raw->lens.Lens) != '\0') ? raw->lens.Lens : raw->lens.makernotes.Lens;
@@ -1996,6 +1998,7 @@ bool pl_export_image_ex(const char *src_path, const char *dst_path, const PlPara
     }
 
     GdkPixbuf *pb = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, tw, th);
+    if (!pb) { free(final_bgra); return false; }
     int rs = gdk_pixbuf_get_rowstride(pb);
     uint8_t *px = gdk_pixbuf_get_pixels(pb);
 

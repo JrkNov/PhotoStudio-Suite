@@ -843,9 +843,10 @@ public class DarkroomView : Box {
                         return false;
                     }
                     if (reuse_orig && full_buf != null) fb.adopt_orig_from (full_buf);
-                    if (full_buf != null) retired_bufs += (owned) full_buf;
-                    if (hq_buf != null) retired_bufs += (owned) hq_buf;
-                    if (screen_buf != null) retired_bufs += (owned) screen_buf;
+                    bool busy_ai = (full_worker_busy || ai_worker_running);
+                    if (full_buf != null) { if (busy_ai) retired_bufs += (owned) full_buf; else full_buf = null; }
+                    if (hq_buf != null) { if (busy_ai) retired_bufs += (owned) hq_buf; else hq_buf = null; }
+                    if (screen_buf != null) { if (busy_ai) retired_bufs += (owned) screen_buf; else screen_buf = null; }
                     full_buf = (owned) fb;
                     hq_buf = (owned) hqb;
                     screen_buf = (owned) scb;

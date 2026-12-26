@@ -133,6 +133,7 @@ static void free_raw_cache_locked(void) {
 
 __attribute__((destructor))
 static void cleanup_gpu_worker(void) {
+    pthread_mutex_lock(&g_worker_mtx);
     if (g_w_in >= 0) {
         uint32_t cmd = 0;
         ssize_t r = write(g_w_in, &cmd, 4);
@@ -144,7 +145,8 @@ static void cleanup_gpu_worker(void) {
         close(g_w_out);
         g_w_out = -1;
     }
-    g_w_pid = -1;
+    if (g_w_pid > 0) { waitpid(g_w_pid, NULL, WNOHANG); g_w_pid = -1; }
+    pthread_mutex_unlock(&g_worker_mtx);
     pthread_mutex_lock(&g_cache_mtx);
     free_raw_cache_locked();
     pthread_mutex_unlock(&g_cache_mtx);
