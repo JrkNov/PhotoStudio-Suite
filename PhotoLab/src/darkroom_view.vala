@@ -1718,7 +1718,7 @@ public class DarkroomView : Box {
             cr.paint ();
             cr.restore ();
         }
-        if (active_mask_module > 0 && !crop_overlay_active && !btn_before.active && zoom_level <= 1.05 && current_index >= 0 && current_index < items.length) {
+        if (active_mask_module > 0 && !crop_overlay_active && !btn_before.active && current_index >= 0 && current_index < items.length) {
             var it = items[current_index];
             var m = get_active_mask (it);
             double inv_s = 1.0 / scale;
@@ -2035,7 +2035,7 @@ public class DarkroomView : Box {
             drag_last_y = pan_y;
             crop_drag_handle = 0;
             mask_drag_handle = 0;
-            if (!crop_overlay_active && active_mask_module > 0 && rendered_surface != null && current_index >= 0 && current_index < items.length && (zoom_level <= 1.05 || (drag.get_current_event_state () & Gdk.ModifierType.SHIFT_MASK) != 0)) {
+            if (!crop_overlay_active && active_mask_module > 0 && rendered_surface != null && current_index >= 0 && current_index < items.length) {
                 var it = items[current_index];
                 var m = get_active_mask (it);
                 double nx, ny;
@@ -2909,7 +2909,7 @@ public class DarkroomView : Box {
             box_rad.visible = (m.type == 2); box_brush.visible = (m.type == 3); box_path.visible = (m.type == 5); box_p.visible = chk_p.active;
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
             set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
-            if (m.type == 3) toggle_exclusive_mask_eye (mod_id, true);
+            if (m.type == 3 || m.type == 5) toggle_exclusive_mask_eye (mod_id, true);
             refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar ();
             if (full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
         });
