@@ -46,6 +46,7 @@ public class LibrarySidebarView : Box {
     private DropDown drop_tag2;
     private bool suppress_tag_notify = false;
     private SearchEntry search_entry;
+    private Label lbl_sort;
     private DropDown drop_sort;
     private PhotoDatabase.TagNode[] cached_tags = {};
 
@@ -486,7 +487,7 @@ public class LibrarySidebarView : Box {
         content.append (map_filter_active_box);
 
         // --- 6. SEKCE: ŘAZENÍ MINIATUR ---
-        var lbl_sort = new Label ("<b>Sort By</b>");
+        lbl_sort = new Label ("<b>Sort By</b>");
         lbl_sort.use_markup = true;
         lbl_sort.halign = Align.START;
         lbl_sort.margin_top = 4;
@@ -519,6 +520,11 @@ public class LibrarySidebarView : Box {
         btn_reset_filters.clicked.connect (() => reset_all_filters ());
         content.append (btn_reset_filters);
 
+    }
+
+    public void set_sort_section_visible (bool vis) {
+        if (lbl_sort != null) lbl_sort.visible = vis;
+        if (drop_sort != null) drop_sort.visible = vis;
     }
 
     public void focus_search () {
