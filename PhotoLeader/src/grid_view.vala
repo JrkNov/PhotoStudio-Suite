@@ -436,6 +436,20 @@ public class LibraryGridView : Box {
                     }
                 }
             }
+            all.sort ((a, b) => {
+                int sm = AppConfig.get_default ().sort_mode;
+                string na = a.get_display_filename ().down ();
+                string nb = b.get_display_filename ().down ();
+                if (sm == 2) return strcmp (na, nb);
+                if (sm == 3 && a.rating != b.rating) return (b.rating - a.rating);
+                if (a.capture_date != b.capture_date) {
+                    if (a.capture_date == "") return 1;
+                    if (b.capture_date == "") return -1;
+                    int cmp_d = strcmp (a.capture_date, b.capture_date);
+                    return (sm == 1) ? -cmp_d : cmp_d;
+                }
+                return (sm == 1) ? strcmp (nb, na) : strcmp (na, nb);
+            });
             MediaItem[] combined = new MediaItem[all.length];
             for (int i = 0; i < all.length; i++) combined[i] = all[i];
             feed_items_to_ui (combined, current_gen, "No photos matching filter in selected folders.");

@@ -255,11 +255,12 @@ public class PhotoDatabase : Object {
     }
 
     private string get_order_by_sql () {
+        string clean_name = "REPLACE(p.base_name, '#edited', '') COLLATE NOCASE";
         switch (AppConfig.get_default ().sort_mode) {
-            case 1: return "CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date DESC, p.base_name DESC";
-            case 2: return "p.base_name ASC";
-            case 3: return "p.rating DESC, CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date ASC, p.base_name ASC";
-            default: return "CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date ASC, p.base_name ASC";
+            case 1: return @"CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date DESC, $clean_name DESC";
+            case 2: return @"$clean_name ASC";
+            case 3: return @"p.rating DESC, CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date ASC, $clean_name ASC";
+            default: return @"CASE WHEN p.capture_date = '' THEN 1 ELSE 0 END ASC, p.capture_date ASC, $clean_name ASC";
         }
     }
 
