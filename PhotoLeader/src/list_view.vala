@@ -15,6 +15,7 @@ public class LibraryListView : Box {
     public signal void files_dropped_on_grid (string[] uris);
 
     private ColumnView col_view;
+    private ScrolledWindow scroll;
     private GLib.ListStore store;
     private MultiSelection selection;
     private SortListModel sort_model;
@@ -71,7 +72,7 @@ public class LibraryListView : Box {
         });
         col_view.add_controller (rmb);
 
-        var scroll = new ScrolledWindow ();
+        scroll = new ScrolledWindow ();
         scroll.hexpand = true; scroll.vexpand = true; scroll.set_child (col_view);
         this.append (scroll);
         var status_bar = new Box (Orientation.HORIZONTAL, 10);
@@ -162,6 +163,8 @@ public class LibraryListView : Box {
     private static string format_size (MediaItem m) { int64 sz = get_total_size (m); return (sz <= 0) ? "—" : "%.1f MB".printf ((double) sz / (1024.0 * 1024.0)); }
 
     public void set_items (MediaItem[] items, MediaItem[]? keep_selection = null) {
+        double saved_v = (scroll != null) ? scroll.vadjustment.value : 0.0;
+        bool restore_v = (pending_select_index >= 0 && saved_v > 0.0);
         internal_select = true; store.remove_all ();
         if (items.length > 0) { Object[] objs = new Object[items.length]; for (int i = 0; i < items.length; i++) objs[i] = items[i]; store.splice (0, 0, objs); }
         uint n = sort_model.get_n_items (); bool any_sel = false;
@@ -177,6 +180,7 @@ public class LibraryListView : Box {
         if (!bs_init.is_empty ()) {
             uint anc = bs_init.get_minimum ();
             Idle.add (() => {
+                if (restore_v && scroll != null) scroll.vadjustment.value = saved_v;
                 if (sort_model.get_n_items () > anc) col_view.scroll_to (anc, null, ListScrollFlags.FOCUS | ListScrollFlags.SELECT, null);
                 return false;
             });
