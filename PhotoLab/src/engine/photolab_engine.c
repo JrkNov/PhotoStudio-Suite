@@ -1157,12 +1157,31 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     }
     if (!tone_on_gpu) {
         if (pl_cl_end_frame(work, w, h)) { /* sincronizovano pro CPU fallback */ }
+    float *exp_base_q = NULL;
+    int qw = 0, qh = 0;
     if (p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f)) {
-        int rad = (int)clampf((float)w * 0.045f, 10.0f, 120.0f);
-        exp_base = (float*)malloc(npix * 4 * sizeof(float));
-        float *tmp = (float*)malloc(npix * 4 * sizeof(float));
-        if (exp_base && tmp) { box_blur_rgb(work, exp_base, tmp, w, h, rad); box_blur_rgb(exp_base, exp_base, tmp, w, h, rad / 2 > 1 ? rad / 2 : 1); }
-        free(tmp);
+        qw = (w + 3) / 4; qh = (h + 3) / 4;
+        if (qw >= 8 && qh >= 8) {
+            size_t qpix = (size_t)qw * (size_t)qh;
+            exp_base_q = (float*)malloc(qpix * 4 * sizeof(float));
+            float *tmp_q = (float*)malloc(qpix * 4 * sizeof(float));
+            if (exp_base_q && tmp_q) {
+                #pragma omp parallel for collapse(2)
+                for (int y = 0; y < qh; y++) {
+                    for (int x = 0; x < qw; x++) {
+                        int sx = (x * 4 < w) ? (x * 4) : (w - 1);
+                        int sy = (y * 4 < h) ? (y * 4) : (h - 1);
+                        const float *sp = work + ((size_t)sy * (size_t)w + (size_t)sx) * 4;
+                        float *dp = exp_base_q + ((size_t)y * (size_t)qw + (size_t)x) * 4;
+                        dp[0] = sp[0]; dp[1] = sp[1]; dp[2] = sp[2]; dp[3] = 1.0f;
+                    }
+                }
+                int rad = (int)clampf((float)qw * 0.045f, 3.0f, 45.0f);
+                box_blur_rgb(exp_base_q, exp_base_q, tmp_q, qw, qh, rad);
+                box_blur_rgb(exp_base_q, exp_base_q, tmp_q, qw, qh, rad / 2 > 1 ? rad / 2 : 1);
+            }
+            free(tmp_q);
+        }
     }
     #pragma omp parallel for
     for (size_t i = 0; i < npix; i++) {
@@ -1179,8 +1198,10 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 float eb = fmaxf(0.0f, (b - p->exp_black) * ev_mul);
 
                 float ref_l = 0.2126f * er + 0.7152f * eg + 0.0722f * eb;
-                if (exp_base) {
-                    const float *bp = exp_base + i * 4;
+                if (exp_base_q) {
+                    int qx = (x / 4 < qw) ? (x / 4) : (qw - 1);
+                    int qy = (y / 4 < qh) ? (y / 4) : (qh - 1);
+                    const float *bp = exp_base_q + ((size_t)qy * (size_t)qw + (size_t)qx) * 4;
                     float bl = 0.2126f * *(bp + 0) + 0.7152f * *(bp + 1) + 0.0722f * *(bp + 2);
                     ref_l = fmaxf(0.0f, (bl - p->exp_black) * ev_mul);
                 }
@@ -1202,7 +1223,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
 
         *(px + 0) = r; *(px + 1) = g; *(px + 2) = b;
     }
-    if (exp_base) free(exp_base);
+    free(exp_base_q);
 
     if (p->agx_enabled) {
         #pragma omp parallel for

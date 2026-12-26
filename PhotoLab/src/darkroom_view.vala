@@ -1414,7 +1414,7 @@ public class DarkroomView : Box {
         else if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (65, () => {
+        render_timer_id = Timeout.add (115, () => {
             render_timer_id = 0;
             if (full_buf != null && !crop_overlay_active) {
                 ++bg_render_gen;
