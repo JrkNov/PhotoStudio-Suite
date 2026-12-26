@@ -2938,7 +2938,8 @@ public class DarkroomView : Box {
                 double cy0 = it_c.params.crop_enabled ? (double) it_c.params.crop_y : 0.0;
                 double cw0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_w) : 1.0;
                 double ch0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_h) : 1.0;
-                if (m.rad_cx < cx0 || m.rad_cx > cx0 + cw0 || m.rad_cy < cy0 || m.rad_cy > cy0 + ch0 || m.rad_rx <= 0.01f) {
+                bool def_rad = (Math.fabs (m.rad_cx - 0.5f) < 0.005f && Math.fabs (m.rad_cy - 0.5f) < 0.005f && Math.fabs (m.rad_rx - 0.30f) < 0.005f);
+                if (def_rad || m.rad_cx < cx0 || m.rad_cx > cx0 + cw0 || m.rad_cy < cy0 || m.rad_cy > cy0 + ch0 || m.rad_rx <= 0.01f) {
                     m.rad_cx = (float) (cx0 + cw0 * 0.5);
                     m.rad_cy = (float) (cy0 + ch0 * 0.5);
                     m.rad_rx = (float) (double.min (cw0, ch0) * 0.30);
