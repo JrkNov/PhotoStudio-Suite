@@ -2041,22 +2041,25 @@ public class DarkroomView : Box {
                 var m = get_active_mask (it);
                 double nx, ny;
                 widget_to_norm (x, y, out nx, out ny);
-                double tol = 0.04;
+                double iw_s = (double) rendered_surface.get_width (), ih_s = (double) rendered_surface.get_height ();
+                double fit_s = double.min ((double) canvas.get_width () / iw_s, (double) canvas.get_height () / ih_s);
+                double disp_px = double.min (iw_s, ih_s) * fit_s * zoom_level;
+                double cw_s = it.params.crop_enabled ? double.max (0.05, (double) it.params.crop_w) : 1.0;
+                double ch_s = it.params.crop_enabled ? double.max (0.05, (double) it.params.crop_h) : 1.0;
+                double crop_scale = double.min (cw_s, ch_s);
+                double tol = (14.0 / double.max (80.0, disp_px)) * crop_scale;
                 if (m.type == 1) {
-                    double cw_s = it.params.crop_enabled ? double.max (0.05, (double) it.params.crop_w) : 1.0;
-                    double ch_s = it.params.crop_enabled ? double.max (0.05, (double) it.params.crop_h) : 1.0;
-                    double g_tol = 0.035 * double.min (cw_s, ch_s);
-                    if (Math.hypot (nx - m.grad_x1, ny - m.grad_y1) < g_tol) mask_drag_handle = 1;
-                    else if (Math.hypot (nx - m.grad_x2, ny - m.grad_y2) < g_tol) mask_drag_handle = 2;
+                    if (Math.hypot (nx - m.grad_x1, ny - m.grad_y1) < tol) mask_drag_handle = 1;
+                    else if (Math.hypot (nx - m.grad_x2, ny - m.grad_y2) < tol) mask_drag_handle = 2;
                 } else if (m.type == 2) {
-                    double iw = (double) rendered_surface.get_width (), ih = (double) rendered_surface.get_height ();
+                    double iw = iw_s / cw_s, ih = ih_s / ch_s;
                     double ang = m.rad_angle * (Math.PI / 180.0);
                     double min_d = double.min (iw, ih); double rx_px = m.rad_rx * min_d, ry_px = m.rad_ry * min_d;
                     double hx = m.rad_cx + (Math.cos (ang) * rx_px) / iw, hy = m.rad_cy + (Math.sin (ang) * rx_px) / ih;
                     double vx = m.rad_cx - (Math.sin (ang) * ry_px) / iw, vy = m.rad_cy + (Math.cos (ang) * ry_px) / ih;
-                    if ((nx - m.rad_cx).abs () < tol && (ny - m.rad_cy).abs () < tol) mask_drag_handle = 1;
-                    else if ((nx - hx).abs () < tol && (ny - hy).abs () < tol) mask_drag_handle = 2;
-                    else if ((nx - vx).abs () < tol && (ny - vy).abs () < tol) mask_drag_handle = 3;
+                    if (Math.hypot (nx - m.rad_cx, ny - m.rad_cy) < tol) mask_drag_handle = 1;
+                    else if (Math.hypot (nx - hx, ny - hy) < tol) mask_drag_handle = 2;
+                    else if (Math.hypot (nx - vx, ny - vy) < tol) mask_drag_handle = 3;
                 } else if (m.type == 3 && nx >= -0.5 && nx <= 1.5 && ny >= -0.5 && ny <= 1.5) {
                     if (m._show_mask == 0) { toggle_exclusive_mask_eye (active_mask_module, true); m = get_active_mask (it); }
                     is_painting_brush = true;
@@ -2065,8 +2068,10 @@ public class DarkroomView : Box {
                     set_mask_for_module (it, active_mask_module, m); canvas.queue_draw ();
                 } else if (m.type == 5 && nx >= -0.5 && nx <= 1.5 && ny >= -0.5 && ny <= 1.5) {
                     unowned float[] px = (float[]) (&m.path_x); unowned float[] py = (float[]) (&m.path_y);
+                    double pt_tol = (11.0 / double.max (80.0, disp_px)) * crop_scale;
+                    double edge_tol = (8.0 / double.max (80.0, disp_px)) * crop_scale;
                     int hit = -1;
-                    for (int i = 0; i < m.path_count; i++) if (Math.hypot (nx - px[i], ny - py[i]) < 0.025) { hit = i; break; }
+                    for (int i = 0; i < m.path_count; i++) if (Math.hypot (nx - px[i], ny - py[i]) < pt_tol) { hit = i; break; }
                     if (hit >= 0) {
                         mask_drag_handle = 10 + hit;
                     } else {
@@ -2075,9 +2080,9 @@ public class DarkroomView : Box {
                             for (int i = 0; i < m.path_count; i++) {
                                 int j = (i + 1) % m.path_count;
                                 double vx = px[j] - px[i], vy = py[j] - py[i], l2 = vx * vx + vy * vy;
-                                if (l2 > 1e-6) {
+                                if (l2 > 1e-8) {
                                     double u = ((nx - px[i]) * vx + (ny - py[i]) * vy) / l2;
-                                    if (u > 0.08 && u < 0.92 && Math.hypot (nx - (px[i] + u * vx), ny - (py[i] + u * vy)) < 0.022) { ins_edge = j; break; }
+                                    if (u > 0.12 && u < 0.88 && Math.hypot (nx - (px[i] + u * vx), ny - (py[i] + u * vy)) < edge_tol) { ins_edge = j; break; }
                                 }
                             }
                         }
@@ -2912,7 +2917,6 @@ public class DarkroomView : Box {
             sub.visible = (m.type != 0 || m.param_enabled);
             box_rad.visible = (m.type == 2); box_brush.visible = (m.type == 3); box_path.visible = (m.type == 5); box_p.visible = chk_p.active;
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
-            set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
             if (m.type == 1) {
                 var it_c = items[current_index];
                 double cx0 = it_c.params.crop_enabled ? (double) it_c.params.crop_x : 0.0;
@@ -2941,6 +2945,7 @@ public class DarkroomView : Box {
                     m.rad_ry = m.rad_rx;
                 }
             }
+            set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
             if (m.type == 1 || m.type == 2 || m.type == 3 || m.type == 5) toggle_exclusive_mask_eye (mod_id, true);
             refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar ();
             if (full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
