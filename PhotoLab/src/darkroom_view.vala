@@ -2043,8 +2043,11 @@ public class DarkroomView : Box {
                 widget_to_norm (x, y, out nx, out ny);
                 double tol = 0.04;
                 if (m.type == 1) {
-                    if ((nx - m.grad_x1).abs () < tol && (ny - m.grad_y1).abs () < tol) mask_drag_handle = 1;
-                    else if ((nx - m.grad_x2).abs () < tol && (ny - m.grad_y2).abs () < tol) mask_drag_handle = 2;
+                    double cw_s = it.params.crop_enabled ? double.max (0.05, (double) it.params.crop_w) : 1.0;
+                    double ch_s = it.params.crop_enabled ? double.max (0.05, (double) it.params.crop_h) : 1.0;
+                    double g_tol = 0.035 * double.min (cw_s, ch_s);
+                    if (Math.hypot (nx - m.grad_x1, ny - m.grad_y1) < g_tol) mask_drag_handle = 1;
+                    else if (Math.hypot (nx - m.grad_x2, ny - m.grad_y2) < g_tol) mask_drag_handle = 2;
                 } else if (m.type == 2) {
                     double iw = (double) rendered_surface.get_width (), ih = (double) rendered_surface.get_height ();
                     double ang = m.rad_angle * (Math.PI / 180.0);
@@ -2910,6 +2913,34 @@ public class DarkroomView : Box {
             box_rad.visible = (m.type == 2); box_brush.visible = (m.type == 3); box_path.visible = (m.type == 5); box_p.visible = chk_p.active;
             active_mask_module = (m.type != 0 || m.param_enabled) ? mod_id : 0;
             set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
+            if (m.type == 1) {
+                var it_c = items[current_index];
+                double cx0 = it_c.params.crop_enabled ? (double) it_c.params.crop_x : 0.0;
+                double cy0 = it_c.params.crop_enabled ? (double) it_c.params.crop_y : 0.0;
+                double cw0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_w) : 1.0;
+                double ch0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_h) : 1.0;
+                bool out_g = (m.grad_x1 < cx0 || m.grad_x1 > cx0 + cw0 || m.grad_y1 < cy0 || m.grad_y1 > cy0 + ch0 ||
+                              m.grad_x2 < cx0 || m.grad_x2 > cx0 + cw0 || m.grad_y2 < cy0 || m.grad_y2 > cy0 + ch0 ||
+                              Math.hypot (m.grad_x2 - m.grad_x1, m.grad_y2 - m.grad_y1) < 0.02);
+                if (out_g) {
+                    m.grad_x1 = (float) (cx0 + cw0 * 0.5);
+                    m.grad_y1 = (float) (cy0 + ch0 * 0.25);
+                    m.grad_x2 = (float) (cx0 + cw0 * 0.5);
+                    m.grad_y2 = (float) (cy0 + ch0 * 0.75);
+                }
+            } else if (m.type == 2) {
+                var it_c = items[current_index];
+                double cx0 = it_c.params.crop_enabled ? (double) it_c.params.crop_x : 0.0;
+                double cy0 = it_c.params.crop_enabled ? (double) it_c.params.crop_y : 0.0;
+                double cw0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_w) : 1.0;
+                double ch0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_h) : 1.0;
+                if (m.rad_cx < cx0 || m.rad_cx > cx0 + cw0 || m.rad_cy < cy0 || m.rad_cy > cy0 + ch0 || m.rad_rx <= 0.01f) {
+                    m.rad_cx = (float) (cx0 + cw0 * 0.5);
+                    m.rad_cy = (float) (cy0 + ch0 * 0.5);
+                    m.rad_rx = (float) (double.min (cw0, ch0) * 0.30);
+                    m.rad_ry = m.rad_rx;
+                }
+            }
             if (m.type == 1 || m.type == 2 || m.type == 3 || m.type == 5) toggle_exclusive_mask_eye (mod_id, true);
             refresh_mask_eye_visibility (mod_id); items[current_index].is_edited = true; items[current_index].save_sidecar ();
             if (full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
