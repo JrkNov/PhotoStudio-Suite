@@ -245,16 +245,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         view_stack.add_named (list_view, "list");
         view_stack.visible_child_name = "grid";
         inner_paned.set_start_child (view_stack);
-        list_view.item_activated.connect ((it) => { var all = grid_view.get_all_items (); int idx = 0; for (int i = 0; i < all.length; i++) if (all[i].id == it.id) { idx = i; break; } skip_next_detail_sync = true; detail_view.show_items (all, idx); main_stack.visible_child_name = "detail"; });
-        list_view.selection_changed.connect ((si) => { tag_meta_panel.set_selection (si); mini_map_panel.update_selection (si); update_inspector_info (si); });
-        list_view.open_with_requested.connect (() => open_selected_with_dialog ());
-        list_view.add_to_album_requested.connect (() => add_selected_to_album_dialog ());
-        list_view.copy_to_folder_requested.connect (() => copy_selected_dialog ());
-        list_view.single_rename_requested.connect (() => open_single_rename_dialog ());
-        list_view.rename_requested.connect (() => open_batch_rename_dialog ());
-        list_view.move_to_folder_requested.connect (() => move_selected_dialog ());
-        list_view.print_requested.connect (() => launch_photoprint ());
-        list_view.delete_requested.connect (() => delete_selected_photos_dialog ());
+        uint list_sel_tid = 0;
         list_view.item_activated.connect ((it) => {
             var all = grid_view.get_all_items ();
             int idx = 0;
@@ -264,9 +255,16 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             main_stack.visible_child_name = "detail";
         });
         list_view.selection_changed.connect ((sel_items) => {
-            tag_meta_panel.set_selection (sel_items);
-            mini_map_panel.update_selection (sel_items);
-            update_inspector_info (sel_items);
+            if (list_sel_tid != 0) { Source.remove (list_sel_tid); list_sel_tid = 0; }
+            MediaItem[] snap = new MediaItem[sel_items.length];
+            for (int i = 0; i < sel_items.length; i++) snap[i] = sel_items[i];
+            list_sel_tid = Timeout.add (65, () => {
+                list_sel_tid = 0;
+                tag_meta_panel.set_selection (snap);
+                mini_map_panel.update_selection (snap);
+                update_inspector_info (snap);
+                return false;
+            });
         });
         list_view.open_with_requested.connect (() => open_selected_with_dialog ());
         list_view.add_to_album_requested.connect (() => add_selected_to_album_dialog ());
@@ -767,6 +765,19 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     bool is_list = (view_stack != null && view_stack.visible_child_name == "list");
                     if ((keyval == Gdk.Key.g || keyval == Gdk.Key.G) && (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)) == 0) {
                         if (btn_mode_grid.active) btn_mode_list.active = true; else btn_mode_grid.active = true;
+                        return true;
+                    }
+                    if ((keyval == Gdk.Key.b || keyval == Gdk.Key.B) && (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)) == 0) {
+                        var all_b = grid_view.get_all_items ();
+                        var sel_b = is_list ? list_view.get_selected_items () : grid_view.get_selected_items ();
+                        int idx_b = 0;
+                        if (sel_b.length > 0) for (int i = 0; i < all_b.length; i++) if (all_b[i].id == sel_b[0].id) { idx_b = i; break; }
+                        if (all_b.length > 0) {
+                            skip_next_detail_sync = true;
+                            detail_view.show_items (all_b, idx_b);
+                            main_stack.visible_child_name = "detail";
+                            detail_view.start_slideshow (true);
+                        }
                         return true;
                     }
                     if (keyval == Gdk.Key.m || keyval == Gdk.Key.M) { main_stack.visible_child_name = "map"; return true; }
