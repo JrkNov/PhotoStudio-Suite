@@ -39,6 +39,7 @@ public class DarkroomView : Box {
     private Button btn_del_preset;
     private UserPresetEntry[] user_presets = {};
     private uint render_timer_id = 0;
+    private uint sharp_timer_id = 0;
     private uint save_timer_id = 0;
     private int[] hist_r = new int[256];
     private int[] hist_g = new int[256];
@@ -618,6 +619,7 @@ public class DarkroomView : Box {
         proxy_buf = null;
         active_render_buf = null;
         if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
+        if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
         if (save_timer_id != 0) { Source.remove (save_timer_id); save_timer_id = 0; }
         rendered_surface = null;
         roi_surface = null;
@@ -1420,9 +1422,9 @@ public class DarkroomView : Box {
             }
             return false;
         });
-        if (save_timer_id != 0) Source.remove (save_timer_id);
-        save_timer_id = Timeout.add (1500, () => {
-            save_timer_id = 0;
+        if (sharp_timer_id != 0) Source.remove (sharp_timer_id);
+        sharp_timer_id = Timeout.add (140, () => {
+            sharp_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
             if (full_buf != null) {
@@ -1432,6 +1434,11 @@ public class DarkroomView : Box {
                 if (hq_buf != null) proxy_buf = hq_buf;
                 rerender_preview ();
             }
+            return false;
+        });
+        if (save_timer_id != 0) Source.remove (save_timer_id);
+        save_timer_id = Timeout.add (1500, () => {
+            save_timer_id = 0;
             it.is_edited = true; it.save_sidecar ();
             return false;
         });
@@ -1604,8 +1611,8 @@ public class DarkroomView : Box {
         PhotoLabEngine.ModuleMask am_copy = it.params.exp_mask;
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
-        bool fast_mask_drag = ((is_dragging_slider || do_mask_ov) && !zoomed_in && screen_buf != null);
-        bool is_native = (zoomed_in || hq_buf == null);
+        bool fast_mask_drag = ((is_dragging_slider || do_mask_ov) && screen_buf != null);
+        bool is_native = (!is_dragging_slider && (zoomed_in || hq_buf == null));
         unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
