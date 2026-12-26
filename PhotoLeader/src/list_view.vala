@@ -155,6 +155,8 @@ public class LibraryListView : Box {
     public void focus_list () { if (sort_model.get_n_items () > 0) { if (selection.get_selection ().is_empty ()) selection.select_item (0, true); col_view.grab_focus (); } }
     private void on_selection_changed (uint pos, uint n_items) { if (!internal_select) { update_status (); selection_changed (get_selected_items ()); } }
     private void update_status () { uint total = sort_model.get_n_items (); uint64 sel = selection.get_selection ().get_size (); lbl_status.label = (sel > 0) ? @"$total items  ·  Selected: $sel" : @"$total items"; }
+    public MediaItem[] get_sorted_items () { uint n = sort_model.get_n_items (); MediaItem[] r = new MediaItem[n]; for (uint i = 0; i < n; i++) r[i] = (MediaItem) sort_model.get_item (i); return r; }
+
     public MediaItem[] get_selected_items () { var bs = selection.get_selection (); MediaItem[] res = {}; if (bs.get_size () == 0) return res; var iter = BitsetIter (); uint pos; if (iter.init_first (bs, out pos)) do { var it = sort_model.get_item (pos) as MediaItem; if (it != null) res += it; } while (iter.next (out pos)); return res; }
     public void select_all () { selection.select_all (); }
     public void clear_selection () { selection.unselect_all (); }

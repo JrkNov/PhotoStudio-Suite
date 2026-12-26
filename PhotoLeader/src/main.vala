@@ -247,7 +247,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         inner_paned.set_start_child (view_stack);
         uint list_sel_tid = 0;
         list_view.item_activated.connect ((it) => {
-            var all = grid_view.get_all_items ();
+            var all = list_view.get_sorted_items ();
             int idx = 0;
             for (int i = 0; i < all.length; i++) if (all[i].id == it.id) { idx = i; break; }
             skip_next_detail_sync = true;
@@ -768,7 +768,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                         return true;
                     }
                     if ((keyval == Gdk.Key.b || keyval == Gdk.Key.B) && (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)) == 0) {
-                        var all_b = grid_view.get_all_items ();
+                        var all_b = is_list ? list_view.get_sorted_items () : grid_view.get_all_items ();
                         var sel_b = is_list ? list_view.get_selected_items () : grid_view.get_selected_items ();
                         int idx_b = 0;
                         if (sel_b.length > 0) for (int i = 0; i < all_b.length; i++) if (all_b[i].id == sel_b[0].id) { idx_b = i; break; }
@@ -776,7 +776,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                             skip_next_detail_sync = true;
                             detail_view.show_items (all_b, idx_b);
                             main_stack.visible_child_name = "detail";
-                            detail_view.start_slideshow (true);
+                            Timeout.add (40, () => { detail_view.start_slideshow (true); return false; });
                         }
                         return true;
                     }
