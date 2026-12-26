@@ -20,6 +20,9 @@ public class LibraryListView : Box {
     private SortListModel sort_model;
     private Label lbl_status;
     private bool internal_select = false;
+    private int col_counter = 0;
+    private uint save_widths_tid = 0;
+    private ColumnViewColumn[] tracked_cols = {};
     private static bool css_loaded = false;
 
     public LibraryListView () {
@@ -76,6 +79,20 @@ public class LibraryListView : Box {
         status_bar.append (lbl_status);
         this.append (new Separator (Orientation.HORIZONTAL)); this.append (status_bar);
     }
+    private void schedule_save_col_widths () {
+        if (save_widths_tid != 0) Source.remove (save_widths_tid);
+        save_widths_tid = Timeout.add (250, () => {
+            save_widths_tid = 0;
+            var cfg = AppConfig.get_default ();
+            for (int i = 0; i < tracked_cols.length && i < cfg.list_col_widths.length; i++) {
+                int w = tracked_cols[i].fixed_width;
+                if (w >= 36) cfg.list_col_widths[i] = w;
+            }
+            cfg.save ();
+            return false;
+        });
+    }
+
     private void show_context_menu (double x, double y) {
         var menu_model = new GLib.Menu ();
         var s1 = new GLib.Menu (); s1.append ("Open in Detail View", "tbl.detail"); s1.append ("Open Selected With...", "tbl.open_with"); menu_model.append_section (null, s1);
@@ -106,8 +123,13 @@ public class LibraryListView : Box {
         var f = new SignalListItemFactory ();
         f.setup.connect ((o) => { var li = o as ListItem; var l = new Label (""); l.xalign = 0.0f; l.ellipsize = Pango.EllipsizeMode.END; l.margin_start = 6; l.margin_end = 6; l.margin_top = 4; l.margin_bottom = 4; li.child = l; });
         f.bind.connect ((o) => { var li = o as ListItem; var l = li.child as Label; var m = li.item as MediaItem; if (l != null && m != null) l.label = getter (m); });
-        var col = new ColumnViewColumn (title, f); col.fixed_width = width; col.expand = expand; col.resizable = true;
+        var cfg = AppConfig.get_default ();
+        int ci = col_counter++;
+        int init_w = (ci < cfg.list_col_widths.length && cfg.list_col_widths[ci] >= 36) ? cfg.list_col_widths[ci] : width;
+        var col = new ColumnViewColumn (title, f); col.fixed_width = init_w; col.expand = expand; col.resizable = true;
         col.sorter = new CustomSorter ((pa, pb) => (pa is MediaItem && pb is MediaItem) ? cmp ((MediaItem) pa, (MediaItem) pb) : 0);
+        tracked_cols += col;
+        col.notify["fixed-width"].connect (() => schedule_save_col_widths ());
         col_view.append_column (col);
     }
 
@@ -115,8 +137,13 @@ public class LibraryListView : Box {
         var f = new SignalListItemFactory ();
         f.setup.connect ((o) => { var li = o as ListItem; var l = new Label (""); l.xalign = 1.0f; l.add_css_class ("numeric"); l.margin_start = 6; l.margin_end = 6; l.margin_top = 4; l.margin_bottom = 4; li.child = l; });
         f.bind.connect ((o) => { var li = o as ListItem; var l = li.child as Label; var m = li.item as MediaItem; if (l != null && m != null) l.label = getter (m); });
-        var col = new ColumnViewColumn (title, f); col.fixed_width = width; col.resizable = true;
+        var cfg = AppConfig.get_default ();
+        int ci = col_counter++;
+        int init_w = (ci < cfg.list_col_widths.length && cfg.list_col_widths[ci] >= 36) ? cfg.list_col_widths[ci] : width;
+        var col = new ColumnViewColumn (title, f); col.fixed_width = init_w; col.resizable = true;
         col.sorter = new CustomSorter ((pa, pb) => (pa is MediaItem && pb is MediaItem) ? cmp ((MediaItem) pa, (MediaItem) pb) : 0);
+        tracked_cols += col;
+        col.notify["fixed-width"].connect (() => schedule_save_col_widths ());
         col_view.append_column (col);
     }
 

@@ -20,6 +20,7 @@ public class AppConfig : Object {
     public bool import_embedded_tags { get; set; default = false; }
     public int slideshow_seconds { get; set; default = 3; }
     public string[] rename_presets { get; set; }
+    public int[] list_col_widths = { 230, 78, 160, 68, 82, 90, 76, 108, 82, 58, 150, 190 };
 
     private string config_path;
 
@@ -93,6 +94,13 @@ public class AppConfig : Object {
                 if (obj.has_member ("write_raw_xmp")) write_raw_xmp = obj.get_boolean_member ("write_raw_xmp");
                 if (obj.has_member ("import_embedded_tags")) import_embedded_tags = obj.get_boolean_member ("import_embedded_tags");
                 if (obj.has_member ("slideshow_seconds")) slideshow_seconds = ((int) obj.get_int_member ("slideshow_seconds")).clamp (1, 10);
+                if (obj.has_member ("list_col_widths")) {
+                    var warr = obj.get_array_member ("list_col_widths");
+                    for (uint i = 0; i < warr.get_length () && i < list_col_widths.length; i++) {
+                        int wv = (int) warr.get_int_element (i);
+                        if (wv >= 36 && wv <= 1200) list_col_widths[i] = wv;
+                    }
+                }
                 if (obj.has_member ("rename_presets")) {
                     var arr = obj.get_array_member ("rename_presets");
                     string[] loaded = {};
@@ -141,6 +149,11 @@ public class AppConfig : Object {
             builder.add_boolean_value (import_embedded_tags);
             builder.set_member_name ("slideshow_seconds");
             builder.add_int_value (slideshow_seconds);
+
+            builder.set_member_name ("list_col_widths");
+            builder.begin_array ();
+            foreach (int wv in list_col_widths) builder.add_int_value (wv);
+            builder.end_array ();
 
             builder.set_member_name ("rename_presets");
             builder.begin_array ();
