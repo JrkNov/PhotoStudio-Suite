@@ -1615,7 +1615,7 @@ public class DarkroomView : Box {
         bool do_mask_ov = get_visible_overlay_mask (it, out am_copy);
         bool zoomed_in = (zoom_level > 1.05);
         bool fast_mask_drag = false;
-        bool is_native = (!is_dragging_slider && (zoomed_in || hq_buf == null));
+        bool is_native = (zoomed_in || hq_buf == null);
         unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
