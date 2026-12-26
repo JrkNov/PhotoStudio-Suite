@@ -234,7 +234,7 @@ static bool ensure_spatial_cl(size_t ib, size_t mb) {
     if (!g_prog_sp) {
         cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
         g_prog_sp = clCreateProgramWithSource(g_ctx, 1, &CL_SPATIAL_SRC, NULL, &err);
-        if (!g_prog_sp || clBuildProgram(g_prog_sp, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) return false;
+        if (!g_prog_sp || clBuildProgram(g_prog_sp, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog_sp) { clReleaseProgram(g_prog_sp); g_prog_sp = NULL; } return false; }
         g_k_bh = clCreateKernel(g_prog_sp, "pl_blur_h", &err);
         g_k_bv = clCreateKernel(g_prog_sp, "pl_blur_v", &err);
         g_k_sp = clCreateKernel(g_prog_sp, "pl_spatial_kernel", &err);
@@ -364,7 +364,7 @@ static bool ensure_wavelet_cl(size_t ib, size_t mb) {
     if (!g_prog_wv) {
         cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
         g_prog_wv = clCreateProgramWithSource(g_ctx, 1, &CL_WAVELET_SRC, NULL, &err);
-        if (!g_prog_wv || clBuildProgram(g_prog_wv, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) return false;
+        if (!g_prog_wv || clBuildProgram(g_prog_wv, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog_wv) { clReleaseProgram(g_prog_wv); g_prog_wv = NULL; } return false; }
         g_k_wv_fwd = clCreateKernel(g_prog_wv, "pl_wv_fwd", &err); g_k_wv_h = clCreateKernel(g_prog_wv, "pl_wv_h", &err);
         g_k_wv_v = clCreateKernel(g_prog_wv, "pl_wv_v_step", &err); g_k_wv_inv = clCreateKernel(g_prog_wv, "pl_wv_inv", &err); g_k_wv_post = clCreateKernel(g_prog_wv, "pl_wv_post", &err);
         if (!g_k_wv_fwd || !g_k_wv_h || !g_k_wv_v || !g_k_wv_inv || !g_k_wv_post) return false;
@@ -466,7 +466,7 @@ bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch
     if (!g_prog_bgra) {
         cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
         g_prog_bgra = clCreateProgramWithSource(g_ctx, 1, &CL_BGRA_SRC, NULL, &err);
-        if (!g_prog_bgra || clBuildProgram(g_prog_bgra, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) return false;
+        if (!g_prog_bgra || clBuildProgram(g_prog_bgra, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog_bgra) { clReleaseProgram(g_prog_bgra); g_prog_bgra = NULL; } return false; }
         g_k_bgra = clCreateKernel(g_prog_bgra, "pl_srgb_bgra_kernel", &err);
         if (!g_k_bgra) return false;
     }

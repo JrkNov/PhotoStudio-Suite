@@ -2048,6 +2048,7 @@ bool pl_export_jpeg(const char *src_path, const char *dst_jpeg_path, const PlPar
     }
 
     GdkPixbuf *pb = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, ow, oh);
+    if (!pb) { free(bgra); pl_free_image(full); free(full); return false; }
     int rs = gdk_pixbuf_get_rowstride(pb);
     uint8_t *px = gdk_pixbuf_get_pixels(pb);
 
@@ -2071,5 +2072,6 @@ bool pl_export_jpeg(const char *src_path, const char *dst_jpeg_path, const PlPar
     g_object_unref(pb);
     free(bgra);
     pl_free_image(full);
+    free(full);
     return ok;
 }
