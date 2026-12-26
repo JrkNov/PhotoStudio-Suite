@@ -1528,6 +1528,7 @@ public class DarkroomView : Box {
         if (crop_overlay_active) render_p.crop_enabled = false;
 
         int rx = 0, ry = 0, rw = w, rh = h;
+        // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
         bool use_roi = false;
         roi_active = false;
         roi_surface = null;
@@ -1617,6 +1618,7 @@ public class DarkroomView : Box {
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
+        // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
         bool can_roi = false;
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
