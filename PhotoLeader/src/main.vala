@@ -1,3 +1,4 @@
+using PhotoLeader;
 using Gtk;
 using Adw;
 
@@ -58,6 +59,10 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private Adw.HeaderBar header_bar;
     private LibrarySidebarView sidebar_view;
     private LibraryGridView grid_view;
+    private LibraryListView list_view;
+    private Stack view_stack;
+    private ToggleButton btn_mode_grid;
+    private ToggleButton btn_mode_list;
     private DetailViewPage detail_view;
     private FullMapView full_map_view;
     private MiniMapPanel mini_map_panel;
@@ -132,6 +137,24 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         switcher.stack = main_stack;
         switcher.policy = Adw.ViewSwitcherPolicy.WIDE;
         header_bar.set_title_widget (switcher);
+        var mode_box = new Box (Orientation.HORIZONTAL, 0);
+        mode_box.add_css_class ("linked");
+        btn_mode_grid = new ToggleButton (); btn_mode_grid.icon_name = "view-grid-symbolic"; btn_mode_grid.tooltip_text = "Thumbnail Grid View (G)"; btn_mode_grid.active = true;
+        btn_mode_list = new ToggleButton (); btn_mode_list.icon_name = "view-list-symbolic"; btn_mode_list.tooltip_text = "Detailed Exposure & Metadata Table View (G)"; btn_mode_list.group = btn_mode_grid;
+        btn_mode_grid.toggled.connect (() => {
+            if (view_stack == null) return;
+            if (btn_mode_grid.active) {
+                var sel = list_view.get_selected_items ();
+                view_stack.visible_child_name = "grid";
+                if (sel.length > 0) grid_view.select_and_scroll_to ((int) sel[0].id);
+            } else {
+                var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
+                list_view.set_items (grid_view.get_all_items (), sel);
+                view_stack.visible_child_name = "list";
+            }
+        });
+        mode_box.append (btn_mode_grid); mode_box.append (btn_mode_list);
+        header_bar.pack_start (mode_box);
 
         var menu = new Menu ();
 
@@ -214,7 +237,14 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         outer_paned.set_start_child (sidebar_view);
 
         grid_view = new LibraryGridView ();
-        inner_paned.set_start_child (grid_view);
+        list_view = new LibraryListView ();
+        view_stack = new Stack ();
+        view_stack.transition_type = StackTransitionType.CROSSFADE;
+        view_stack.transition_duration = 110;
+        view_stack.add_named (grid_view, "grid");
+        view_stack.add_named (list_view, "list");
+        view_stack.visible_child_name = "grid";
+        inner_paned.set_start_child (view_stack);
 
         var right_panel = build_right_panel ();
         inner_paned.set_end_child (right_panel);
@@ -498,7 +528,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         tag_meta_panel.batch_progress.connect ((done, total, msg) => { ignore_fs_until_us = get_monotonic_time () + 1500000; grid_view.set_external_progress (done, total, msg); });
         tag_meta_panel.metadata_modified.connect (() => {
             ignore_fs_until_us = get_monotonic_time () + 1500000;
-            var sel = grid_view.get_selected_items ();
+            var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
             update_inspector_info (sel);
             mini_map_panel.update_selection (sel);
             toast_overlay.add_toast (new Adw.Toast ("Metadata and XMP/EXIF updated."));
@@ -625,7 +655,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     return;
                 }
                 var all = grid_view.get_items ();
-                var sel = grid_view.get_selected_items ();
+                var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
                 int start_idx = 0;
                 if (sel.length > 0) {
                     for (int i = 0; i < all.length; i++) {
@@ -734,7 +764,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         else { this.fullscreen (); header_bar.visible = false; }
     }
     private void apply_batch_rating (int r) {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
         int effective_r = r;
         if (r == 0) {
@@ -855,7 +885,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     }
 
     private void open_single_rename_dialog () {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
         var m = sel[0];
 
@@ -1146,16 +1176,16 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             uint low = Gdk.keyval_to_lower (keyval);
             if (low == Gdk.Key.a) {
                 if (folder_tree_focused) return true;
-                grid_view.select_all ();
+                if (view_stack != null && view_stack.visible_child_name == "list") list_view.select_all (); else grid_view.select_all ();
                 return true;
             } else if (low == Gdk.Key.c) {
                 if (folder_tree_focused) { copy_folders_to_clipboard (false); return true; }
-                var sel = grid_view.get_selected_items ();
+                var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
                 if (sel.length > 0) copy_items_to_system_clipboard (sel, false);
                 return true;
             } else if (low == Gdk.Key.x) {
                 if (folder_tree_focused) { copy_folders_to_clipboard (true); return true; }
-                var sel = grid_view.get_selected_items ();
+                var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
                 if (sel.length > 0) copy_items_to_system_clipboard (sel, true);
                 return true;
             } else if (low == Gdk.Key.v) {
@@ -1360,7 +1390,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     }
 
     private void delete_selected_photos_dialog (bool reopen_detail = false) {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
 
         var dlg = new Adw.AlertDialog (
@@ -1539,7 +1569,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         });
     }
     private void copy_selected_dialog () {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
 
         var dialog = new FileDialog ();
@@ -1598,7 +1628,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     }
 
     private void move_selected_dialog () {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
 
         var dialog = new FileDialog ();
@@ -1966,7 +1996,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     }
 
     private void add_selected_to_album_dialog () {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
 
         var db = PhotoDatabase.get_default ();
@@ -2002,7 +2032,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
     private void remove_selected_from_current_album () {
         if (current_album_id <= 0) return;
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
 
         int64[] ids = {};
@@ -2127,7 +2157,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     }
 
     private void open_selected_with_dialog () {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) {
             toast_overlay.add_toast (new Adw.Toast ("Select one or more photos first."));
             return;
@@ -2221,7 +2251,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
     private void launch_photolab () {
         string target = (current_folder != "") ? current_folder : sidebar_view.get_selected_folder ();
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length > 0) {
             target = sel[0].raw_path ?? sel[0].jpeg_path;
         }
@@ -2296,7 +2326,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     }
 
     private void launch_photoprint () {
-        var sel = grid_view.get_selected_items ();
+        var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
         if (sel.length == 0) return;
         string temp_dir = Path.build_filename (Environment.get_tmp_dir (), "photoleader_print_queue");
         DirUtils.create_with_parents (temp_dir, 0755);

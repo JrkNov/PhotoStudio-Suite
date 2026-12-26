@@ -21,6 +21,7 @@ sources = files(
     'src/tag_inspector.vala',
     'src/sidebar_view.vala',
     'src/grid_view.vala',
+  'src/list_view.vala',
     'src/detail_view.vala',
     'src/map_view.vala',
     'src/import_rename_dialog.vala',

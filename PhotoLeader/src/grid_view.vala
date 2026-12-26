@@ -394,6 +394,8 @@ public class LibraryGridView : Box {
         return (int) bitset.get_nth (0);
     }
 
+    public MediaItem[] get_all_items () { uint n = store.get_n_items (); MediaItem[] r = new MediaItem[n]; for (uint i = 0; i < n; i++) r[i] = (MediaItem) store.get_item (i); return r; }
+
     public MediaItem[] get_selected_items () {
         MediaItem[] sel = {};
         var bitset = selection_model.get_selection ();
