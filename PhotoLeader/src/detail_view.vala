@@ -367,6 +367,8 @@ public class DetailViewPage : Box {
             return;
         }
         active_is_ken_burns = ken_burns;
+        if (ken_burns && !btn_ken_burns.active) btn_ken_burns.active = true;
+        if (!ken_burns && !btn_slideshow.active) btn_slideshow.active = true;
         reset_view ();
         slide_start_us = get_monotonic_time ();
 
