@@ -927,6 +927,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             }
         });
         dlg.present (this);
+        Idle.add (() => { entry.grab_focus (); entry.select_region (0, -1); return false; });
     }
 
     private void open_batch_rename_dialog () {

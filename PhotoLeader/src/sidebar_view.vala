@@ -985,6 +985,7 @@ public class LibrarySidebarView : Box {
             }
         });
         dialog.present (this.get_root () as Gtk.Widget);
+        Idle.add (() => { entry.grab_focus (); if (initial != "") entry.select_region (0, -1); return false; });
     }
     
     private string last_tag_model_sig = "";
