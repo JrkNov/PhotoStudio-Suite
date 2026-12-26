@@ -20,6 +20,7 @@ public class LibraryListView : Box {
     private SortListModel sort_model;
     private Label lbl_status;
     private bool internal_select = false;
+    public int pending_select_index = -1;
     private int col_counter = 0;
     private uint save_widths_tid = 0;
     private ColumnViewColumn[] tracked_cols = {};
@@ -167,7 +168,11 @@ public class LibraryListView : Box {
         if (keep_selection != null && keep_selection.length > 0) {
             for (uint i = 0; i < n; i++) { var it = sort_model.get_item (i) as MediaItem; if (it == null) continue; foreach (var ks in keep_selection) if (it.id == ks.id || it.get_primary_path () == ks.get_primary_path ()) { selection.select_item (i, !any_sel); any_sel = true; break; } }
         }
-        if (!any_sel && n > 0) selection.select_item (0, true);
+        if (!any_sel && n > 0) {
+            uint target_i = (pending_select_index >= 0) ? (uint) pending_select_index.clamp (0, (int) n - 1) : 0;
+            pending_select_index = -1;
+            selection.select_item (target_i, true);
+        }
         var bs_init = selection.get_selection ();
         if (!bs_init.is_empty ()) {
             uint anc = bs_init.get_minimum ();
@@ -190,6 +195,8 @@ public class LibraryListView : Box {
     public void focus_list () { if (sort_model.get_n_items () > 0) { if (selection.get_selection ().is_empty ()) selection.select_item (0, true); col_view.grab_focus (); } }
     private void on_selection_changed (uint pos, uint n_items) { if (!internal_select) { update_status (); selection_changed (get_selected_items ()); } }
     private void update_status () { uint total = sort_model.get_n_items (); uint64 sel = selection.get_selection ().get_size (); lbl_status.label = (sel > 0) ? @"$total items  ·  Selected: $sel" : @"$total items"; }
+    public int get_first_selected_index () { var bs = selection.get_selection (); return bs.is_empty () ? 0 : (int) bs.get_minimum (); }
+
     public MediaItem[] get_sorted_items () { uint n = sort_model.get_n_items (); MediaItem[] r = new MediaItem[n]; for (uint i = 0; i < n; i++) r[i] = (MediaItem) sort_model.get_item (i); return r; }
 
     public MediaItem[] get_selected_items () { var bs = selection.get_selection (); MediaItem[] res = {}; if (bs.get_size () == 0) return res; var iter = BitsetIter (); uint pos; if (iter.init_first (bs, out pos)) do { var it = sort_model.get_item (pos) as MediaItem; if (it != null) res += it; } while (iter.next (out pos)); return res; }

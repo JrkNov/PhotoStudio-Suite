@@ -606,7 +606,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         });
 
         grid_view.folder_loaded.connect ((all) => {
-            if (view_stack != null && view_stack.visible_child_name == "list") list_view.set_items (all, grid_view.get_selected_items ());
+            if (view_stack != null && view_stack.visible_child_name == "list") list_view.set_items (all, (list_view.pending_select_index >= 0) ? null : grid_view.get_selected_items ());
             if (pending_single_file != null) {
                 string target_base = Path.get_basename (pending_single_file);
                 for (int i = 0; i < all.length; i++) {
@@ -1488,9 +1488,11 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     failed_cnt++;
                 }
             }
-            int keep_idx = reopen_detail ? detail_view.get_current_index () : grid_view.get_first_selected_index ();
+            bool in_list = (view_stack != null && view_stack.visible_child_name == "list");
+            int keep_idx = reopen_detail ? detail_view.get_current_index () : (in_list ? list_view.get_first_selected_index () : grid_view.get_first_selected_index ());
             ignore_fs_until_us = get_monotonic_time () + 1500000;
             grid_view.pending_select_index = keep_idx;
+            if (in_list) list_view.pending_select_index = keep_idx;
             reload_current_view ();
             if (reopen_detail) {
                 Timeout.add (120, () => {
