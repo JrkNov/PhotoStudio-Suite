@@ -168,6 +168,14 @@ public class LibraryListView : Box {
             for (uint i = 0; i < n; i++) { var it = sort_model.get_item (i) as MediaItem; if (it == null) continue; foreach (var ks in keep_selection) if (it.id == ks.id || it.get_primary_path () == ks.get_primary_path ()) { selection.select_item (i, !any_sel); any_sel = true; break; } }
         }
         if (!any_sel && n > 0) selection.select_item (0, true);
+        var bs_init = selection.get_selection ();
+        if (!bs_init.is_empty ()) {
+            uint anc = bs_init.get_minimum ();
+            Idle.add (() => {
+                if (sort_model.get_n_items () > anc) col_view.scroll_to (anc, null, ListScrollFlags.FOCUS | ListScrollFlags.SELECT, null);
+                return false;
+            });
+        }
         internal_select = false; update_status (); selection_changed (get_selected_items ());
     }
 
@@ -175,7 +183,7 @@ public class LibraryListView : Box {
         uint n = sort_model.get_n_items (); if (n == 0) return;
         var bs = selection.get_selection (); uint cur = bs.is_empty () ? 0 : bs.get_minimum ();
         uint next = (uint) ((int) cur + delta).clamp (0, (int) n - 1);
-        selection.select_item (next, true); col_view.scroll_to (next, null, ListScrollFlags.FOCUS, null);
+        selection.select_item (next, true); col_view.scroll_to (next, null, ListScrollFlags.FOCUS | ListScrollFlags.SELECT, null);
     }
 
     public void activate_selected () { var bs = selection.get_selection (); if (!bs.is_empty ()) { var it = sort_model.get_item (bs.get_minimum ()) as MediaItem; if (it != null) item_activated (it); } }
