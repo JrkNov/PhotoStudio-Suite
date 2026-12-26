@@ -1145,7 +1145,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
 
     float *exp_base = NULL;
     bool tone_on_gpu = pl_cl_run_tone_pipeline(work, w, h, p);
-    if (!tone_on_gpu && pl_cl_is_available() && !(p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f))) {
+    if (!tone_on_gpu && pl_cl_is_available()) {
         float *m_exp = (p->exp_enabled && (p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->exp_mask.inverted != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->exp_mask) : NULL;
         float *m_agx = (p->agx_enabled && (p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->agx_mask.inverted != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->agx_mask) : NULL;
         float *m_cb  = (p->cb_enabled  && (p->cb_mask.type  != 0 || p->cb_mask.param_enabled  != 0 || p->cb_mask.inverted  != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->cb_mask)  : NULL;

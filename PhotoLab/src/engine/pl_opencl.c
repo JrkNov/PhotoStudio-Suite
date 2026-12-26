@@ -131,7 +131,6 @@ bool pl_cl_apply_masked_layer(float *rgba, const float *mask_map, int w, int h, 
 }
 bool pl_cl_run_tone_pipeline(float *rgba, int w, int h, const PlParams *p) {
     if (!p || p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->cb_mask.type != 0 || p->cb_mask.param_enabled != 0) return false;
-    if (p->exp_enabled && (fabsf(p->exp_highlights) > 0.005f || fabsf(p->exp_shadows) > 0.005f)) return false;
     return pl_cl_apply_masked_layer(rgba, NULL, w, h, p->exp_enabled ? 1 : 0, powf(2.0f, p->exp_ev), p->exp_black, p->exp_highlights, p->exp_shadows, p->agx_enabled ? 1 : 0, p->agx_contrast, p->agx_white_ev, p->agx_black_ev, p->agx_punch, p->agx_shoulder, p->cb_enabled ? 1 : 0, p->cb_vibrance, p->cb_saturation, p->cb_shadows_warm, p->cb_highlights_warm);
 }
 
