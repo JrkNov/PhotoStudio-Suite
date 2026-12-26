@@ -895,27 +895,29 @@ public class ImportDialog : Adw.Window {
                     burst_idx++;
                 }
 
+                if (skip_dups) {
+                    bool group_is_dup = false;
+                    foreach (string sf_chk in group) {
+                        try {
+                            var info = File.new_for_path (sf_chk).query_info (FileAttribute.STANDARD_SIZE, FileQueryInfoFlags.NONE);
+                            if (db.is_duplicate_in_catalog (info.get_size (), exif_dt, orig_b)) {
+                                group_is_dup = true;
+                                break;
+                            }
+                        } catch (Error e) {}
+                    }
+                    if (group_is_dup) {
+                        skipped++;
+                        continue;
+                    }
+                }
+
                 bool any_copied = false;
                 bool announced_copy = false;
                 foreach (string src_file in group) {
                     int dot = src_file.last_index_of_char ('.');
                     string ext = (dot >= 0) ? src_file.substring (dot) : "";
                     if (lower_ext) ext = ext.down ();
-
-                    if (skip_dups) {
-                        bool is_dup = false;
-                        try {
-                            var info = File.new_for_path (src_file).query_info (FileAttribute.STANDARD_SIZE, FileQueryInfoFlags.NONE);
-                            int64 fsize = info.get_size ();
-                            if (db.is_duplicate_in_catalog (fsize, exif_dt)) {
-                                is_dup = true;
-                            }
-                        } catch (Error e) {}
-                        if (is_dup) {
-                            skipped++;
-                            continue;
-                        }
-                    }
 
                     string dst_file = Path.build_filename (target_dir, resolved_base + ext);
                     string low_e = ext.down ();

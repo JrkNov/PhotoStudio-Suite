@@ -350,14 +350,35 @@ public class PhotoDatabase : Object {
         commit_transaction ();
     }
 
-    public bool is_duplicate_in_catalog (int64 file_size, string capture_date) {
-        if (file_size <= 0 || capture_date == "") return false;
-        Statement stmt;
-        string sql = "SELECT 1 FROM photos WHERE file_size = ? AND capture_date = ? LIMIT 1;";
-        if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return false;
-        stmt.bind_int64 (1, file_size);
-        stmt.bind_text (2, capture_date);
-        return (stmt.step () == Sqlite.ROW);
+    public bool is_duplicate_in_catalog (int64 file_size, string capture_date, string orig_stem = "") {
+        if (capture_date == "") return false;
+        if (file_size > 0) {
+            Statement stmt;
+            string sql = "SELECT 1 FROM photos WHERE file_size = ? AND capture_date = ? LIMIT 1;";
+            if (db.prepare_v2 (sql, -1, out stmt) == Sqlite.OK) {
+                stmt.bind_int64 (1, file_size);
+                stmt.bind_text (2, capture_date);
+                if (stmt.step () == Sqlite.ROW) return true;
+            }
+        }
+        // Pokud se po zapisu XMP/IPTC stitku zmenila velikost JPG o par KB, overime shodu podle presneho casu + 4mistneho cisla snimku z fotaku
+        if (orig_stem.length >= 4) {
+            string tail4 = orig_stem.substring (orig_stem.length - 4);
+            bool all_digits = true;
+            for (int i = 0; i < 4; i++) if (!tail4[i].isdigit ()) { all_digits = false; break; }
+            if (all_digits) {
+                Statement stmt2;
+                string sql2 = "SELECT 1 FROM photos WHERE capture_date = ? AND (base_name LIKE ? OR raw_path LIKE ? OR jpeg_path LIKE ?) LIMIT 1;";
+                if (db.prepare_v2 (sql2, -1, out stmt2) == Sqlite.OK) {
+                    stmt2.bind_text (1, capture_date);
+                    stmt2.bind_text (2, "%_" + tail4 + "%");
+                    stmt2.bind_text (3, "%_" + tail4 + ".%");
+                    stmt2.bind_text (4, "%_" + tail4 + ".%");
+                    if (stmt2.step () == Sqlite.ROW) return true;
+                }
+            }
+        }
+        return false;
     }
 
     public int remove_missing_in_folder (string folder_path, HashTable<string, MediaItem> present_map) {
