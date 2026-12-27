@@ -1564,7 +1564,8 @@ public class DarkroomView : Box {
             updating_ui = false;
         }
         bool zoomed = (zoom_level > 1.05 && full_buf != null);
-        is_dragging_slider = !zoomed;
+        bool low_cpu = (!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4);
+        is_dragging_slider = (!zoomed || low_cpu);
         force_fast_proxy = false;
         if (zoomed) proxy_buf = full_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
@@ -1577,12 +1578,13 @@ public class DarkroomView : Box {
             return false;
         });
         if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
-        if (!zoomed) {
-            sharp_timer_id = Timeout.add (220, () => {
+        if (!zoomed || low_cpu) {
+            sharp_timer_id = Timeout.add (zoomed ? 180 : 220, () => {
                 sharp_timer_id = 0;
                 is_dragging_slider = false;
                 force_fast_proxy = false;
-                rerender_preview ();
+                if (zoomed && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
+                else rerender_preview ();
                 return false;
             });
         }
@@ -1787,20 +1789,26 @@ public class DarkroomView : Box {
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
-        bool can_roi = (zoomed_in && !p_copy.crop_enabled && !p_copy.geom_enabled && rendered_surface != null && cw > 10.0 && ch > 10.0);
+        if ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) && zoomed_in && is_dragging_slider) p_copy.ai_denoise_strength = -3.0f;
+        bool can_roi = (zoomed_in && !p_copy.geom_enabled && rendered_surface != null && cw > 10.0 && ch > 10.0);
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
+            int cx0 = p_copy.crop_enabled ? ((int) Math.floor (p_copy.crop_x * fw)).clamp (0, fw - 2) : 0;
+            int cy0 = p_copy.crop_enabled ? ((int) Math.floor (p_copy.crop_y * fh)).clamp (0, fh - 2) : 0;
+            int cfw = p_copy.crop_enabled ? ((int) Math.round (p_copy.crop_w * fw)).clamp (2, fw - cx0) : fw;
+            int cfh = p_copy.crop_enabled ? ((int) Math.round (p_copy.crop_h * fh)).clamp (2, fh - cy0) : fh;
             double sw = (double) rendered_surface.get_width (), sh = (double) rendered_surface.get_height ();
             double fit = double.min (cw / sw, ch / sh), sc = fit * zoom_level;
             double dx = (cw - sw * sc) * 0.5 + pan_x, dy = (ch - sh * sc) * 0.5 + pan_y;
-            double sx_f = (double) fw / sw, sy_f = (double) fh / sh;
-            int pad = 128;
-            rx = ((int) Math.floor ((-dx / sc) * sx_f) - pad).clamp (0, fw - 1);
-            ry = ((int) Math.floor ((-dy / sc) * sy_f) - pad).clamp (0, fh - 1);
-            int rx2 = ((int) Math.ceil (((cw - dx) / sc) * sx_f) + pad).clamp (rx + 1, fw);
-            int ry2 = ((int) Math.ceil (((ch - dy) / sc) * sy_f) + pad).clamp (ry + 1, fh);
+            double sx_f = (double) cfw / sw, sy_f = (double) cfh / sh;
+            int pad = 64;
+            rx = (cx0 + (int) Math.floor ((-dx / sc) * sx_f) - pad).clamp (cx0, cx0 + cfw - 1);
+            ry = (cy0 + (int) Math.floor ((-dy / sc) * sy_f) - pad).clamp (cy0, cy0 + cfh - 1);
+            int rx2 = (cx0 + (int) Math.ceil (((cw - dx) / sc) * sx_f) + pad).clamp (rx + 1, cx0 + cfw);
+            int ry2 = (cy0 + (int) Math.ceil (((ch - dy) / sc) * sy_f) + pad).clamp (ry + 1, cy0 + cfh);
             rw = rx2 - rx; rh = ry2 - ry;
-            if (rw >= fw - 32 && rh >= fh - 32) can_roi = false;
+            if (rw >= cfw - 24 && rh >= cfh - 24) can_roi = false;
+            else p_copy.crop_enabled = false;
         } else { can_roi = false; }
         new Thread<void> ("pl-full-worker", () => {
             uint8[] fbgra = new uint8[rw * rh * 4];
@@ -1872,11 +1880,17 @@ public class DarkroomView : Box {
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
         cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : ((scale < 0.65 && darkroom_preview_mode != 4) ? Cairo.Filter.GOOD : Cairo.Filter.BILINEAR));
         cr.paint ();
-        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
-            double rx_s = (double) roi_x * (iw / (double) full_buf.get_width ());
-            double ry_s = (double) roi_y * (ih / (double) full_buf.get_height ());
-            double sx_r = iw / (double) full_buf.get_width ();
-            double sy_r = ih / (double) full_buf.get_height ();
+        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null && current_index >= 0 && current_index < items.length) {
+            var cur_p = items[current_index].params;
+            double fw_d = (double) full_buf.get_width (), fh_d = (double) full_buf.get_height ();
+            double cx0_d = (cur_p.crop_enabled && !crop_overlay_active) ? (cur_p.crop_x * fw_d) : 0.0;
+            double cy0_d = (cur_p.crop_enabled && !crop_overlay_active) ? (cur_p.crop_y * fh_d) : 0.0;
+            double cfw_d = (cur_p.crop_enabled && !crop_overlay_active) ? double.max (1.0, cur_p.crop_w * fw_d) : fw_d;
+            double cfh_d = (cur_p.crop_enabled && !crop_overlay_active) ? double.max (1.0, cur_p.crop_h * fh_d) : fh_d;
+            double sx_r = iw / cfw_d;
+            double sy_r = ih / cfh_d;
+            double rx_s = ((double) roi_x - cx0_d) * sx_r;
+            double ry_s = ((double) roi_y - cy0_d) * sy_r;
             cr.save ();
             cr.translate (-iw / 2.0 + rx_s, -ih / 2.0 + ry_s);
             cr.scale (sx_r, sy_r);

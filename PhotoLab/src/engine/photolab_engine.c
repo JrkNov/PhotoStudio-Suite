@@ -483,7 +483,26 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
 
 void pl_init_memory_tuning(void) { mallopt(M_ARENA_MAX, 2); mallopt(M_MMAP_THRESHOLD, 131072); mallopt(M_TRIM_THRESHOLD, 131072); }
 
+static pthread_mutex_t g_roi_mtx = PTHREAD_MUTEX_INITIALIZER;
+static const PlImageBuffer *g_roi_src = NULL;
+static int g_roi_x = 0, g_roi_y = 0, g_roi_w = 0, g_roi_h = 0;
+static PlParams g_roi_params;
+static float *g_roi_rgba = NULL;
+static size_t g_roi_bytes = 0;
+
+static void pl_clear_roi_cache_for(const PlImageBuffer *src) {
+    pthread_mutex_lock(&g_roi_mtx);
+    if (!src || g_roi_src == src) {
+        free(g_roi_rgba);
+        g_roi_rgba = NULL;
+        g_roi_bytes = 0;
+        g_roi_src = NULL;
+    }
+    pthread_mutex_unlock(&g_roi_mtx);
+}
+
 void pl_release_gpu_cache(void) {
+    pl_clear_roi_cache_for(NULL);
     pl_cl_release_buffers();
     malloc_trim(0);
 }
@@ -497,6 +516,7 @@ void pl_adopt_orig_buffer(PlImageBuffer *dst, PlImageBuffer *src) {
 
 void pl_free_image(PlImageBuffer *buf) {
     if (!buf) return;
+    pl_clear_roi_cache_for(buf);
     pthread_mutex_destroy(&buf->cache_mtx);
     free(buf->cache_rgba);
     free(buf->rgba);
@@ -1833,7 +1853,44 @@ bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, in
         if (sub.rgba_orig) memcpy(sub.rgba_orig + (size_t)y * (size_t)cw * 4, src->rgba_orig + ((size_t)(y0 + y) * (size_t)src->width + (size_t)x0) * 4, (size_t)cw * 4 * sizeof(float));
         memcpy(sub.rgba + (size_t)y * cw * 4, src->rgba + ((size_t)(y0 + y) * src->width + x0) * 4, (size_t)cw * 4 * sizeof(float));
     }
-    bool ok = process_to_bgra_ex(&sub, params, out_bgra, out_w, out_h, false);
+    size_t rbytes = (size_t)cw * (size_t)ch * 4 * sizeof(float);
+    pthread_mutex_lock(&g_roi_mtx);
+    bool roi_hit = (g_roi_rgba && g_roi_bytes == rbytes && g_roi_src == src &&
+        g_roi_x == x0 && g_roi_y == y0 && g_roi_w == cw && g_roi_h == ch &&
+        g_roi_params.wb_enabled == params->wb_enabled &&
+        fabsf(g_roi_params.wb_temp - params->wb_temp) < 0.01f && fabsf(g_roi_params.wb_tint - params->wb_tint) < 0.0001f &&
+        g_roi_params.lens_enabled == params->lens_enabled && g_roi_params.lens_distortion == params->lens_distortion &&
+        g_roi_params.lens_vignetting == params->lens_vignetting && g_roi_params.lens_tca == params->lens_tca &&
+        g_roi_params.ai_denoise_mode == params->ai_denoise_mode &&
+        (params->ai_denoise_strength <= -1.5f || fabsf(g_roi_params.ai_denoise_strength - params->ai_denoise_strength) < 0.001f) &&
+        g_roi_params.denoise_enabled == params->denoise_enabled &&
+        (!params->denoise_enabled || (fabsf(g_roi_params.denoise_luma - params->denoise_luma) < 0.001f &&
+         fabsf(g_roi_params.denoise_chroma - params->denoise_chroma) < 0.001f &&
+         fabsf(g_roi_params.denoise_blotches - params->denoise_blotches) < 0.001f &&
+         fabsf(g_roi_params.denoise_diffuse - params->denoise_diffuse) < 0.001f &&
+         params->denoise_mask.brush_count == 0 && memcmp(&g_roi_params.denoise_mask, &params->denoise_mask, sizeof(PlModuleMask)) == 0)));
+    if (roi_hit) {
+        memcpy(sub.rgba, g_roi_rgba, rbytes);
+        pthread_mutex_unlock(&g_roi_mtx);
+        sub.cache_rgba = (float*)malloc(rbytes);
+        if (sub.cache_rgba) { memcpy(sub.cache_rgba, sub.rgba, rbytes); sub.cache_bytes = rbytes; sub.cache_params = *params; sub.has_cache = true; }
+    } else {
+        pthread_mutex_unlock(&g_roi_mtx);
+        if (!run_pixel_pipeline(&sub, params, sub.rgba, false)) {
+            if (params->ai_denoise_strength > -1.5f) run_denoise_stage(&sub, params, sub.rgba);
+        }
+        pthread_mutex_lock(&g_roi_mtx);
+        if (g_roi_bytes != rbytes) { free(g_roi_rgba); g_roi_rgba = (float*)malloc(rbytes); g_roi_bytes = g_roi_rgba ? rbytes : 0; }
+        if (g_roi_rgba) {
+            memcpy(g_roi_rgba, sub.rgba, rbytes);
+            g_roi_src = src; g_roi_x = x0; g_roi_y = y0; g_roi_w = cw; g_roi_h = ch; g_roi_params = *params;
+        }
+        pthread_mutex_unlock(&g_roi_mtx);
+        sub.cache_rgba = (float*)malloc(rbytes);
+        if (sub.cache_rgba) { memcpy(sub.cache_rgba, sub.rgba, rbytes); sub.cache_bytes = rbytes; sub.cache_params = *params; sub.has_cache = true; }
+    }
+    bool ok = process_to_bgra_ex(&sub, params, out_bgra, out_w, out_h, true);
+    free(sub.cache_rgba);
     free(sub.rgba_orig);
     free(sub.rgba);
     return ok;

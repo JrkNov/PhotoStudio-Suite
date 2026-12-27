@@ -1,4 +1,4 @@
-# PhotoStudio Suite — Complete User Guide (v3.9.38)
+# PhotoStudio Suite — Complete User Guide (v3.9.39)
 
 ## 1. End-to-End Photography Workflow
 
