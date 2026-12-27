@@ -391,9 +391,12 @@ public class LibraryGridView : Box {
         }
         if (first_pos >= 0) {
             uint u = (uint) first_pos;
+            var sflags = (target_items.length <= 1)
+                ? (Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT)
+                : Gtk.ListScrollFlags.FOCUS;
             Idle.add (() => {
                 if (u < items.length) {
-                    grid_view.scroll_to (u, Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT, null);
+                    grid_view.scroll_to (u, sflags, null);
                     grid_view.grab_focus ();
                 }
                 return false;
