@@ -117,10 +117,10 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
         this.add_action (act_prev);
 
         var prev_menu = new Menu ();
-        prev_menu.append ("Auto — Match Display (4K: 3200 px · FHD: 1920 px · HD: 1600 px)", "win.preview-res::0");
+        prev_menu.append ("Auto — Match Canvas (4K: 3200 px · FHD: 1600 px · HD: 1067 px)", "win.preview-res::0");
         prev_menu.append ("4K Ultra — 3200 px (Long Edge)", "win.preview-res::1");
-        prev_menu.append ("FullHD — 1920 px (Long Edge)", "win.preview-res::2");
-        prev_menu.append ("HD Fast — 1280 px (Long Edge)", "win.preview-res::3");
+        prev_menu.append ("FullHD — 1600 px (Long Edge)", "win.preview-res::2");
+        prev_menu.append ("HD Fast — 1067 px (Long Edge)", "win.preview-res::3");
 
         var cache_menu = new Menu ();
         cache_menu.append ("Low — 8 GB RAM (≤ 12 Mpx · ~190 MB)", "win.cache-mpix::12");
