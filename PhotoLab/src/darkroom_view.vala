@@ -805,7 +805,7 @@ public class DarkroomView : Box {
         if (ai_reload_tid != 0) { Source.remove (ai_reload_tid); ai_reload_tid = 0; }
         ai_reload_busy = true;
         start_smooth_busy_bar ();
-        ai_reload_tid = Timeout.add (380, () => {
+        ai_reload_tid = Timeout.add (reuse_orig ? 120 : 260, () => {
             ai_reload_tid = 0;
             if (current_index < 0 || current_index >= items.length) { ai_reload_busy = false; finish_smooth_busy_bar (); return false; }
             if (ai_worker_running) {

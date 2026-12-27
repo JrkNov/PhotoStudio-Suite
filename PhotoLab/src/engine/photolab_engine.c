@@ -383,7 +383,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
                 snprintf(pdcal_p, sizeof(pdcal_p), "%s", onnx_p);
                 char *ext = strrchr(pdcal_p, '.');
                 if (ext) snprintf(ext, sizeof(pdcal_p) - (size_t)(ext - pdcal_p), ".pdcal");
-                raw->params.user_qual = 2;
+                raw->params.user_qual = (params->ai_denoise_strength < -0.5f) ? 1 : 2;
                 pl_onnx_denoise_bayer(onnx_p, pdcal_p, raw->rawdata.raw_image, rw, rh, raw->idata.filters, black, white,
                                       raw->other.iso_speed, (!is_export && params->ai_denoise_mode == 2) ? 1.0 : (double)params->ai_denoise_strength, (double)params->ai_denoise_detail, pl_cl_is_available() ? 1 : 0);
             }
