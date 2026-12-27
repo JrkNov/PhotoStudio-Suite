@@ -976,6 +976,7 @@ public class DarkroomView : Box {
         using_native_full = false;
         current_index = idx;
         zoom_level = 1.0; zoom_step = 0; pan_x = 0.0; pan_y = 0.0;
+        if (btn_zoom != null) btn_zoom.label = "Fit (Z)";
         var it = items[current_index];
         crop_ratio_idx = it.crop_ratio_idx;
         crop_flipped = it.crop_flipped;
@@ -1065,6 +1066,7 @@ public class DarkroomView : Box {
                 clamp_pan ();
                 if (btn_before.active) build_before_surface ();
                 rerender_preview ();
+                if (zoom_level <= 1.02 && btn_zoom != null) btn_zoom.label = get_fit_zoom_label ();
                 if (should_defer_full_in_fit () && zoom_level <= 1.05) return false;
                 if (full_load_tid != 0) { Source.remove (full_load_tid); full_load_tid = 0; }
                 full_load_tid = Timeout.add (180, () => {
@@ -1228,7 +1230,7 @@ public class DarkroomView : Box {
         double target_pct = cur_pct;
 
         if (zoom_in) {
-            if (cur_pct >= 799.0) return;
+            if (cur_pct >= 795.0) return;
             target_pct = 800.0;
             foreach (double stp in stops) {
                 if (stp > cur_pct + 2.0 && stp > fit_pct + 2.0) {
