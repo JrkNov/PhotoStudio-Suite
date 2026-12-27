@@ -947,7 +947,7 @@ static bool run_pixel_pipeline(const PlImageBuffer *src, const PlParams *p, floa
             msrc->cache_params.lens_enabled == p->lens_enabled && msrc->cache_params.lens_distortion == p->lens_distortion &&
             msrc->cache_params.lens_vignetting == p->lens_vignetting && msrc->cache_params.lens_tca == p->lens_tca &&
             msrc->cache_params.ai_denoise_mode == p->ai_denoise_mode &&
-            fabsf(msrc->cache_params.ai_denoise_strength - p->ai_denoise_strength) < 0.001f &&
+            (p->ai_denoise_strength <= -1.5f || fabsf(msrc->cache_params.ai_denoise_strength - p->ai_denoise_strength) < 0.001f) &&
             msrc->cache_params.denoise_enabled == p->denoise_enabled &&
             (!p->denoise_enabled || (fabsf(msrc->cache_params.denoise_luma - p->denoise_luma) < 0.001f &&
              fabsf(msrc->cache_params.denoise_chroma - p->denoise_chroma) < 0.001f &&
@@ -1255,7 +1255,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     }
 
     }
-    if (p->lc_enabled && fabsf(p->lc_amount) > 0.005f) {
+    if (p->lc_enabled && fabsf(p->lc_amount) > 0.005f && p->ai_denoise_strength > -2.5f) {
         int rad = (int)clampf(p->lc_radius * ((float)w / 1400.0f), 4.0f, 180.0f);
         bool hm_lc = (p->lc_mask.type != 0 || p->lc_mask.param_enabled != 0);
         float *mm_lc = (hm_lc && pl_cl_is_available()) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->lc_mask) : NULL;
@@ -1307,7 +1307,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
         }
     }
 
-    if (p->sharp_enabled && p->sharp_amount > 0.005f) {
+    if (p->sharp_enabled && p->sharp_amount > 0.005f && p->ai_denoise_strength > -2.5f) {
         int rad = (int)clampf(p->sharp_radius * ((float)w / 1400.0f), 1.0f, 16.0f);
         bool hm_sh = (p->sharp_mask.type != 0 || p->sharp_mask.param_enabled != 0);
         float *mm_sh = (hm_sh && pl_cl_is_available()) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->sharp_mask) : NULL;
@@ -1317,7 +1317,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
         float *src_copy = (float*)malloc(npix * 4 * sizeof(float));
         if (src_copy) {
             memcpy(src_copy, work, npix * 4 * sizeof(float));
-            int rad_b = clampi((int)roundf(p->sharp_radius * 1.3f), 1, 3);
+            int rad_b = (w > 2400) ? 1 : clampi((int)roundf(p->sharp_radius * 1.3f), 1, 2);
             float inv_2s2 = 1.0f / (2.0f * fmaxf(0.4f, p->sharp_radius * p->sharp_radius));
             #pragma omp parallel for
             for (size_t i = 0; i < npix; i++) {

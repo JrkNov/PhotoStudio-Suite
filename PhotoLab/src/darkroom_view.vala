@@ -1544,7 +1544,7 @@ public class DarkroomView : Box {
         else if (screen_buf != null) proxy_buf = screen_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (zoomed ? 24 : 16, () => {
+        render_timer_id = Timeout.add ((darkroom_preview_mode == 4) ? 75 : (zoomed ? 24 : 16), () => {
             render_timer_id = 0;
             if (zoomed && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
             else rerender_preview ();
@@ -1655,7 +1655,7 @@ public class DarkroomView : Box {
         it.sync_layers_to_params ();
         PhotoLabEngine.Params render_p = it.params;
         if (crop_overlay_active) render_p.crop_enabled = false;
-        if (darkroom_preview_mode == 4 && zoom_level <= 1.05) render_p.ai_denoise_strength = -2.0f;
+        if (darkroom_preview_mode == 4 && zoom_level <= 1.05) render_p.ai_denoise_strength = is_dragging_slider ? -3.0f : -2.0f;
 
         int rx = 0, ry = 0, rw = w, rh = h;
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
