@@ -1166,8 +1166,8 @@ public class DarkroomView : Box {
 
     private void pan_to_normalized_center (double cx, double cy) {
         if (rendered_surface == null || zoom_level <= 1.02) return;
-        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
-        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
+        double iw, ih;
+        get_cropped_target_dims (out iw, out ih);
         double cw = (double) canvas.get_width ();
         double ch = (double) canvas.get_height ();
         if (iw <= 0.0 || ih <= 0.0 || cw <= 0.0 || ch <= 0.0) return;
@@ -1228,10 +1228,11 @@ public class DarkroomView : Box {
         double target_pct = cur_pct;
 
         if (zoom_in) {
+            if (cur_pct >= 799.0) return;
             target_pct = 800.0;
-            foreach (double s in stops) {
-                if (s > cur_pct + 2.0 && s > fit_pct + 2.0) {
-                    target_pct = s;
+            foreach (double stp in stops) {
+                if (stp > cur_pct + 2.0 && stp > fit_pct + 2.0) {
+                    target_pct = stp;
                     break;
                 }
             }
@@ -1252,22 +1253,20 @@ public class DarkroomView : Box {
 
         double old_z = zoom_level;
         zoom_level = (target_pct / 100.0) / (fit * hidpi);
-        zoom_step = (Math.fabs (target_pct - 100.0) < 1.0) ? 1 : ((Math.fabs (target_pct - 400.0) < 1.0) ? 2 : 0);
+        zoom_step = (Math.fabs (target_pct - 100.0) < 2.0) ? 1 : ((Math.fabs (target_pct - 200.0) < 2.0) ? 2 : ((Math.fabs (target_pct - 400.0) < 2.0) ? 3 : 0));
 
         double cx = cw / 2.0;
         double cy = ch / 2.0;
         pan_x -= (focus_x - cx - pan_x) * (zoom_level / old_z - 1.0);
         pan_y -= (focus_y - cy - pan_y) * (zoom_level / old_z - 1.0);
 
-        roi_active = false;
-        roi_surface = null;
         ++bg_render_gen;
         clamp_pan ();
         btn_zoom.label = @"$((int) Math.round (target_pct))% (Z)";
         canvas.queue_draw ();
-        if (zoom_level > 1.05 && !using_native_full) {
+        if (zoom_level > 1.05) {
             if (full_timer_id != 0) Source.remove (full_timer_id);
-            full_timer_id = Timeout.add (90, () => { full_timer_id = 0; ensure_ondemand_full_res (); return false; });
+            full_timer_id = Timeout.add (60, () => { full_timer_id = 0; ensure_ondemand_full_res (); return false; });
         }
     }
 
@@ -1321,7 +1320,6 @@ public class DarkroomView : Box {
         double ch = canvas.get_height ();
         if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return;
 
-        double fit = double.min (cw / iw, ch / ih);
         if (zoom_level <= 1.02) zoom_step = 0;
 
         double full_w, full_h;
@@ -1343,18 +1341,16 @@ public class DarkroomView : Box {
         if (zoom_step == 0) { reset_view (); return; }
         double new_zoom = (zoom_step == 1) ? zoom_100 : ((zoom_step == 2) ? (zoom_100 * 2.0) : (zoom_100 * 4.0));
 
-        double old_sc = fit * zoom_level;
-        double new_sc = fit * new_zoom;
-        double old_dx = (cw - iw * old_sc) * 0.5 + pan_x;
-        double old_dy = (ch - ih * old_sc) * 0.5 + pan_y;
+        double old_sc = full_fit * zoom_level;
+        double new_sc = full_fit * new_zoom;
+        double old_dx = (cw - full_w * old_sc) * 0.5 + pan_x;
+        double old_dy = (ch - full_h * old_sc) * 0.5 + pan_y;
         double img_x = (px - old_dx) / old_sc;
         double img_y = (py - old_dy) / old_sc;
 
         zoom_level = new_zoom;
-        pan_x = px - img_x * new_sc - (cw - iw * new_sc) * 0.5;
-        pan_y = py - img_y * new_sc - (ch - ih * new_sc) * 0.5;
-        roi_active = false;
-        roi_surface = null;
+        pan_x = px - img_x * new_sc - (cw - full_w * new_sc) * 0.5;
+        pan_y = py - img_y * new_sc - (ch - full_h * new_sc) * 0.5;
         ++bg_render_gen;
         clamp_pan ();
         btn_zoom.label = (zoom_step == 1) ? "100% (Z)" : ((zoom_step == 2) ? "200% (Z)" : "400% (Z)");
@@ -1867,8 +1863,11 @@ public class DarkroomView : Box {
 
         double iw = (double) surf.get_width ();
         double ih = (double) surf.get_height ();
-        double fit = double.min (width / iw, height / ih);
-        double scale = fit * zoom_level;
+        double tgt_w, tgt_h;
+        get_cropped_target_dims (out tgt_w, out tgt_h);
+        if (tgt_w <= 0.0 || tgt_h <= 0.0) { tgt_w = iw; tgt_h = ih; }
+        double fit_tgt = double.min ((double) width / tgt_w, (double) height / tgt_h);
+        double scale = fit_tgt * zoom_level * (tgt_w / iw);
 
         cr.save ();
         cr.rectangle (0, 0, width, height);
