@@ -942,6 +942,7 @@ public class DarkroomView : Box {
         if (darkroom_preview_mode == 1) return 3200;
         if (darkroom_preview_mode == 2) return 1600;
         if (darkroom_preview_mode == 3) return 1067;
+        if (darkroom_preview_mode == 4) return 800;
         var disp = Gdk.Display.get_default ();
         if (disp != null) {
             var mons = disp.get_monitors ();
@@ -1532,7 +1533,8 @@ public class DarkroomView : Box {
             sharp_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
-            if (full_buf != null && !crop_overlay_active) {
+            bool defer_full = (darkroom_preview_mode == 4 && zoom_level <= 1.05);
+            if (full_buf != null && !crop_overlay_active && !defer_full) {
                 ++bg_render_gen;
                 trigger_full_res_worker ();
             } else {
@@ -1690,7 +1692,8 @@ public class DarkroomView : Box {
             }
             canvas.queue_draw ();
         }
-        if (ok && full_buf != null && !crop_overlay_active && !is_dragging_slider && (zoom_level > 1.05 || !using_full_res)) {
+        bool allow_bg_full = !(darkroom_preview_mode == 4 && zoom_level <= 1.05);
+        if (ok && full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
             ++bg_render_gen;
             if (full_timer_id != 0) Source.remove (full_timer_id);
             full_timer_id = Timeout.add (zoom_level > 1.05 ? 25 : 120, () => {
