@@ -840,17 +840,55 @@ public class FullMapView : Box {
         return pop;
     }
 
+    private static string get_map_cache_key (MediaItem m) {
+        string path = m.get_primary_path ();
+        if (path == "") return "";
+        try {
+            var info = File.new_for_path (path).query_info (
+                FileAttribute.STANDARD_SIZE + "," + FileAttribute.TIME_MODIFIED + "," + FileAttribute.TIME_MODIFIED_USEC,
+                FileQueryInfoFlags.NONE
+            );
+            return @"$(path)|$(info.get_size ())|$(info.get_attribute_uint64 (FileAttribute.TIME_MODIFIED)).$(info.get_attribute_uint32 (FileAttribute.TIME_MODIFIED_USEC))";
+        } catch (Error e) {
+            return path;
+        }
+    }
+
     private Image load_cached_thumb_image (MediaItem m, int size) {
         var img = new Image ();
         img.pixel_size = size;
         string path = m.get_primary_path ();
         if (path != "") {
-            string hash = Checksum.compute_for_string (ChecksumType.MD5, path);
-            string cache_file = Path.build_filename (cache_base_dir, hash.substring (0, 2), hash + ".jpg");
+            string hash = Checksum.compute_for_string (ChecksumType.MD5, get_map_cache_key (m));
+            string sub_dir = Path.build_filename (cache_base_dir, hash.substring (0, 2));
+            string cache_file = Path.build_filename (sub_dir, hash + ".jpg");
             try {
                 if (FileUtils.test (cache_file, FileTest.EXISTS)) {
                     var pb = new Gdk.Pixbuf.from_file_at_scale (cache_file, size, size, true);
                     img.set_from_paintable (Gdk.Texture.for_pixbuf (pb));
+                    return img;
+                }
+                Gdk.Pixbuf? raw = null;
+                if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+                    raw = new Gdk.Pixbuf.from_file_at_scale (m.jpeg_path, 340, 340, true);
+                } else if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+                    var meta = new GExiv2.Metadata ();
+                    meta.open_path (m.raw_path);
+                    var prevs = meta.get_preview_properties ();
+                    if (prevs != null && prevs.length > 0) {
+                        var img_d = meta.get_preview_image (prevs[prevs.length - 1]);
+                        raw = new Gdk.Pixbuf.from_stream_at_scale (new MemoryInputStream.from_data (img_d.get_data ()), 340, 340, true);
+                    }
+                }
+                if (raw != null) {
+                    var ori = raw.apply_embedded_orientation () ?? raw;
+                    DirUtils.create_with_parents (sub_dir, 0755);
+                    ori.save (cache_file, "jpeg", "quality", "84");
+                    var sc = (ori.width > size || ori.height > size) ? ori.scale_simple (
+                        int.max (1, (int) Math.round ((double) ori.width * size / int.max (ori.width, ori.height))),
+                        int.max (1, (int) Math.round ((double) ori.height * size / int.max (ori.width, ori.height))),
+                        Gdk.InterpType.BILINEAR) ?? ori : ori;
+                    img.set_from_paintable (Gdk.Texture.for_pixbuf (sc));
                     return img;
                 }
             } catch (Error e) {}
