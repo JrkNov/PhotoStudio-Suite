@@ -1399,7 +1399,7 @@ public class DarkroomView : Box {
     private void schedule_live_update (LabItem it) {
         if (!in_undo) {
             int64 now_us = get_monotonic_time ();
-            bool same_ctrl = (current_slider_key != "" && current_slider_key == last_undo_key && (now_us - last_undo_us) < 1200000);
+            bool same_ctrl = (current_slider_key != "" && current_slider_key == last_undo_key && (now_us - last_undo_us) < 4000000);
             if (!same_ctrl) push_undo (it);
             last_undo_key = current_slider_key;
             last_undo_us = now_us;
@@ -1411,32 +1411,21 @@ public class DarkroomView : Box {
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
-        is_dragging_slider = true;
+        is_dragging_slider = (full_buf == null);
         force_fast_proxy = false;
-        if (zoom_level > 1.05 && full_buf != null) proxy_buf = full_buf;
+        if (full_buf != null) proxy_buf = full_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
-        if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (115, () => {
-            render_timer_id = 0;
+        if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
+        if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
+        sharp_timer_id = Timeout.add (85, () => {
+            sharp_timer_id = 0;
+            is_dragging_slider = false;
+            force_fast_proxy = false;
             if (full_buf != null && !crop_overlay_active) {
                 ++bg_render_gen;
                 trigger_full_res_worker ();
             } else {
-                rerender_preview ();
-            }
-            return false;
-        });
-        if (sharp_timer_id != 0) Source.remove (sharp_timer_id);
-        sharp_timer_id = Timeout.add (240, () => {
-            sharp_timer_id = 0;
-            is_dragging_slider = false;
-            force_fast_proxy = false;
-            if (full_buf != null) {
-                ++bg_render_gen;
-                trigger_full_res_worker ();
-            } else {
-                if (hq_buf != null) proxy_buf = hq_buf;
                 rerender_preview ();
             }
             return false;
@@ -2447,7 +2436,7 @@ public class DarkroomView : Box {
 
         scale.value_changed.connect (() => {
             if (updating_ui) return;
-            current_slider_key = (owner_mod != "") ? @"$label  ·  $owner_mod" : label;
+            current_slider_key = (owner_mod != "") ? owner_mod : label;
             if (!updating_ui && mod_chk != null && !mod_chk.active) {
                 mod_chk.active = true;
             }
