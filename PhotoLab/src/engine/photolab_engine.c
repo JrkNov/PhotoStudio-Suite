@@ -358,7 +358,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
         *(raw->params.gamm + 1) = 1.0;
         raw->params.no_auto_bright = 1;
         raw->params.output_color = 4;
-        raw->params.user_qual = 3;
+        raw->params.user_qual = (max_long_edge > 0 && max_long_edge <= 1600) ? 0 : 3;
         raw->params.med_passes = 0;
         raw->params.half_size = (max_long_edge > 0 && max_long_edge <= 2400) ? 1 : 0;
         raw->params.fbdd_noiserd = 0;
@@ -981,7 +981,7 @@ static bool run_pixel_pipeline(const PlImageBuffer *src, const PlParams *p, floa
         }
     }
 
-    apply_lensfun(work, w, h, src, p);
+    if (p->ai_denoise_strength > -1.5f) apply_lensfun(work, w, h, src, p);
     return false;
 }
 
@@ -1671,7 +1671,7 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
 
     bool allow_cache = use_cache && ((size_t)w * (size_t)h <= g_pl_cache_max_pixels);
     if (!run_pixel_pipeline(src, params, work, allow_cache)) {
-        run_denoise_stage(src, params, work);
+        if (params->ai_denoise_strength > -1.5f) run_denoise_stage(src, params, work);
         if (allow_cache) {
             PlImageBuffer *msrc = (PlImageBuffer*)src;
             size_t bytes = (size_t)w * h * 4 * sizeof(float);

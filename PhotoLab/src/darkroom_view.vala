@@ -603,6 +603,10 @@ public class DarkroomView : Box {
     }
 
     public void refresh_preview_resolution () {
+        if (screen_buf != null && full_buf == null) {
+            var sc_only = screen_buf.downsample (get_effective_preview_edge ());
+            if (sc_only != null) { screen_buf = (owned) sc_only; proxy_buf = screen_buf; rerender_preview (); }
+        }
         if (full_buf != null && current_index >= 0 && current_index < items.length) {
             var it = items[current_index];
             double min_c = it.params.crop_enabled ? double.max (0.15, double.min ((double) it.params.crop_w, (double) it.params.crop_h)) : 1.0;
@@ -971,6 +975,7 @@ public class DarkroomView : Box {
         using_full_res = false;
         using_native_full = false;
         current_index = idx;
+        zoom_level = 1.0; zoom_step = 0; pan_x = 0.0; pan_y = 0.0;
         var it = items[current_index];
         crop_ratio_idx = it.crop_ratio_idx;
         crop_flipped = it.crop_flipped;
@@ -1650,6 +1655,7 @@ public class DarkroomView : Box {
         it.sync_layers_to_params ();
         PhotoLabEngine.Params render_p = it.params;
         if (crop_overlay_active) render_p.crop_enabled = false;
+        if (darkroom_preview_mode == 4 && zoom_level <= 1.05) render_p.ai_denoise_strength = -2.0f;
 
         int rx = 0, ry = 0, rw = w, rh = h;
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
