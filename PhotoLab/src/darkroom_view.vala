@@ -1570,26 +1570,22 @@ public class DarkroomView : Box {
         else if (screen_buf != null) proxy_buf = screen_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) ? 55 : (zoomed ? 24 : 16), () => {
+        render_timer_id = Timeout.add ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) ? 55 : (zoomed ? 12 : 16), () => {
             render_timer_id = 0;
             if (zoomed && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
             else rerender_preview ();
             return false;
         });
-        if (sharp_timer_id != 0) Source.remove (sharp_timer_id);
-        sharp_timer_id = Timeout.add (260, () => {
-            sharp_timer_id = 0;
-            is_dragging_slider = false;
-            force_fast_proxy = false;
-            bool defer_full = (zoom_level <= 1.05);
-            if (full_buf != null && !crop_overlay_active && !defer_full) {
-                ++bg_render_gen;
-                trigger_full_res_worker ();
-            } else {
+        if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
+        if (!zoomed) {
+            sharp_timer_id = Timeout.add (220, () => {
+                sharp_timer_id = 0;
+                is_dragging_slider = false;
+                force_fast_proxy = false;
                 rerender_preview ();
-            }
-            return false;
-        });
+                return false;
+            });
+        }
         if (save_timer_id != 0) Source.remove (save_timer_id);
         save_timer_id = Timeout.add (1500, () => {
             save_timer_id = 0;
@@ -1791,14 +1787,14 @@ public class DarkroomView : Box {
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
-        bool can_roi = false;
+        bool can_roi = (zoomed_in && !p_copy.crop_enabled && !p_copy.geom_enabled && rendered_surface != null && cw > 10.0 && ch > 10.0);
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
             double sw = (double) rendered_surface.get_width (), sh = (double) rendered_surface.get_height ();
             double fit = double.min (cw / sw, ch / sh), sc = fit * zoom_level;
             double dx = (cw - sw * sc) * 0.5 + pan_x, dy = (ch - sh * sc) * 0.5 + pan_y;
             double sx_f = (double) fw / sw, sy_f = (double) fh / sh;
-            int pad = 280;
+            int pad = 128;
             rx = ((int) Math.floor ((-dx / sc) * sx_f) - pad).clamp (0, fw - 1);
             ry = ((int) Math.floor ((-dy / sc) * sy_f) - pad).clamp (0, fh - 1);
             int rx2 = ((int) Math.ceil (((cw - dx) / sc) * sx_f) + pad).clamp (rx + 1, fw);
@@ -1876,7 +1872,7 @@ public class DarkroomView : Box {
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
         cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : ((scale < 0.65 && darkroom_preview_mode != 4) ? Cairo.Filter.GOOD : Cairo.Filter.BILINEAR));
         cr.paint ();
-        if (false && !btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
+        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
             double rx_s = (double) roi_x * (iw / (double) full_buf.get_width ());
             double ry_s = (double) roi_y * (ih / (double) full_buf.get_height ());
             double sx_r = iw / (double) full_buf.get_width ();
@@ -2393,9 +2389,9 @@ public class DarkroomView : Box {
                 pan_y = drag_last_y + oy;
                 clamp_pan ();
                 canvas.queue_draw ();
-                if (full_buf != null && !crop_overlay_active && !using_full_res) {
+                if (full_buf != null && !crop_overlay_active && (!using_full_res || roi_active)) {
                     if (pan_roi_timer_id != 0) Source.remove (pan_roi_timer_id);
-                    pan_roi_timer_id = Timeout.add (90, () => { pan_roi_timer_id = 0; ++bg_render_gen; trigger_full_res_worker (); return false; });
+                    pan_roi_timer_id = Timeout.add (45, () => { pan_roi_timer_id = 0; ++bg_render_gen; trigger_full_res_worker (); return false; });
                 }
             }
         });
