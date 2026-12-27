@@ -1065,7 +1065,7 @@ public class DarkroomView : Box {
                 clamp_pan ();
                 if (btn_before.active) build_before_surface ();
                 rerender_preview ();
-                if (darkroom_preview_mode == 4 && zoom_level <= 1.05) return false;
+                if (should_defer_full_in_fit () && zoom_level <= 1.05) return false;
                 if (full_load_tid != 0) { Source.remove (full_load_tid); full_load_tid = 0; }
                 full_load_tid = Timeout.add (180, () => {
                     if (my_gen != load_gen) { full_load_tid = 0; return false; }
@@ -1110,7 +1110,7 @@ public class DarkroomView : Box {
                                 rerender_preview ();
                                 finish_smooth_busy_bar ();
                             }
-                            if (!crop_overlay_active && !(darkroom_preview_mode == 4 && zoom_level <= 1.05)) { ++bg_render_gen; trigger_full_res_worker (); }
+                            if (!crop_overlay_active && !(should_defer_full_in_fit () && zoom_level <= 1.05)) { ++bg_render_gen; trigger_full_res_worker (); }
                             return false;
                         });
                         return null;
@@ -1272,6 +1272,13 @@ public class DarkroomView : Box {
     }
 
     private uint ondemand_full_gen = 0;
+    private uint preview_render_gen = 0;
+    private bool preview_worker_busy = false;
+    private bool preview_worker_dirty = false;
+
+    private bool should_defer_full_in_fit () {
+        return (darkroom_preview_mode == 4) || (darkroom_preview_mode == 0 && !PhotoLabEngine.is_gpu_available ());
+    }
 
     private void ensure_ondemand_full_res () {
         if (full_buf != null) {
@@ -1563,7 +1570,7 @@ public class DarkroomView : Box {
         else if (screen_buf != null) proxy_buf = screen_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add ((darkroom_preview_mode == 4) ? 75 : (zoomed ? 24 : 16), () => {
+        render_timer_id = Timeout.add ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) ? 55 : (zoomed ? 24 : 16), () => {
             render_timer_id = 0;
             if (zoomed && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
             else rerender_preview ();
@@ -1574,7 +1581,7 @@ public class DarkroomView : Box {
             sharp_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
-            bool defer_full = (darkroom_preview_mode == 4 && zoom_level <= 1.05);
+            bool defer_full = (should_defer_full_in_fit () && zoom_level <= 1.05);
             if (full_buf != null && !crop_overlay_active && !defer_full) {
                 ++bg_render_gen;
                 trigger_full_res_worker ();
@@ -1674,7 +1681,7 @@ public class DarkroomView : Box {
         it.sync_layers_to_params ();
         PhotoLabEngine.Params render_p = it.params;
         if (crop_overlay_active) render_p.crop_enabled = false;
-        if (darkroom_preview_mode == 4 && zoom_level <= 1.05) render_p.ai_denoise_strength = is_dragging_slider ? -3.0f : -2.0f;
+        if ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) && zoom_level <= 1.05 && is_dragging_slider) render_p.ai_denoise_strength = -3.0f;
 
         int rx = 0, ry = 0, rw = w, rh = h;
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
@@ -1696,46 +1703,61 @@ public class DarkroomView : Box {
         }
 
         uint8[] bgra = new uint8[rw * rh * 4];
-        int ow = 0, oh = 0;
-        bool ok = use_roi
-            ? src_buf.process_roi_to_bgra (ref render_p, rx, ry, rw, rh, bgra, out ow, out oh)
-            : src_buf.process_to_bgra (ref render_p, bgra, out ow, out oh);
-
-        if (ok && !(zoom_level > 1.05 && full_buf != null && using_native_full && src_buf != full_buf)) {
-            roi_active = use_roi;
-            roi_x = use_roi ? rx : 0;
-            roi_y = use_roi ? ry : 0;
-            if (!use_roi) update_histogram_from_bgra (bgra, ow * oh);
+        if (!use_roi) {
+            uint pgen = ++preview_render_gen;
+            if (preview_worker_busy) {
+                preview_worker_dirty = true;
+                return;
+            }
+            preview_worker_busy = true;
+            preview_worker_dirty = false;
+            unowned PhotoLabEngine.ImageBuffer sref = src_buf;
+            PhotoLabEngine.Params rp_copy = render_p;
             PhotoLabEngine.ModuleMask vis_m = it.params.exp_mask;
             bool has_vis_mask = get_visible_overlay_mask (it, out vis_m);
-            if (!use_roi && has_vis_mask) {
-                src_buf.preview_mask_overlay (ref vis_m, ref render_p, bgra, ow, oh);
-            }
-            if (btn_clip.active) {
-                for (int i = 0; i < ow * oh; i++) {
-                    uint8 b = bgra[i * 4 + 0];
-                    uint8 g = bgra[i * 4 + 1];
-                    uint8 r = bgra[i * 4 + 2];
-                    if (r >= 253 && g >= 253 && b >= 253) {
-                        bgra[i * 4 + 0] = 30; bgra[i * 4 + 1] = 30; bgra[i * 4 + 2] = 245;
-                    } else if (r <= 2 && g <= 2 && b <= 2) {
-                        bgra[i * 4 + 0] = 245; bgra[i * 4 + 1] = 90; bgra[i * 4 + 2] = 30;
+            bool do_clip = btn_clip.active;
+            int max_b = rw * rh * 4;
+            new Thread<void*> ("pl-prev-worker", () => {
+                uint8[] w_bgra = new uint8[max_b];
+                int ow = 0, oh = 0;
+                bool ok = sref.process_to_bgra (ref rp_copy, w_bgra, out ow, out oh);
+                if (ok && ow > 0 && oh > 0) {
+                    if (has_vis_mask) sref.preview_mask_overlay (ref vis_m, ref rp_copy, w_bgra, ow, oh);
+                    if (do_clip) {
+                        for (int i = 0; i < ow * oh; i++) {
+                            uint8 b = w_bgra[i * 4 + 0], g = w_bgra[i * 4 + 1], r = w_bgra[i * 4 + 2];
+                            if (r >= 253 && g >= 253 && b >= 253) { w_bgra[i * 4 + 0] = 30; w_bgra[i * 4 + 1] = 30; w_bgra[i * 4 + 2] = 245; }
+                            else if (r <= 2 && g <= 2 && b <= 2) { w_bgra[i * 4 + 0] = 245; w_bgra[i * 4 + 1] = 90; w_bgra[i * 4 + 2] = 30; }
+                        }
                     }
                 }
-            }
-            var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, ow, oh);
-            Memory.copy (surf.get_data (), bgra, ow * oh * 4);
-            surf.mark_dirty ();
-            if (use_roi) {
-                roi_surface = surf;
-            } else {
-                roi_surface = null;
-                rendered_surface = surf;
-            }
-            canvas.queue_draw ();
+                Idle.add (() => {
+                    preview_worker_busy = false;
+                    if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                    if (ok && ow > 0 && oh > 0 && pgen == preview_render_gen) {
+                        roi_active = false; roi_x = 0; roi_y = 0; roi_surface = null;
+                        update_histogram_from_bgra (w_bgra, ow * oh);
+                        var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, ow, oh);
+                        Memory.copy (surf.get_data (), w_bgra, ow * oh * 4);
+                        surf.mark_dirty ();
+                        rendered_surface = surf;
+                        canvas.queue_draw ();
+                        bool allow_bg_full = !(should_defer_full_in_fit () && zoom_level <= 1.05);
+                        if (full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
+                            ++bg_render_gen;
+                            if (full_timer_id != 0) Source.remove (full_timer_id);
+                            full_timer_id = Timeout.add (zoom_level > 1.05 ? 25 : 120, () => { full_timer_id = 0; trigger_full_res_worker (); return false; });
+                        }
+                    }
+                    if (preview_worker_dirty) { preview_worker_dirty = false; rerender_preview (); }
+                    return false;
+                });
+                return null;
+            });
+            return;
         }
-        bool allow_bg_full = !(darkroom_preview_mode == 4 && zoom_level <= 1.05);
-        if (ok && full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
+        bool allow_bg_full = !(should_defer_full_in_fit () && zoom_level <= 1.05);
+        if (full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
             ++bg_render_gen;
             if (full_timer_id != 0) Source.remove (full_timer_id);
             full_timer_id = Timeout.add (zoom_level > 1.05 ? 25 : 120, () => {

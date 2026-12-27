@@ -981,7 +981,7 @@ static bool run_pixel_pipeline(const PlImageBuffer *src, const PlParams *p, floa
         }
     }
 
-    if (p->ai_denoise_strength > -1.5f) apply_lensfun(work, w, h, src, p);
+    apply_lensfun(work, w, h, src, p);
     return false;
 }
 
