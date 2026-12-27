@@ -823,24 +823,13 @@ public class DarkroomView : Box {
         if (busy_anim_tid != 0) { Source.remove (busy_anim_tid); busy_anim_tid = 0; }
         busy_spinner.visible = true;
         busy_spinner.spinning = true;
-        busy_bar.visible = true;
-        busy_bar.fraction = start_frac.clamp (0.02, 0.90);
-        busy_anim_tid = Timeout.add (65, () => {
-            if (!busy_bar.visible) { busy_anim_tid = 0; return false; }
-            double cur = busy_bar.fraction;
-            double rem = 0.94 - cur;
-            if (rem > 0.005) busy_bar.fraction = cur + rem * speed * 2.2;
-            return true;
-        });
     }
 
     private void finish_smooth_busy_bar () {
         if (busy_anim_tid != 0) { Source.remove (busy_anim_tid); busy_anim_tid = 0; }
-        if (ai_reload_busy) return;
+        if (ai_reload_busy || AtomicInt.get (ref active_full_loads) > 0) return;
         busy_spinner.spinning = false;
         busy_spinner.visible = false;
-        busy_bar.fraction = 1.0;
-        busy_bar.visible = false;
     }
 
     private void schedule_ai_reload (bool reuse_orig = false) {
@@ -1086,8 +1075,8 @@ public class DarkroomView : Box {
                         return true;
                     }
                     full_load_tid = 0;
-                    start_smooth_busy_bar (0.08, 0.022);
                     AtomicInt.inc (ref active_full_loads);
+                    start_smooth_busy_bar ();
                     new Thread<void*> ("pl-full-load", () => {
                         var fb = PhotoLabEngine.ImageBuffer.load_with_params (bg_path, 0, eff_orient, ref load_p, false);
                         PhotoLabEngine.ImageBuffer? hqb = null;
@@ -1290,7 +1279,7 @@ public class DarkroomView : Box {
     private bool preview_worker_dirty = false;
 
     private bool should_defer_full_in_fit () {
-        return (darkroom_preview_mode == 4);
+        return false;
     }
 
     private void ensure_ondemand_full_res () {
