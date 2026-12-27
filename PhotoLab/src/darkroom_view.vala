@@ -1080,7 +1080,7 @@ public class DarkroomView : Box {
                         PhotoLabEngine.ImageBuffer? scb = null;
                         if (fb != null && my_gen == load_gen) {
                             if (load_p.ai_denoise_mode == 2) PhotoLabEngine.set_ai_progress (0.95f);
-                            hqb = fb.downsample (2560);
+                            if (darkroom_preview_mode != 4) hqb = fb.downsample (2560);
                             if (load_p.ai_denoise_mode == 2) {
                                 PhotoLabEngine.set_ai_progress (0.98f);
                                 scb = fb.downsample (get_effective_preview_edge ());
@@ -1097,7 +1097,7 @@ public class DarkroomView : Box {
                             full_buf = (owned) fb;
                             hq_buf = (owned) hqb;
                             if (full_buf != null) {
-                                double min_c = load_p.crop_enabled ? double.max (0.15, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
+                                double min_c = (load_p.crop_enabled && darkroom_preview_mode != 4) ? double.max (0.15, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
                                 int req_sc = (int) ((double) get_effective_preview_edge () / min_c).clamp (get_effective_preview_edge (), full_buf.get_width ());
                                 var hq_sc = full_buf.downsample (req_sc);
                                 if (hq_sc != null) screen_buf = (owned) hq_sc;
@@ -1833,7 +1833,7 @@ public class DarkroomView : Box {
         cr.translate (width / 2.0 + pan_x, height / 2.0 + pan_y);
         cr.scale (scale, scale);
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
-        cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : (scale < 0.65 ? Cairo.Filter.GOOD : Cairo.Filter.BILINEAR));
+        cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : ((scale < 0.65 && darkroom_preview_mode != 4) ? Cairo.Filter.GOOD : Cairo.Filter.BILINEAR));
         cr.paint ();
         if (false && !btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null) {
             double rx_s = (double) roi_x * (iw / (double) full_buf.get_width ());
