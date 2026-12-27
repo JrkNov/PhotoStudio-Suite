@@ -684,7 +684,7 @@ public class DarkroomView : Box {
         pan_y = 0.0;
         drag_last_x = 0.0;
         drag_last_y = 0.0;
-        btn_zoom.label = "Fit (Z)";
+        btn_zoom.label = get_fit_zoom_label ();
         using_full_res = false;
         using_native_full = false;
         roi_active = false;
@@ -1278,7 +1278,7 @@ public class DarkroomView : Box {
         double full_h = (full_buf != null) ? (double) full_buf.get_height () : (ih * 2.5);
         double full_fit = double.min (cw / full_w, ch / full_h);
         double hidpi = (double) int.max (1, this.get_scale_factor ());
-        double zoom_100 = double.max (1.8, (1.0 / hidpi) / full_fit);
+        double zoom_100 = (1.0 / hidpi) / full_fit;
         double new_zoom = (zoom_step == 1) ? zoom_100 : ((zoom_step == 2) ? (zoom_100 * 2.0) : (zoom_100 * 4.0));
 
         double old_sc = fit * zoom_level;
@@ -1341,6 +1341,18 @@ public class DarkroomView : Box {
         });
     }
 
+    private string get_fit_zoom_label () {
+        if (rendered_surface == null || canvas == null) return "Fit (Z)";
+        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
+        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
+        double cw = (double) canvas.get_width ();
+        double ch = (double) canvas.get_height ();
+        if (iw <= 0.0 || ih <= 0.0 || cw <= 10.0 || ch <= 10.0) return "Fit (Z)";
+        double hidpi = (double) int.max (1, this.get_scale_factor ());
+        int pct = (int) Math.round (double.min (cw / iw, ch / ih) * hidpi * 100.0);
+        return (pct > 0) ? @"Fit $pct% (Z)" : "Fit (Z)";
+    }
+
     private void reset_view () {
         zoom_level = 1.0;
         zoom_step = 0;
@@ -1348,7 +1360,7 @@ public class DarkroomView : Box {
         pan_y = 0.0;
         drag_last_x = 0.0;
         drag_last_y = 0.0;
-        btn_zoom.label = "Fit (Z)";
+        btn_zoom.label = get_fit_zoom_label ();
         using_full_res = false;
         using_native_full = false;
         roi_active = false;
@@ -1722,6 +1734,7 @@ public class DarkroomView : Box {
                             sync_item_live_thumb (items[current_index], fsurf);
                         }
                     }
+                    if (zoom_level <= 1.02) btn_zoom.label = get_fit_zoom_label ();
                     canvas.queue_draw ();
                 }
                 finish_smooth_busy_bar ();
