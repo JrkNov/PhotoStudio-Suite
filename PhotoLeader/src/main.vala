@@ -150,6 +150,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 else grid_view.focus_grid ();
             } else {
                 var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
+                list_view.sync_sort_from_config ();
                 list_view.set_items (grid_view.get_all_items (), sel);
                 view_stack.visible_child_name = "list";
                 sidebar_view.set_sort_section_visible (false);

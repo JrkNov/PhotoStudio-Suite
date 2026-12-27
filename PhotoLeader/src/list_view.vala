@@ -170,6 +170,7 @@ public class LibraryListView : Box {
     public void sync_sort_from_config () {
         if (tracked_cols.length < 10) return;
         syncing_sort = true;
+        col_view.sort_by_column (null, SortType.ASCENDING);
         int sm = AppConfig.get_default ().sort_mode;
         if (sm == 1) col_view.sort_by_column (tracked_cols[2], SortType.DESCENDING);
         else if (sm == 2) col_view.sort_by_column (tracked_cols[0], SortType.ASCENDING);
