@@ -1110,7 +1110,7 @@ public class DarkroomView : Box {
                                 rerender_preview ();
                                 finish_smooth_busy_bar ();
                             }
-                            if (!crop_overlay_active && !(should_defer_full_in_fit () && zoom_level <= 1.05)) { ++bg_render_gen; trigger_full_res_worker (); }
+                            if (!crop_overlay_active && zoom_level > 1.05) { ++bg_render_gen; trigger_full_res_worker (); }
                             return false;
                         });
                         return null;
@@ -1581,7 +1581,7 @@ public class DarkroomView : Box {
             sharp_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;
-            bool defer_full = (should_defer_full_in_fit () && zoom_level <= 1.05);
+            bool defer_full = (zoom_level <= 1.05);
             if (full_buf != null && !crop_overlay_active && !defer_full) {
                 ++bg_render_gen;
                 trigger_full_res_worker ();
@@ -1742,7 +1742,7 @@ public class DarkroomView : Box {
                         surf.mark_dirty ();
                         rendered_surface = surf;
                         canvas.queue_draw ();
-                        bool allow_bg_full = !(should_defer_full_in_fit () && zoom_level <= 1.05);
+                        bool allow_bg_full = (zoom_level > 1.05);
                         if (full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
                             ++bg_render_gen;
                             if (full_timer_id != 0) Source.remove (full_timer_id);
