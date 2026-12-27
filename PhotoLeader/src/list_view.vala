@@ -25,6 +25,8 @@ public class LibraryListView : Box {
     private int col_counter = 0;
     private uint save_widths_tid = 0;
     private ColumnViewColumn[] tracked_cols = {};
+    private bool syncing_sort = false;
+    public signal void table_sort_changed (int mapped_sort_mode);
     private static bool css_loaded = false;
 
     public LibraryListView () {
@@ -49,17 +51,31 @@ public class LibraryListView : Box {
         col_view.activate.connect ((pos) => { var item = sort_model.get_item (pos) as MediaItem; if (item != null) item_activated (item); });
         sort_model.sorter = col_view.sorter;
         add_text_col ("Filename", 230, true, (m) => m.get_display_filename (), (a, b) => strcmp (a.get_display_filename ().down (), b.get_display_filename ().down ()));
-        add_text_col ("Type", 78, false, (m) => ((m.jpeg_path != null && m.raw_path != null) ? "RAW+JPG" : (m.raw_path != null ? "RAW" : "JPG")), (a, b) => strcmp (((a.jpeg_path != null && a.raw_path != null) ? "RAW+JPG" : (a.raw_path != null ? "RAW" : "JPG")), ((b.jpeg_path != null && b.raw_path != null) ? "RAW+JPG" : (b.raw_path != null ? "RAW" : "JPG"))));
-        add_text_col ("Captured", 160, false, (m) => m.capture_date, (a, b) => strcmp (a.capture_date, b.capture_date));
-        add_num_col ("ISO", 68, (m) => extract_iso_str (m), (a, b) => extract_iso_num (a) - extract_iso_num (b));
-        add_num_col ("Aperture", 82, (m) => extract_aperture_str (m), (a, b) => cmp_double (extract_aperture_num (a), extract_aperture_num (b)));
-        add_num_col ("Shutter", 90, (m) => extract_shutter_str (m), (a, b) => cmp_double (extract_shutter_sec (a), extract_shutter_sec (b)));
-        add_num_col ("Focal", 76, (m) => extract_focal_str (m), (a, b) => cmp_double (extract_focal_num (a), extract_focal_num (b)));
-        add_num_col ("Resolution", 108, (m) => (m.width > 0 && m.height > 0) ? @"$(m.width)×$(m.height)" : "—", (a, b) => ((int64) a.width * a.height) > ((int64) b.width * b.height) ? 1 : (((int64) a.width * a.height) < ((int64) b.width * b.height) ? -1 : 0));
-        add_num_col ("Size", 82, (m) => format_size (m), (a, b) => get_total_size (a) > get_total_size (b) ? 1 : (get_total_size (a) < get_total_size (b) ? -1 : 0));
-        add_num_col ("★", 58, (m) => (m.rating > 0) ? @"$(m.rating)★" : "—", (a, b) => a.rating - b.rating);
-        add_text_col ("Camera", 150, false, (m) => m.camera_model, (a, b) => strcmp (a.camera_model.down (), b.camera_model.down ()));
-        add_text_col ("Lens", 190, false, (m) => m.lens_model, (a, b) => strcmp (a.lens_model.down (), b.lens_model.down ()));
+        add_text_col ("Type", 78, false, (m) => ((m.jpeg_path != null && m.raw_path != null) ? "RAW+JPG" : (m.raw_path != null ? "RAW" : "JPG")), (a, b) => { int c = strcmp (((a.jpeg_path != null && a.raw_path != null) ? "RAW+JPG" : (a.raw_path != null ? "RAW" : "JPG")), ((b.jpeg_path != null && b.raw_path != null) ? "RAW+JPG" : (b.raw_path != null ? "RAW" : "JPG"))); return (c != 0) ? c : cmp_tie (a, b); });
+        add_text_col ("Captured", 160, false, (m) => m.capture_date, (a, b) => { int c = strcmp (a.capture_date, b.capture_date); return (c != 0) ? c : strcmp (a.get_display_filename ().down (), b.get_display_filename ().down ()); });
+        add_num_col ("ISO", 68, (m) => extract_iso_str (m), (a, b) => { int c = extract_iso_num (a) - extract_iso_num (b); return (c != 0) ? c : cmp_tie (a, b); });
+        add_num_col ("Aperture", 82, (m) => extract_aperture_str (m), (a, b) => { int c = cmp_double (extract_aperture_num (a), extract_aperture_num (b)); return (c != 0) ? c : cmp_tie (a, b); });
+        add_num_col ("Shutter", 90, (m) => extract_shutter_str (m), (a, b) => { int c = cmp_double (extract_shutter_sec (a), extract_shutter_sec (b)); return (c != 0) ? c : cmp_tie (a, b); });
+        add_num_col ("Focal", 76, (m) => extract_focal_str (m), (a, b) => { int c = cmp_double (extract_focal_num (a), extract_focal_num (b)); return (c != 0) ? c : cmp_tie (a, b); });
+        add_num_col ("Resolution", 108, (m) => (m.width > 0 && m.height > 0) ? @"$(m.width)×$(m.height)" : "—", (a, b) => { int c = ((int64) a.width * a.height) > ((int64) b.width * b.height) ? 1 : (((int64) a.width * a.height) < ((int64) b.width * b.height) ? -1 : 0); return (c != 0) ? c : cmp_tie (a, b); });
+        add_num_col ("Size", 82, (m) => format_size (m), (a, b) => { int c = get_total_size (a) > get_total_size (b) ? 1 : (get_total_size (a) < get_total_size (b) ? -1 : 0); return (c != 0) ? c : cmp_tie (a, b); });
+        add_num_col ("★", 58, (m) => (m.rating > 0) ? @"$(m.rating)★" : "—", (a, b) => { int c = a.rating - b.rating; return (c != 0) ? c : cmp_tie (a, b); });
+        add_text_col ("Camera", 150, false, (m) => m.camera_model, (a, b) => { int c = strcmp (a.camera_model.down (), b.camera_model.down ()); return (c != 0) ? c : cmp_tie (a, b); });
+        add_text_col ("Lens", 190, false, (m) => m.lens_model, (a, b) => { int c = strcmp (a.lens_model.down (), b.lens_model.down ()); return (c != 0) ? c : cmp_tie (a, b); });
+
+        var c_sorter = col_view.sorter as ColumnViewSorter;
+        if (c_sorter != null) {
+            c_sorter.changed.connect ((change) => {
+                if (syncing_sort) return;
+                var scol = c_sorter.primary_sort_column;
+                if (scol == null) return;
+                bool asc = (c_sorter.primary_sort_order == SortType.ASCENDING);
+                if (scol == tracked_cols[2]) table_sort_changed (asc ? 0 : 1);
+                else if (scol == tracked_cols[0] && asc) table_sort_changed (2);
+                else if (scol == tracked_cols[9] && !asc) table_sort_changed (3);
+            });
+        }
+        sync_sort_from_config ();
 
         var rmb = new GestureClick ();
         rmb.button = 3;
@@ -150,6 +166,17 @@ public class LibraryListView : Box {
     }
 
     private static int cmp_double (double a, double b) { return (a > b) ? 1 : ((a < b) ? -1 : 0); }
+    private static int cmp_tie (MediaItem a, MediaItem b) { int c = strcmp (a.capture_date, b.capture_date); return (c != 0) ? c : strcmp (a.get_display_filename ().down (), b.get_display_filename ().down ()); }
+    public void sync_sort_from_config () {
+        if (tracked_cols.length < 10) return;
+        syncing_sort = true;
+        int sm = AppConfig.get_default ().sort_mode;
+        if (sm == 1) col_view.sort_by_column (tracked_cols[2], SortType.DESCENDING);
+        else if (sm == 2) col_view.sort_by_column (tracked_cols[0], SortType.ASCENDING);
+        else if (sm == 3) col_view.sort_by_column (tracked_cols[9], SortType.DESCENDING);
+        else col_view.sort_by_column (tracked_cols[2], SortType.ASCENDING);
+        syncing_sort = false;
+    }
     private static string[] split_exif (MediaItem m) { return (m.exif_summary == "") ? new string[0] : m.exif_summary.split ("·"); }
     private static string extract_iso_str (MediaItem m) { foreach (string p in split_exif (m)) { string t = p.strip (); if (t.has_prefix ("ISO")) return t.replace ("ISO", "").strip (); } return "—"; }
     private static int extract_iso_num (MediaItem m) { string s = extract_iso_str (m); return (s == "—") ? 0 : int.parse (s); }

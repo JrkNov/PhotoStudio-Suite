@@ -522,6 +522,8 @@ public class LibrarySidebarView : Box {
 
     }
 
+    public void sync_sort_dropdown () { if (drop_sort != null) drop_sort.selected = (uint) AppConfig.get_default ().sort_mode; }
+
     public void set_sort_section_visible (bool vis) {
         if (lbl_sort != null) lbl_sort.visible = vis;
         if (drop_sort != null) drop_sort.visible = vis;

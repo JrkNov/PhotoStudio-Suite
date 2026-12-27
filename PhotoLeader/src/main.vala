@@ -277,6 +277,15 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         list_view.move_to_folder_requested.connect (() => move_selected_dialog ());
         list_view.print_requested.connect (() => launch_photoprint ());
         list_view.delete_requested.connect (() => delete_selected_photos_dialog ());
+        list_view.table_sort_changed.connect ((sm) => {
+            var cfg = AppConfig.get_default ();
+            if (cfg.sort_mode != sm) {
+                cfg.sort_mode = sm;
+                cfg.save ();
+                sidebar_view.sync_sort_dropdown ();
+                reload_current_view ();
+            }
+        });
 
         var right_panel = build_right_panel ();
         inner_paned.set_end_child (right_panel);
