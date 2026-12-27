@@ -1206,14 +1206,14 @@ public class DarkroomView : Box {
 
     private void step_zoom_at (double focus_x, double focus_y, bool zoom_in) {
         if (rendered_surface == null) return;
-        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
-        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
+        double iw, ih;
+        get_cropped_target_dims (out iw, out ih);
         double cw = canvas.get_width ();
         double ch = canvas.get_height ();
         if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return;
 
         double fit = double.min (cw / iw, ch / ih);
-        double hidpi = (double) int.max (1, this.get_scale_factor ());
+        double hidpi = get_effective_hidpi ();
         double cur_pct = fit * zoom_level * hidpi * 100.0;
         double fit_pct = fit * hidpi * 100.0;
 
@@ -1275,17 +1275,23 @@ public class DarkroomView : Box {
         double fit = double.min (cw / iw, ch / ih);
         if (zoom_level <= 1.02) zoom_step = 0;
 
-        zoom_step = (zoom_step + 1) % 4;
-        if (zoom_step == 0) {
-            reset_view ();
-            return;
-        }
-
-        double full_w = (full_buf != null) ? (double) full_buf.get_width () : (iw * 2.5);
-        double full_h = (full_buf != null) ? (double) full_buf.get_height () : (ih * 2.5);
+        double full_w, full_h;
+        get_cropped_target_dims (out full_w, out full_h);
+        if (full_w <= 0.0 || full_h <= 0.0) { full_w = iw; full_h = ih; }
         double full_fit = double.min (cw / full_w, ch / full_h);
-        double hidpi = (double) int.max (1, this.get_scale_factor ());
+        double hidpi = get_effective_hidpi ();
         double zoom_100 = (1.0 / hidpi) / full_fit;
+
+        for (int tries = 0; tries < 4; tries++) {
+            zoom_step = (zoom_step + 1) % 4;
+            if (zoom_step == 0) {
+                reset_view ();
+                return;
+            }
+            double cand = (zoom_step == 1) ? zoom_100 : ((zoom_step == 2) ? (zoom_100 * 2.0) : (zoom_100 * 4.0));
+            if (cand > 1.08) break;
+        }
+        if (zoom_step == 0) { reset_view (); return; }
         double new_zoom = (zoom_step == 1) ? zoom_100 : ((zoom_step == 2) ? (zoom_100 * 2.0) : (zoom_100 * 4.0));
 
         double old_sc = fit * zoom_level;
@@ -1348,14 +1354,45 @@ public class DarkroomView : Box {
         });
     }
 
+    private double get_effective_hidpi () {
+        var nat = this.get_native ();
+        if (nat != null) {
+            var surf = nat.get_surface ();
+            if (surf != null) {
+                double sc = surf.get_scale ();
+                if (sc > 0.5) return sc;
+            }
+        }
+        return (double) int.max (1, this.get_scale_factor ());
+    }
+
+    private void get_cropped_target_dims (out double out_w, out double out_h) {
+        if (full_buf != null) {
+            out_w = (double) full_buf.get_width ();
+            out_h = (double) full_buf.get_height ();
+        } else if (rendered_surface != null) {
+            out_w = (double) rendered_surface.get_width ();
+            out_h = (double) rendered_surface.get_height ();
+        } else {
+            out_w = 0.0; out_h = 0.0;
+        }
+        if (out_w > 0.0 && out_h > 0.0 && current_index >= 0 && current_index < items.length) {
+            var it = items[current_index];
+            if (it.params.crop_enabled && !crop_overlay_active) {
+                out_w = double.max (1.0, Math.round (out_w * it.params.crop_w));
+                out_h = double.max (1.0, Math.round (out_h * it.params.crop_h));
+            }
+        }
+    }
+
     private string get_fit_zoom_label () {
         if (rendered_surface == null || canvas == null) return "Fit (Z)";
-        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
-        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
+        double iw, ih;
+        get_cropped_target_dims (out iw, out ih);
         double cw = (double) canvas.get_width ();
         double ch = (double) canvas.get_height ();
         if (iw <= 0.0 || ih <= 0.0 || cw <= 10.0 || ch <= 10.0) return "Fit (Z)";
-        double hidpi = (double) int.max (1, this.get_scale_factor ());
+        double hidpi = get_effective_hidpi ();
         int pct = (int) Math.round (double.min (cw / iw, ch / ih) * hidpi * 100.0);
         return (pct > 0) ? @"Fit $pct% (Z)" : "Fit (Z)";
     }
