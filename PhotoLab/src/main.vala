@@ -8,7 +8,7 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
     private Adw.HeaderBar header_bar;
 
     public PhotoLabWindow (Adw.Application app, string? target_path = null) {
-        Object (application: app, title: "PhotoLab", default_width: 1440, default_height: 900);
+        Object (application: app, title: "PhotoLab", default_width: 1024, default_height: 640);
         this.maximize ();
 
         if (Gtk.Settings.get_default () != null) {

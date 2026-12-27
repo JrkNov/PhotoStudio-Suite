@@ -128,7 +128,7 @@ public class DarkroomView : Box {
     public DarkroomView () {
         Object (orientation: Orientation.VERTICAL, spacing: 0);
 
-        top_bar = new Box (Orientation.HORIZONTAL, 8);
+        top_bar = new Box (Orientation.HORIZONTAL, 4);
         top_bar.margin_top = 6;
         top_bar.margin_bottom = 6;
         top_bar.margin_start = 10;
@@ -165,9 +165,15 @@ public class DarkroomView : Box {
         btn_fit.focusable = false;
         btn_fit.clicked.connect (() => reset_view ());
 
+        bool wide_disp = true;
+        var d0 = Gdk.Display.get_default ();
+        if (d0 != null && d0.get_monitors ().get_n_items () > 0) {
+            var m0 = d0.get_monitors ().get_item (0) as Gdk.Monitor;
+            if (m0 != null && m0.get_geometry ().width <= 1380) wide_disp = false;
+        }
         btn_left_panel = new ToggleButton.with_label ("Navigator (L)");
         btn_left_panel.focusable = false;
-        btn_left_panel.active = true;
+        btn_left_panel.active = wide_disp;
         btn_left_panel.tooltip_text = "Show / hide left Navigator & Info panel (L)";
         btn_left_panel.toggled.connect (() => { if (left_col != null) left_col.visible = btn_left_panel.active; });
         top_bar.append (btn_left_panel);
@@ -201,7 +207,7 @@ public class DarkroomView : Box {
         busy_spinner.visible = false;
         busy_spinner.margin_end = 6;
         top_bar.append (busy_spinner);
-        dr_rating_widget = new RatingWidget (0, 144, 24);
+        dr_rating_widget = new RatingWidget (0, 120, 22);
         dr_rating_widget.margin_end = 8;
         dr_rating_widget.rating_chosen.connect ((nr) => {
             if (current_index < 0 || current_index >= items.length) return;
@@ -231,18 +237,18 @@ public class DarkroomView : Box {
         canvas.set_draw_func (on_draw);
 
         var right_col = new Box (Orientation.VERTICAL, 0);
-        right_col.width_request = 340;
+        right_col.width_request = 304;
         right_col.hexpand = false;
         right_col.halign = Align.END;
 
         histogram_area = new DrawingArea ();
-        histogram_area.width_request = 340;
-        histogram_area.height_request = 96;
+        histogram_area.width_request = 304;
+        histogram_area.height_request = 82;
         histogram_area.hexpand = false;
         histogram_area.set_draw_func (on_draw_histogram);
 
         side_scroll = new ScrolledWindow ();
-        side_scroll.width_request = 340;
+        side_scroll.width_request = 304;
         side_scroll.hexpand = false;
         side_scroll.vexpand = true;
         side_scroll.set_policy (PolicyType.NEVER, PolicyType.AUTOMATIC);
@@ -289,7 +295,7 @@ public class DarkroomView : Box {
         });
 
         side_box = new Box (Orientation.VERTICAL, 8);
-        side_box.width_request = 316;
+        side_box.width_request = 282;
         side_box.hexpand = false;
         side_box.margin_top = 8;
         side_box.margin_bottom = 260;
@@ -432,7 +438,7 @@ public class DarkroomView : Box {
         center_vbox.append (filmstrip_revealer);
 
         left_col = new Box (Orientation.VERTICAL, 8);
-        left_col.width_request = 368;
+        left_col.width_request = 272;
         left_col.hexpand = false;
         left_col.margin_top = 8;
         left_col.margin_bottom = 8;
@@ -440,8 +446,8 @@ public class DarkroomView : Box {
         left_col.margin_end = 8;
 
         nav_area = new DrawingArea ();
-        nav_area.width_request = 352;
-        nav_area.height_request = 352;
+        nav_area.width_request = 256;
+        nav_area.height_request = 190;
         nav_area.hexpand = false;
         nav_area.set_draw_func ((area, cr, w, h) => {
             cr.set_source_rgb (0.10, 0.10, 0.11);
@@ -576,6 +582,7 @@ public class DarkroomView : Box {
         left_col.append (info_card);
         left_col.append (qa_card);
         left_col.append (hist_card);
+        left_col.visible = btn_left_panel.active;
 
         main_hbox.append (left_col);
         main_hbox.append (new Separator (Orientation.VERTICAL));
@@ -2581,7 +2588,7 @@ public class DarkroomView : Box {
         pad_top.margin_end = 8;
 
         var hbox = new Box (Orientation.HORIZONTAL, 4);
-        hbox.width_request = 305;
+        hbox.width_request = 274;
 
         chk = new CheckButton ();
         chk.active = enabled;
