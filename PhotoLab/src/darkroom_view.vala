@@ -1206,7 +1206,7 @@ public class DarkroomView : Box {
         if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return;
 
         double fit = double.min (cw / iw, ch / ih);
-        double hidpi = 1.0;
+        double hidpi = (double) int.max (1, this.get_scale_factor ());
         double cur_pct = fit * zoom_level * hidpi * 100.0;
         double fit_pct = fit * hidpi * 100.0;
 
@@ -1277,7 +1277,7 @@ public class DarkroomView : Box {
         double full_w = (full_buf != null) ? (double) full_buf.get_width () : (iw * 2.5);
         double full_h = (full_buf != null) ? (double) full_buf.get_height () : (ih * 2.5);
         double full_fit = double.min (cw / full_w, ch / full_h);
-        double hidpi = 1.0;
+        double hidpi = (double) int.max (1, this.get_scale_factor ());
         double zoom_100 = double.max (1.8, (1.0 / hidpi) / full_fit);
         double new_zoom = (zoom_step == 1) ? zoom_100 : ((zoom_step == 2) ? (zoom_100 * 2.0) : (zoom_100 * 4.0));
 
@@ -1458,15 +1458,17 @@ public class DarkroomView : Box {
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
-        is_dragging_slider = true;
+        bool zoomed = (zoom_level > 1.05 && full_buf != null);
+        is_dragging_slider = !zoomed;
         force_fast_proxy = false;
-        if (zoom_level > 1.05 && full_buf != null) proxy_buf = full_buf;
+        if (zoomed) proxy_buf = full_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
         else if (hq_buf != null) proxy_buf = hq_buf;
         if (render_timer_id != 0) Source.remove (render_timer_id);
-        render_timer_id = Timeout.add (16, () => {
+        render_timer_id = Timeout.add (zoomed ? 24 : 16, () => {
             render_timer_id = 0;
-            rerender_preview ();
+            if (zoomed && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
+            else rerender_preview ();
             return false;
         });
         if (sharp_timer_id != 0) Source.remove (sharp_timer_id);
