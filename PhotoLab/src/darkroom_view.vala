@@ -149,7 +149,11 @@ public class DarkroomView : Box {
 
         btn_clip = new ToggleButton.with_label ("Clipping (O)");
         btn_clip.focusable = false;
-        btn_clip.toggled.connect (() => { ++bg_render_gen; rerender_preview (); });
+        btn_clip.toggled.connect (() => {
+            ++bg_render_gen;
+            if (full_buf != null && !crop_overlay_active) trigger_full_res_worker ();
+            else rerender_preview ();
+        });
 
         btn_before = new ToggleButton.with_label ("Before (\\)");
         btn_before.focusable = false;
