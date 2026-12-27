@@ -1282,10 +1282,10 @@ public class DarkroomView : Box {
 
     private void ensure_ondemand_full_res () {
         if (full_buf != null) {
-            if (!using_native_full) { ++bg_render_gen; trigger_full_res_worker (); }
+            if (!using_native_full || !roi_active) { ++bg_render_gen; trigger_full_res_worker (); }
             return;
         }
-        if (darkroom_preview_mode == 4 && zoom_level > 1.05 && current_index >= 0 && current_index < items.length) {
+        if (should_defer_full_in_fit () && zoom_level > 1.05 && current_index >= 0 && current_index < items.length) {
             if (AtomicInt.get (ref active_full_loads) > 0 && ondemand_full_gen == load_gen) return;
             ondemand_full_gen = load_gen;
             var itz = items[current_index]; itz.sync_layers_to_params (); PhotoLabEngine.Params lpz = itz.params;
@@ -1564,8 +1564,7 @@ public class DarkroomView : Box {
             updating_ui = false;
         }
         bool zoomed = (zoom_level > 1.05 && full_buf != null);
-        bool low_cpu = (!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4);
-        is_dragging_slider = (!zoomed || low_cpu);
+        is_dragging_slider = !zoomed;
         force_fast_proxy = false;
         if (zoomed) proxy_buf = full_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
@@ -1578,8 +1577,8 @@ public class DarkroomView : Box {
             return false;
         });
         if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
-        if (!zoomed || low_cpu) {
-            sharp_timer_id = Timeout.add (zoomed ? 180 : 220, () => {
+        if (!zoomed) {
+            sharp_timer_id = Timeout.add (220, () => {
                 sharp_timer_id = 0;
                 is_dragging_slider = false;
                 force_fast_proxy = false;
@@ -1789,7 +1788,6 @@ public class DarkroomView : Box {
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
-        if ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) && zoomed_in && is_dragging_slider) p_copy.ai_denoise_strength = -3.0f;
         bool can_roi = (zoomed_in && !p_copy.geom_enabled && rendered_surface != null && cw > 10.0 && ch > 10.0);
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
