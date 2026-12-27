@@ -1060,6 +1060,7 @@ public class DarkroomView : Box {
                 clamp_pan ();
                 if (btn_before.active) build_before_surface ();
                 rerender_preview ();
+                if (darkroom_preview_mode == 4 && zoom_level <= 1.05) return false;
                 if (full_load_tid != 0) { Source.remove (full_load_tid); full_load_tid = 0; }
                 full_load_tid = Timeout.add (180, () => {
                     if (my_gen != load_gen) { full_load_tid = 0; return false; }
@@ -1104,7 +1105,7 @@ public class DarkroomView : Box {
                                 rerender_preview ();
                                 finish_smooth_busy_bar ();
                             }
-                            if (!crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
+                            if (!crop_overlay_active && !(darkroom_preview_mode == 4 && zoom_level <= 1.05)) { ++bg_render_gen; trigger_full_res_worker (); }
                             return false;
                         });
                         return null;
@@ -1261,7 +1262,23 @@ public class DarkroomView : Box {
         canvas.queue_draw ();
         if (zoom_level > 1.05 && !using_native_full) {
             if (full_timer_id != 0) Source.remove (full_timer_id);
-            full_timer_id = Timeout.add (90, () => { full_timer_id = 0; ++bg_render_gen; trigger_full_res_worker (); return false; });
+            full_timer_id = Timeout.add (90, () => { full_timer_id = 0; ensure_ondemand_full_res (); return false; });
+        }
+    }
+
+    private void ensure_ondemand_full_res () {
+        if (full_buf != null) {
+            if (!using_native_full) { ++bg_render_gen; trigger_full_res_worker (); }
+            return;
+        }
+        if (darkroom_preview_mode == 4 && zoom_level > 1.05 && current_index >= 0 && current_index < items.length) {
+            var itz = items[current_index]; itz.sync_layers_to_params (); PhotoLabEngine.Params lpz = itz.params;
+            int eoz = itz.resolve_effective_orientation (); string pthz = itz.file_path; uint gnz = load_gen; start_smooth_busy_bar ();
+            new Thread<void*> ("pl-ondemand-full", () => {
+                var fb = PhotoLabEngine.ImageBuffer.load_with_params (pthz, 0, eoz, ref lpz, false);
+                Idle.add (() => { if (gnz == load_gen && fb != null) { full_buf = (owned) fb; proxy_buf = full_buf; ++bg_render_gen; trigger_full_res_worker (); } finish_smooth_busy_bar (); return false; });
+                return null;
+            });
         }
     }
 
@@ -1311,7 +1328,7 @@ public class DarkroomView : Box {
         clamp_pan ();
         btn_zoom.label = (zoom_step == 1) ? "100% (Z)" : ((zoom_step == 2) ? "200% (Z)" : "400% (Z)");
         canvas.queue_draw ();
-        if (!using_native_full) trigger_full_res_worker ();
+        ensure_ondemand_full_res ();
     }
 
     private void start_gpu_monitor () {
