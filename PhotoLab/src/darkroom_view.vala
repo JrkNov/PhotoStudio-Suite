@@ -595,6 +595,21 @@ public class DarkroomView : Box {
         setup_canvas_controllers ();
     }
 
+    public void refresh_preview_resolution () {
+        if (full_buf != null && current_index >= 0 && current_index < items.length) {
+            var it = items[current_index];
+            double min_c = it.params.crop_enabled ? double.max (0.15, double.min ((double) it.params.crop_w, (double) it.params.crop_h)) : 1.0;
+            int req_sc = (int) ((double) get_effective_preview_edge () / min_c).clamp (get_effective_preview_edge (), full_buf.get_width ());
+            var hq_sc = full_buf.downsample (req_sc);
+            if (hq_sc != null) {
+                if (full_worker_busy) retired_bufs += (owned) screen_buf;
+                screen_buf = (owned) hq_sc;
+                proxy_buf = screen_buf;
+                rerender_preview ();
+            }
+        }
+    }
+
     public string? get_current_file_path () {
         return (current_index >= 0 && current_index < items.length) ? items[current_index].file_path : null;
     }
@@ -1077,9 +1092,6 @@ public class DarkroomView : Box {
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();
                             if (load_p.ai_denoise_mode == 2 && full_buf != null) {
-                                bool busy_sc = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
-                                if (screen_buf != null) { if (busy_sc) retired_bufs += (owned) screen_buf; else screen_buf = null; }
-                                screen_buf = (owned) scb;
                                 proxy_buf = screen_buf;
                                 rerender_preview ();
                                 finish_smooth_busy_bar ();
@@ -1619,7 +1631,7 @@ public class DarkroomView : Box {
             }
             canvas.queue_draw ();
         }
-        if (ok && full_buf != null && !crop_overlay_active && (zoom_level > 1.05 || !using_full_res)) {
+        if (ok && full_buf != null && !crop_overlay_active && !is_dragging_slider && (zoom_level > 1.05 || !using_full_res)) {
             ++bg_render_gen;
             if (full_timer_id != 0) Source.remove (full_timer_id);
             full_timer_id = Timeout.add (zoom_level > 1.05 ? 25 : 120, () => {

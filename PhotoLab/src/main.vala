@@ -110,6 +110,7 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
             int pm = int.parse (param.get_string ()).clamp (0, 3);
             act_prev.set_state (param);
             darkroom_preview_mode = pm;
+            if (darkroom != null) darkroom.refresh_preview_resolution ();
             try { FileUtils.set_contents (prev_cfg, @"$pm
 "); } catch (Error e) {}
         });
