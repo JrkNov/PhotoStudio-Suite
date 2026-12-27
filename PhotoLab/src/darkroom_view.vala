@@ -823,6 +823,15 @@ public class DarkroomView : Box {
         if (busy_anim_tid != 0) { Source.remove (busy_anim_tid); busy_anim_tid = 0; }
         busy_spinner.visible = true;
         busy_spinner.spinning = true;
+        busy_bar.visible = true;
+        busy_bar.fraction = start_frac.clamp (0.02, 0.90);
+        busy_anim_tid = Timeout.add (65, () => {
+            if (!busy_bar.visible) { busy_anim_tid = 0; return false; }
+            double cur = busy_bar.fraction;
+            double rem = 0.94 - cur;
+            if (rem > 0.005) busy_bar.fraction = cur + rem * speed * 2.2;
+            return true;
+        });
     }
 
     private void finish_smooth_busy_bar () {
@@ -830,6 +839,8 @@ public class DarkroomView : Box {
         if (ai_reload_busy) return;
         busy_spinner.spinning = false;
         busy_spinner.visible = false;
+        busy_bar.fraction = 1.0;
+        busy_bar.visible = false;
     }
 
     private void schedule_ai_reload (bool reuse_orig = false) {
@@ -1075,6 +1086,7 @@ public class DarkroomView : Box {
                         return true;
                     }
                     full_load_tid = 0;
+                    start_smooth_busy_bar (0.08, 0.022);
                     AtomicInt.inc (ref active_full_loads);
                     new Thread<void*> ("pl-full-load", () => {
                         var fb = PhotoLabEngine.ImageBuffer.load_with_params (bg_path, 0, eff_orient, ref load_p, false);
@@ -1107,12 +1119,12 @@ public class DarkroomView : Box {
                             if (hq_buf != null) proxy_buf = hq_buf;
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();
-                            if (load_p.ai_denoise_mode == 2 && full_buf != null) {
-                                proxy_buf = screen_buf;
+                            if (full_buf != null) {
+                                proxy_buf = (zoom_level > 1.05) ? full_buf : screen_buf;
                                 rerender_preview ();
-                                finish_smooth_busy_bar ();
+                                if (zoom_level <= 1.02 && btn_zoom != null) btn_zoom.label = get_fit_zoom_label ();
                             }
-                            if (!crop_overlay_active && zoom_level > 1.05) { ++bg_render_gen; trigger_full_res_worker (); }
+                            finish_smooth_busy_bar ();
                             return false;
                         });
                         return null;
@@ -1278,7 +1290,7 @@ public class DarkroomView : Box {
     private bool preview_worker_dirty = false;
 
     private bool should_defer_full_in_fit () {
-        return (darkroom_preview_mode == 4) || (darkroom_preview_mode == 0 && !PhotoLabEngine.is_gpu_available ());
+        return (darkroom_preview_mode == 4);
     }
 
     private void ensure_ondemand_full_res () {
