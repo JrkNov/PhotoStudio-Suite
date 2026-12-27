@@ -179,9 +179,10 @@ public class LibraryListView : Box {
         var bs_init = selection.get_selection ();
         if (!bs_init.is_empty ()) {
             uint anc = bs_init.get_minimum ();
+            var sflags = (bs_init.get_size () <= 1) ? (ListScrollFlags.FOCUS | ListScrollFlags.SELECT) : ListScrollFlags.FOCUS;
             Idle.add (() => {
                 if (restore_v && scroll != null) scroll.vadjustment.value = saved_v;
-                if (sort_model.get_n_items () > anc) col_view.scroll_to (anc, null, ListScrollFlags.FOCUS | ListScrollFlags.SELECT, null);
+                if (sort_model.get_n_items () > anc) col_view.scroll_to (anc, null, sflags, null);
                 return false;
             });
         }
