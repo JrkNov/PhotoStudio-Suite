@@ -282,9 +282,23 @@ public class ManagePresetsDialog : Adw.Window {
             btn_upd.tooltip_text = "Update preset values from current photo";
             btn_upd.sensitive = (current_item != null);
             btn_upd.clicked.connect (() => {
-                if (current_item != null && current_item.save_preset_json (entry.file_path, entry.name, entry.module_mask)) {
-                    presets_changed (entry.name);
-                    rebuild_list ();
+                if (current_item != null) {
+                    uint16 next_mask = entry.module_mask;
+                    if (current_item.params.ai_denoise_mode > 0) next_mask |= (uint16) (1 << 0);
+                    if (current_item.params.exp_enabled) next_mask |= (uint16) (1 << 1);
+                    if (current_item.params.agx_enabled) next_mask |= (uint16) (1 << 2);
+                    if (current_item.params.wb_enabled) next_mask |= (uint16) (1 << 3);
+                    if (current_item.params.cb_enabled) next_mask |= (uint16) (1 << 4);
+                    if (current_item.params.crop_enabled) next_mask |= (uint16) (1 << 5);
+                    if (current_item.params.geom_enabled) next_mask |= (uint16) (1 << 6);
+                    if (current_item.params.lc_enabled) next_mask |= (uint16) (1 << 7);
+                    if (current_item.params.denoise_enabled) next_mask |= (uint16) (1 << 8);
+                    if (current_item.params.sharp_enabled) next_mask |= (uint16) (1 << 9);
+                    if (current_item.params.lens_enabled) next_mask |= (uint16) (1 << 10);
+                    if (current_item.save_preset_json (entry.file_path, entry.name, next_mask)) {
+                        presets_changed (entry.name);
+                        rebuild_list ();
+                    }
                 }
             });
 
