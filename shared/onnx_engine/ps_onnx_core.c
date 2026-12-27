@@ -10,6 +10,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <poll.h>
+#include <glob.h>
 #include <pthread.h>
 
 static int g_gpu_checked = 0;
@@ -79,6 +80,13 @@ static int ensure_gpu_worker(const char *onnx_path) {
         pid_t pid = fork();
         if (pid < 0) return 0;
         if (pid == 0) {
+            glob_t gl; char gp[4096]; const char *hm = getenv("HOME");
+            snprintf(gp, sizeof(gp), "%s/.local/share/photodenoise/venv/lib/python*/site-packages/nvidia/*/lib", hm ? hm : "");
+            if (glob(gp, 0, NULL, &gl) == 0 && gl.gl_pathc > 0) {
+                char ld[8192] = {0};
+                for (size_t i = 0; i < gl.gl_pathc; i++) { if (i > 0) strncat(ld, ":", sizeof(ld)-strlen(ld)-1); strncat(ld, gl.gl_pathv[i], sizeof(ld)-strlen(ld)-1); }
+                setenv("LD_LIBRARY_PATH", ld, 1); globfree(&gl);
+            }
             dup2(p_in[0], STDIN_FILENO);
             dup2(p_out[1], STDOUT_FILENO);
             close(p_in[0]); close(p_in[1]);

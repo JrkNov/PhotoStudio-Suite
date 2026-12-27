@@ -6,6 +6,11 @@ import struct
 import numpy as np
 
 os.environ.setdefault("ORT_LOGGING_LEVEL", "3")
+import glob as _glob
+_venv_root = os.path.dirname(os.path.dirname(os.path.abspath(sys.executable)))
+_nv_dirs = _glob.glob(os.path.join(_venv_root, "lib", "python*", "site-packages", "nvidia", "*", "lib"))
+if _nv_dirs:
+    os.environ["LD_LIBRARY_PATH"] = ":".join(_nv_dirs) + (":" + os.environ["LD_LIBRARY_PATH"] if os.environ.get("LD_LIBRARY_PATH") else "")
 import onnxruntime as ort
 try:
     if hasattr(ort, "preload_dlls"):

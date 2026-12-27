@@ -498,7 +498,7 @@ namespace PhotoDenoise {
                             Process.spawn_sync (null, { pip_bin, "install", "-q", "torch" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
                         }
                     }
-                    if (st == 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "rawpy", "onnx", "onnxscript", has_gpu ? "onnxruntime-gpu" : "onnxruntime" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
+                    if (st == 0) Process.spawn_sync (null, { pip_bin, "install", "-q", "rawpy", "onnx", "onnxscript", has_gpu ? "onnxruntime-gpu<1.24" : "onnxruntime" }, null, SpawnFlags.SEARCH_PATH, null, out so, out se, out st);
                 } catch { st = -1; }
 
                 Idle.add (() => {
