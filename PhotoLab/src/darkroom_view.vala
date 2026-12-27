@@ -1562,6 +1562,7 @@ public class DarkroomView : Box {
         var dlg = new CopyModulesDialog (this.get_root () as Gtk.Window, "Selective Paste Modules (Ctrl+Shift+V)", "Paste Selected");
         dlg.applied.connect ((mods, masks) => {
             StyleClipboard.apply_to_item (src, dst, mods, masks);
+            sync_crop_state_from_item (dst);
             rebuild_module_panels ();
             rerender_preview ();
         });
@@ -3658,6 +3659,13 @@ public class DarkroomView : Box {
         updating_ui = false;
     }
 
+    private void sync_crop_state_from_item (LabItem it) {
+        crop_ratio_idx = it.crop_ratio_idx;
+        crop_flipped = it.crop_flipped;
+        double base_ar = get_crop_base_aspect (crop_ratio_idx);
+        crop_aspect = (base_ar > 0.01) ? (crop_flipped ? (1.0 / base_ar) : base_ar) : 0.0;
+    }
+
     private void apply_preset (int idx) {
         if (idx <= 0 || current_index < 0 || current_index >= items.length) return;
         var it = items[current_index];
@@ -3666,6 +3674,7 @@ public class DarkroomView : Box {
             int uidx = idx - 7;
             if (uidx >= 0 && uidx < user_presets.length) {
                 UserPresetManager.apply_preset (user_presets[uidx], it);
+                sync_crop_state_from_item (it);
                 it.is_edited = true; it.save_sidecar ();
                 rebuild_module_panels ();
                 rerender_preview ();
