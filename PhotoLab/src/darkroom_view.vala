@@ -1316,8 +1316,9 @@ public class DarkroomView : Box {
 
     private void cycle_zoom_at (double px, double py) {
         if (rendered_surface == null) return;
-        double iw = (double) rendered_surface.get_width ();
-        double ih = (double) rendered_surface.get_height ();
+        double iw, ih;
+        get_cropped_target_dims (out iw, out ih);
+        if (iw <= 0.0 || ih <= 0.0) { iw = (double) rendered_surface.get_width (); ih = (double) rendered_surface.get_height (); }
         double cw = canvas.get_width ();
         double ch = canvas.get_height ();
         if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return;
@@ -1660,6 +1661,11 @@ public class DarkroomView : Box {
 
     private void rerender_preview () {
         if (suppress_rerender || proxy_buf == null || current_index < 0 || current_index >= items.length) return;
+        if (zoom_level > 1.05 && full_buf != null && !crop_overlay_active) {
+            ++bg_render_gen;
+            trigger_full_res_worker ();
+            return;
+        }
         var it = items[current_index];
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
@@ -1793,7 +1799,9 @@ public class DarkroomView : Box {
             int cy0 = p_copy.crop_enabled ? ((int) Math.floor (p_copy.crop_y * fh)).clamp (0, fh - 2) : 0;
             int cfw = p_copy.crop_enabled ? ((int) Math.round (p_copy.crop_w * fw)).clamp (2, fw - cx0) : fw;
             int cfh = p_copy.crop_enabled ? ((int) Math.round (p_copy.crop_h * fh)).clamp (2, fh - cy0) : fh;
-            double sw = (double) rendered_surface.get_width (), sh = (double) rendered_surface.get_height ();
+            double sw, sh;
+            get_cropped_target_dims (out sw, out sh);
+            if (sw <= 0.0 || sh <= 0.0) { sw = (double) rendered_surface.get_width (); sh = (double) rendered_surface.get_height (); }
             double fit = double.min (cw / sw, ch / sh), sc = fit * zoom_level;
             double dx = (cw - sw * sc) * 0.5 + pan_x, dy = (ch - sh * sc) * 0.5 + pan_y;
             double sx_f = (double) cfw / sw, sy_f = (double) cfh / sh;
