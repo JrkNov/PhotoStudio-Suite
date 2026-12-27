@@ -1054,7 +1054,7 @@ public class DarkroomView : Box {
                             hqb = fb.downsample (2560);
                             if (load_p.ai_denoise_mode == 2) {
                                 PhotoLabEngine.set_ai_progress (0.98f);
-                                scb = fb.downsample (1600);
+                                scb = fb.downsample (get_effective_preview_edge ());
                             }
                         }
                         AtomicInt.dec_and_test (ref active_full_loads);
@@ -1067,6 +1067,12 @@ public class DarkroomView : Box {
                             if (hq_buf != null) { if (busy_fl) retired_bufs += (owned) hq_buf; else hq_buf = null; }
                             full_buf = (owned) fb;
                             hq_buf = (owned) hqb;
+                            if (full_buf != null && load_p.crop_enabled) {
+                                double min_c = double.max (0.15, double.min ((double) load_p.crop_w, (double) load_p.crop_h));
+                                int req_sc = (int) ((double) get_effective_preview_edge () / min_c).clamp (get_effective_preview_edge (), full_buf.get_width ());
+                                var crop_sc = full_buf.downsample (req_sc);
+                                if (crop_sc != null) screen_buf = (owned) crop_sc;
+                            }
                             if (hq_buf != null) proxy_buf = hq_buf;
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();

@@ -1343,7 +1343,8 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 }
                 float bilat_l = sum_l / sum_w;
                 float diff = luma - bilat_l, adiff = fabsf(diff), thr = fmaxf(0.0015f, p->sharp_threshold * 0.5f);
-                float sg = (adiff * adiff) / (adiff * adiff + thr * thr);
+                float res_comp = (w <= 3600) ? 0.68f : 1.0f;
+                float sg = ((adiff * adiff) / (adiff * adiff + thr * thr)) * res_comp;
                 float target_l = clampf(luma + diff * sg * p->sharp_amount * 4.80f * mw, luma * 0.82f, fminf(1.0f, luma * 1.42f + 0.025f));
                 float gain = target_l / luma;
                 *(px + 0) = clampf(r * gain, 0.0f, 1.0f); *(px + 1) = clampf(g * gain, 0.0f, 1.0f); *(px + 2) = clampf(b * gain, 0.0f, 1.0f);
