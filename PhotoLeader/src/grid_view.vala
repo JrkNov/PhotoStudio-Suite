@@ -376,6 +376,31 @@ public class LibraryGridView : Box {
         grid_view.grab_focus ();
     }
 
+    public void select_by_items (MediaItem[] target_items) {
+        if (items.length == 0 || target_items.length == 0) return;
+        int first_pos = -1;
+        for (int i = 0; i < items.length; i++) {
+            string p_i = items[i].get_primary_path ();
+            foreach (var t in target_items) {
+                if ((items[i].id > 0 && items[i].id == t.id) || (p_i != "" && p_i == t.get_primary_path ())) {
+                    selection_model.select_item ((uint) i, first_pos == -1);
+                    if (first_pos == -1) first_pos = i;
+                    break;
+                }
+            }
+        }
+        if (first_pos >= 0) {
+            uint u = (uint) first_pos;
+            Idle.add (() => {
+                if (u < items.length) {
+                    grid_view.scroll_to (u, Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT, null);
+                    grid_view.grab_focus ();
+                }
+                return false;
+            });
+        }
+    }
+
     public void focus_grid () {
         if (items.length == 0) return;
         if (selection_model.get_selection ().is_empty ()) selection_model.select_item (0, true);

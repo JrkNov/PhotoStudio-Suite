@@ -146,7 +146,8 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 var sel = list_view.get_selected_items ();
                 view_stack.visible_child_name = "grid";
                 sidebar_view.set_sort_section_visible (true);
-                if (sel.length > 0) grid_view.select_and_scroll_to ((int) sel[0].id);
+                if (sel.length > 0) grid_view.select_by_items (sel);
+                else grid_view.focus_grid ();
             } else {
                 var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
                 list_view.set_items (grid_view.get_all_items (), sel);
