@@ -358,7 +358,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
         *(raw->params.gamm + 1) = 1.0;
         raw->params.no_auto_bright = 1;
         raw->params.output_color = 4;
-        raw->params.user_qual = (max_long_edge > 0 && max_long_edge <= 1600) ? 0 : 3;
+        raw->params.user_qual = (max_long_edge > 0 && max_long_edge <= 2400) ? 0 : (is_export ? 3 : 1);
         raw->params.med_passes = 0;
         raw->params.half_size = (max_long_edge > 0 && max_long_edge <= 2400) ? 1 : 0;
         raw->params.fbdd_noiserd = 0;

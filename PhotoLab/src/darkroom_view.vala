@@ -1271,17 +1271,36 @@ public class DarkroomView : Box {
         }
     }
 
+    private uint ondemand_full_gen = 0;
+
     private void ensure_ondemand_full_res () {
         if (full_buf != null) {
             if (!using_native_full) { ++bg_render_gen; trigger_full_res_worker (); }
             return;
         }
         if (darkroom_preview_mode == 4 && zoom_level > 1.05 && current_index >= 0 && current_index < items.length) {
+            if (AtomicInt.get (ref active_full_loads) > 0 && ondemand_full_gen == load_gen) return;
+            ondemand_full_gen = load_gen;
             var itz = items[current_index]; itz.sync_layers_to_params (); PhotoLabEngine.Params lpz = itz.params;
-            int eoz = itz.resolve_effective_orientation (); string pthz = itz.file_path; uint gnz = load_gen; start_smooth_busy_bar ();
+            int eoz = itz.resolve_effective_orientation (); string pthz = itz.file_path; uint gnz = load_gen;
+            start_smooth_busy_bar ();
+            AtomicInt.inc (ref active_full_loads);
             new Thread<void*> ("pl-ondemand-full", () => {
                 var fb = PhotoLabEngine.ImageBuffer.load_with_params (pthz, 0, eoz, ref lpz, false);
-                Idle.add (() => { if (gnz == load_gen && fb != null) { full_buf = (owned) fb; proxy_buf = full_buf; ++bg_render_gen; trigger_full_res_worker (); } finish_smooth_busy_bar (); return false; });
+                AtomicInt.dec_and_test (ref active_full_loads);
+                Idle.add (() => {
+                    if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                    if (gnz == load_gen && fb != null) {
+                        bool busy_od = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                        if (full_buf != null) { if (busy_od) retired_bufs += (owned) full_buf; else full_buf = null; }
+                        full_buf = (owned) fb;
+                        proxy_buf = full_buf;
+                        ++bg_render_gen;
+                        trigger_full_res_worker ();
+                    }
+                    finish_smooth_busy_bar ();
+                    return false;
+                });
                 return null;
             });
         }
