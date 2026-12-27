@@ -1,6 +1,8 @@
 using Gtk;
 using Adw;
 
+public int darkroom_preview_mode = 0;
+
 public class DarkroomView : Box {
     private Box top_bar;
     private Label lbl_title;
@@ -831,7 +833,7 @@ public class DarkroomView : Box {
                 PhotoLabEngine.ImageBuffer? scb = null;
                 if (fb != null && my_ai_gen == ai_reload_gen && gn == load_gen) {
                     hqb = fb.downsample (2560);
-                    scb = fb.downsample (1600);
+                    scb = fb.downsample (get_effective_preview_edge ());
                 }
                 Idle.add (() => {
                     ai_worker_running = false;
@@ -914,6 +916,29 @@ public class DarkroomView : Box {
         return 0.0;
     }
 
+    public static int get_effective_preview_edge () {
+        if (darkroom_preview_mode == 1) return 3200;
+        if (darkroom_preview_mode == 2) return 1920;
+        if (darkroom_preview_mode == 3) return 1280;
+        var disp = Gdk.Display.get_default ();
+        if (disp != null) {
+            var mons = disp.get_monitors ();
+            int max_phys = 0;
+            for (uint i = 0; i < mons.get_n_items (); i++) {
+                var m = mons.get_item (i) as Gdk.Monitor;
+                if (m != null) {
+                    int pw = m.get_geometry ().width * m.get_scale_factor ();
+                    int ph = m.get_geometry ().height * m.get_scale_factor ();
+                    max_phys = int.max (max_phys, int.max (pw, ph));
+                }
+            }
+            if (max_phys >= 2800) return 3200;
+            if (max_phys >= 1800) return 1920;
+            if (max_phys > 0) return 1600;
+        }
+        return 1920;
+    }
+
     private void load_index (int idx) {
         if (idx < 0 || idx >= items.length) return;
         flush_pending_sidecar ();
@@ -993,7 +1018,7 @@ public class DarkroomView : Box {
             new Thread<void*> ("pl-fast-load", () => {
                 PhotoLabEngine.Params fast_p = load_p;
                 if (fast_p.ai_denoise_mode == 2) fast_p.ai_denoise_mode = 0;
-                var sb = PhotoLabEngine.ImageBuffer.load_with_params (bg_path, 1600, eff_orient, ref fast_p, false);
+                var sb = PhotoLabEngine.ImageBuffer.load_with_params (bg_path, get_effective_preview_edge (), eff_orient, ref fast_p, false);
                 AtomicInt.dec_and_test (ref active_fast_loads);
                 Idle.add (() => {
                 if (my_gen != load_gen) { sb = null; return false; }
@@ -1415,14 +1440,19 @@ public class DarkroomView : Box {
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
-        is_dragging_slider = (full_buf == null);
+        is_dragging_slider = true;
         force_fast_proxy = false;
-        if (full_buf != null) proxy_buf = full_buf;
-        else if (hq_buf != null) proxy_buf = hq_buf;
+        if (zoom_level > 1.05 && full_buf != null) proxy_buf = full_buf;
         else if (screen_buf != null) proxy_buf = screen_buf;
-        if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
-        if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
-        sharp_timer_id = Timeout.add (85, () => {
+        else if (hq_buf != null) proxy_buf = hq_buf;
+        if (render_timer_id != 0) Source.remove (render_timer_id);
+        render_timer_id = Timeout.add (16, () => {
+            render_timer_id = 0;
+            rerender_preview ();
+            return false;
+        });
+        if (sharp_timer_id != 0) Source.remove (sharp_timer_id);
+        sharp_timer_id = Timeout.add (260, () => {
             sharp_timer_id = 0;
             is_dragging_slider = false;
             force_fast_proxy = false;

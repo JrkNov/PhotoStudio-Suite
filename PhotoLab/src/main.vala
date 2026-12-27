@@ -93,6 +93,34 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
         });
         this.add_action (act_cache);
 
+        string prev_cfg = Path.build_filename (Environment.get_user_config_dir (), "photolab", "preview_res.conf");
+        int init_prev = 0;
+        try {
+            string ptxt = "";
+            if (FileUtils.get_contents (prev_cfg, out ptxt)) {
+                int pv = int.parse (ptxt.strip ());
+                if (pv >= 0 && pv <= 3) init_prev = pv;
+            }
+        } catch (Error e) {}
+        darkroom_preview_mode = init_prev;
+
+        var act_prev = new SimpleAction.stateful ("preview-res", VariantType.STRING, new Variant.string (init_prev.to_string ()));
+        act_prev.activate.connect ((param) => {
+            if (param == null) return;
+            int pm = int.parse (param.get_string ()).clamp (0, 3);
+            act_prev.set_state (param);
+            darkroom_preview_mode = pm;
+            try { FileUtils.set_contents (prev_cfg, @"$pm
+"); } catch (Error e) {}
+        });
+        this.add_action (act_prev);
+
+        var prev_menu = new Menu ();
+        prev_menu.append ("Auto — Match Display DPI (4K: 3200 px / Laptop: 1600 px)", "win.preview-res::0");
+        prev_menu.append ("4K Ultra — 3200 px", "win.preview-res::1");
+        prev_menu.append ("FullHD — 1920 px", "win.preview-res::2");
+        prev_menu.append ("HD Fast — 1280 px", "win.preview-res::3");
+
         var cache_menu = new Menu ();
         cache_menu.append ("Low — 8 GB RAM (≤ 12 Mpx · ~190 MB)", "win.cache-mpix::12");
         cache_menu.append ("Standard — 16 GB RAM (≤ 26 Mpx · ~415 MB)", "win.cache-mpix::26");
@@ -102,6 +130,7 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
         var s_hw = new Menu ();
         s_hw.append ("OpenCL GPU Acceleration", "win.use-gpu");
         s_hw.append_submenu ("RAW Cache Limit (RAM)", cache_menu);
+        s_hw.append_submenu ("Live Preview Resolution", prev_menu);
         menu.append_section ("Hardware", s_hw);
 
         var s_win = new Menu ();
