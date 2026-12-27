@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <poll.h>
 #include <pthread.h>
 
 static int g_gpu_checked = 0;
@@ -25,6 +26,9 @@ static int read_all(int fd, void *buf, size_t len) {
     uint8_t *p = (uint8_t *)buf;
     size_t got = 0;
     while (got < len) {
+        struct pollfd pfd = { fd, POLLIN, 0 };
+        int pr = poll(&pfd, 1, 25000);
+        if (pr <= 0) return 0;
         ssize_t r = read(fd, p + got, len - got);
         if (r <= 0) return 0;
         got += (size_t)r;

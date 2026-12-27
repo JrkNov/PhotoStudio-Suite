@@ -7,6 +7,11 @@ import numpy as np
 
 os.environ.setdefault("ORT_LOGGING_LEVEL", "3")
 import onnxruntime as ort
+try:
+    if hasattr(ort, "preload_dlls"):
+        ort.preload_dlls()
+except Exception:
+    pass
 
 
 def read_exact(stream, n):
