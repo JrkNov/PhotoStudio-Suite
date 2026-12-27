@@ -205,29 +205,29 @@ static PlImageBuffer* resize_linear_buffer(PlImageBuffer *src, int max_long_edge
     #pragma omp parallel for collapse(2)
     for (int y = 0; y < nh; y++) {
         for (int x = 0; x < nw; x++) {
-            float sx = ((float)x + 0.5f) * (float)src->width / (float)nw - 0.5f;
-            float sy = ((float)y + 0.5f) * (float)src->height / (float)nh - 0.5f;
-            int x0 = (int)floorf(sx);
-            int y0 = (int)floorf(sy);
-            float fx = sx - x0;
-            float fy = sy - y0;
-            int x1 = x0 + 1 < src->width ? x0 + 1 : src->width - 1;
-            int y1 = y0 + 1 < src->height ? y0 + 1 : src->height - 1;
+            int x0 = (int)floorf((float)x * (float)src->width / (float)nw);
+            int x1 = (int)ceilf((float)(x + 1) * (float)src->width / (float)nw);
+            int y0 = (int)floorf((float)y * (float)src->height / (float)nh);
+            int y1 = (int)ceilf((float)(y + 1) * (float)src->height / (float)nh);
             if (x0 < 0) x0 = 0;
             if (y0 < 0) y0 = 0;
-
-            const float *p00 = src->rgba + ((size_t)y0 * src->width + x0) * 4;
-            const float *p10 = src->rgba + ((size_t)y0 * src->width + x1) * 4;
-            const float *p01 = src->rgba + ((size_t)y1 * src->width + x0) * 4;
-            const float *p11 = src->rgba + ((size_t)y1 * src->width + x1) * 4;
-            float *out = dst->rgba + ((size_t)y * nw + x) * 4;
-
-            for (int c = 0; c < 3; c++) {
-                float top = *(p00 + c) * (1.0f - fx) + *(p10 + c) * fx;
-                float bot = *(p01 + c) * (1.0f - fx) + *(p11 + c) * fx;
-                *(out + c) = top * (1.0f - fy) + bot * fy;
+            if (x1 > src->width) x1 = src->width;
+            if (y1 > src->height) y1 = src->height;
+            if (x1 <= x0) x1 = x0 + 1;
+            if (y1 <= y0) y1 = y0 + 1;
+            float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f;
+            int cnt = 0;
+            for (int sy = y0; sy < y1; sy++) {
+                const float *row = src->rgba + (size_t)sy * src->width * 4;
+                for (int sx = x0; sx < x1; sx++) {
+                    const float *sp = row + (size_t)sx * 4;
+                    s0 += sp[0]; s1 += sp[1]; s2 += sp[2];
+                    cnt++;
+                }
             }
-            *(out + 3) = 1.0f;
+            float inv = 1.0f / (float)cnt;
+            float *out = dst->rgba + ((size_t)y * nw + x) * 4;
+            out[0] = s0 * inv; out[1] = s1 * inv; out[2] = s2 * inv; out[3] = 1.0f;
         }
     }
     pl_free_image(src);
