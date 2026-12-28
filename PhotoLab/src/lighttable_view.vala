@@ -16,6 +16,7 @@ public class LighttableView : Box {
     private int thumb_total = 0;
     private int thumb_done = 0;
     private uint folder_gen = 0;
+    private uint thumb_job_gen = 0;
     private Mutex gexiv2_mtx = Mutex ();
 
     private LabItem[] items = {};
@@ -449,10 +450,12 @@ public class LighttableView : Box {
     private void load_initial_thumbs_async (LabItem[] list, uint my_gen) {
         if (list.length == 0) return;
         LabItem[] queue = list;
+        uint t_gen = ++thumb_job_gen;
+        thumb_total = 0; thumb_done = 0;
         update_thumb_progress (queue.length, 0);
         new Thread<void> ("lt-init-thumbs", () => {
             for (int i = 0; i < queue.length; i++) {
-                if (folder_gen != my_gen) return;
+                if (folder_gen != my_gen || thumb_job_gen != t_gen) return;
                 var it = queue[i];
                 Gdk.Pixbuf? pb = null;
                 if (it.thumb_texture == null) {
@@ -521,7 +524,7 @@ public class LighttableView : Box {
                 }
                 Gdk.Pixbuf? ready_pb = pb;
                 Idle.add (() => {
-                    if (folder_gen != my_gen) return false;
+                    if (folder_gen != my_gen || thumb_job_gen != t_gen) return false;
                     if (ready_pb != null) {
                         it.thumb_texture = Gdk.Texture.for_pixbuf (ready_pb);
                         if (it.card_pic != null && it.card_pic.get_parent () != null) it.card_pic.set_paintable (it.thumb_texture);
@@ -563,10 +566,12 @@ public class LighttableView : Box {
         if (list.length == 0) return;
         LabItem[] queue = list;
         uint my_gen = folder_gen;
+        uint t_gen = ++thumb_job_gen;
+        thumb_total = 0; thumb_done = 0;
         update_thumb_progress (queue.length, 0);
         new Thread<void> ("lt-render-thumbs", () => {
             for (int i = 0; i < queue.length; i++) {
-                if (folder_gen != my_gen) return;
+                if (folder_gen != my_gen || thumb_job_gen != t_gen) return;
                 var it = queue[i];
                 it.sync_layers_to_params ();
                 PhotoLabEngine.Params p = it.params;
@@ -604,7 +609,7 @@ public class LighttableView : Box {
                 }
                 bool is_last = (i + 1 == queue.length);
                 Idle.add (() => {
-                    if (folder_gen != my_gen) return false;
+                    if (folder_gen != my_gen || thumb_job_gen != t_gen) return false;
                     if (ready_pb != null) {
                         it.thumb_texture = Gdk.Texture.for_pixbuf (ready_pb);
                         if (it.card_pic != null && it.card_pic.get_parent () != null) it.card_pic.set_paintable (it.thumb_texture);

@@ -2451,6 +2451,7 @@ public class DarkroomView : Box {
                 double tol = 0.04;
                 double x0 = it.params.crop_x, y0 = it.params.crop_y;
                 double x1 = x0 + it.params.crop_w, y1 = y0 + it.params.crop_h;
+                current_slider_key = "2. Crop";
                 push_undo (it);
                 if ((nx - x0).abs () < tol && (ny - y0).abs () < tol) crop_drag_handle = 1;
                 else if ((nx - x1).abs () < tol && (ny - y0).abs () < tol) crop_drag_handle = 2;
