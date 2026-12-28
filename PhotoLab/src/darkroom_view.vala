@@ -3754,9 +3754,9 @@ public class DarkroomView : Box {
             canvas.queue_draw ();
         });
         var b_gm = new Box (Orientation.VERTICAL, 6);
-        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; schedule_geometry_bake (); }));
-        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_v = (float) v; schedule_geometry_bake (); }));
-        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_h = (float) v; schedule_geometry_bake (); }));
+        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; }));
+        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_v = (float) v; }));
+        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_h = (float) v; }));
         rev_gm.set_child (b_gm);
         side_box.append (m_gm);
 

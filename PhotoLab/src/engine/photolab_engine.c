@@ -645,7 +645,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.91 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.92 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1960,14 +1960,33 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
     float pv = params->geom_enabled ? params->persp_v * 0.35f : 0.0f;
     float ph = params->geom_enabled ? params->persp_h * 0.35f : 0.0f;
 
+    bool active_geom = (params->geom_enabled && (fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f));
     /* Automaticky zoom pri natoceni/perspektive, aby v rozich nevznikaly cerne trojuhelniky */
     float auto_zoom = 1.0f;
-    if (params->geom_enabled) {
+    if (active_geom) {
         float abs_s = fabsf(sin_a), abs_c = fabsf(cos_a);
         float asp = (float)w / (float)h;
         float rot_zoom = fmaxf(abs_c + abs_s / asp, abs_c + abs_s * asp);
         float persp_zoom = 1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f;
         auto_zoom = fmaxf(1.0f, rot_zoom * persp_zoom);
+    }
+
+    if (!active_geom) {
+        #pragma omp parallel for collapse(2)
+        for (int y = 0; y < dh; y++) {
+            for (int x = 0; x < dw; x++) {
+                int sx = clampi((int)(((float)(cx0 * w) + ((float)x + 0.5f) / (float)dw * (cw * w))), 0, w - 1);
+                int sy = clampi((int)(((float)(cy0 * h) + ((float)y + 0.5f) / (float)dh * (ch * h))), 0, h - 1);
+                const float *p00 = work + ((size_t)sy * (size_t)w + (size_t)sx) * 4;
+                uint8_t *dst = out_bgra + ((size_t)y * (size_t)dw + (size_t)x) * 4;
+                *(dst + 0) = (uint8_t)clampf(linear_to_srgb(p00[2]) * 255.0f + 0.5f, 0.0f, 255.0f);
+                *(dst + 1) = (uint8_t)clampf(linear_to_srgb(p00[1]) * 255.0f + 0.5f, 0.0f, 255.0f);
+                *(dst + 2) = (uint8_t)clampf(linear_to_srgb(p00[0]) * 255.0f + 0.5f, 0.0f, 255.0f);
+                *(dst + 3) = 255;
+            }
+        }
+        if (work_is_shared) pthread_mutex_unlock(&g_work_mtx); else free(work);
+        return true;
     }
 
     #pragma omp parallel for collapse(2)
