@@ -672,6 +672,7 @@ public class LabItem : Object {
             if (obj.has_member ("agx_white_ev")) params.agx_white_ev = (float) obj.get_double_member ("agx_white_ev");
             if (obj.has_member ("agx_black_ev")) params.agx_black_ev = (float) obj.get_double_member ("agx_black_ev");
             if (obj.has_member ("agx_punch")) params.agx_punch = (float) obj.get_double_member ("agx_punch");
+            if (obj.has_member ("agx_vignette")) params.agx_vignette = (float) obj.get_double_member ("agx_vignette");
             if (obj.has_member ("agx_shoulder")) params.agx_shoulder = (float) obj.get_double_member ("agx_shoulder");
 
             if (obj.has_member ("lc_enabled")) params.lc_enabled = obj.get_boolean_member ("lc_enabled");

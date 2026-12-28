@@ -2706,6 +2706,12 @@ public class DarkroomView : Box {
             if (keyval == Gdk.Key.Right) { pan_x -= step_pan; clamp_pan (); canvas.queue_draw (); return true; }
             if (keyval == Gdk.Key.Up)    { pan_y += step_pan; clamp_pan (); canvas.queue_draw (); return true; }
             if (keyval == Gdk.Key.Down)  { pan_y -= step_pan; clamp_pan (); canvas.queue_draw (); return true; }
+        } else {
+            var fw = (get_root () != null) ? get_root ().get_focus () : null;
+            if (!(fw is Scale) && !(fw is Entry)) {
+                if (keyval == Gdk.Key.Left) { if (current_index > 0) load_index (current_index - 1); return true; }
+                if (keyval == Gdk.Key.Right) { if (current_index + 1 < items.length) load_index (current_index + 1); return true; }
+            }
         }
         return false;
     }

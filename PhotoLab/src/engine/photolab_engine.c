@@ -381,7 +381,7 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
     size_t src_bytes = (size_t)w * (size_t)h * 4 * sizeof(float);
     float *src_work = src->rgba;
     float *src_lens_tmp = NULL;
-    if (0) {
+    if (params->lens_enabled && (params->lens_distortion || params->lens_vignetting || params->lens_tca) && src->camera_model[0] != '\0') {
         src_lens_tmp = (float*)malloc(src_bytes);
         if (src_lens_tmp) {
             memcpy(src_lens_tmp, src->rgba, src_bytes);
@@ -645,7 +645,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.102 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.103 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -2087,7 +2087,7 @@ bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, in
     sub.bake_orig_w = src->bake_orig_w; sub.bake_orig_h = src->bake_orig_h;
     sub.rgba = (float*)malloc((size_t)cw * (size_t)ch * 4 * sizeof(float));
     if (!sub.rgba) return false;
-    if (src->rgba_orig) sub.rgba_orig = (float*)malloc((size_t)cw * (size_t)ch * 4 * sizeof(float));
+    if (src->rgba_orig) { sub.rgba_orig = (float*)malloc((size_t)cw * (size_t)ch * 4 * sizeof(float)); if (!sub.rgba_orig) { free(sub.rgba); return false; } }
     for (int y = 0; y < ch; y++) {
         if (sub.rgba_orig) memcpy(sub.rgba_orig + (size_t)y * (size_t)cw * 4, src->rgba_orig + ((size_t)(y0 + y) * (size_t)src->width + (size_t)x0) * 4, (size_t)cw * 4 * sizeof(float));
         memcpy(sub.rgba + (size_t)y * cw * 4, src->rgba + ((size_t)(y0 + y) * src->width + x0) * 4, (size_t)cw * 4 * sizeof(float));
