@@ -357,11 +357,12 @@ static void gpu_exec_job(GpuJob *j) {
     } else if (j->kind == JOB_BGRA) {
         if (!g_frame_resident || j->w != g_res_w || j->h != g_res_h || !g_k_bgra || !j->out_bgra) { j->result = false; return; }
         size_t ob = (size_t)j->dw * (size_t)j->dh * 4;
-        if (!g_vram_bgra || g_vram_bgra_bytes < ob) {
+        size_t ob_alloc = (ob + 63) & ~(size_t)63;
+        if (!g_vram_bgra || g_vram_bgra_bytes < ob_alloc) {
             if (g_vram_bgra) clReleaseMemObject(g_vram_bgra);
-            g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_WRITE_ONLY, ob, NULL, &err);
+            g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_WRITE_ONLY, ob_alloc, NULL, &err);
             if (!g_vram_bgra) { g_vram_bgra_bytes = 0; j->result = false; return; }
-            g_vram_bgra_bytes = ob;
+            g_vram_bgra_bytes = ob_alloc;
         }
         int a = 0;
         clSetKernelArg(g_k_bgra, a++, sizeof(cl_mem), &g_vram_img);
@@ -370,7 +371,7 @@ static void gpu_exec_job(GpuJob *j) {
         clSetKernelArg(g_k_bgra, a++, sizeof(float), &j->cx0); clSetKernelArg(g_k_bgra, a++, sizeof(float), &j->cy0);
         clSetKernelArg(g_k_bgra, a++, sizeof(float), &j->cw); clSetKernelArg(g_k_bgra, a++, sizeof(float), &j->ch);
         clSetKernelArg(g_k_bgra, a++, sizeof(int), &j->dw); clSetKernelArg(g_k_bgra, a++, sizeof(int), &j->dh);
-        size_t gs[2] = { (size_t)j->dw, (size_t)j->dh };
+        size_t gs[2] = { (size_t)((j->dw + 15) & ~15), (size_t)((j->dh + 15) & ~15) };
         bool ok = (clEnqueueNDRangeKernel(g_queue, g_k_bgra, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS) &&
                   (clEnqueueReadBuffer(g_queue, g_vram_bgra, CL_TRUE, 0, ob, j->out_bgra, 0, NULL, NULL) == CL_SUCCESS);
         if (ok) { g_frame_resident = false; g_res_w = 0; g_res_h = 0; }
@@ -388,7 +389,7 @@ static void gpu_exec_job(GpuJob *j) {
         clSetKernelArg(g_kern_tone, a++, sizeof(int), &j->exp_on); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->exp_mul); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->exp_black); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->exp_hi); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->exp_sh);
         clSetKernelArg(g_kern_tone, a++, sizeof(int), &j->agx_on); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->agx_con); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->agx_w_ev); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->agx_b_ev); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->agx_punch); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->agx_sh);
         clSetKernelArg(g_kern_tone, a++, sizeof(int), &j->cb_on); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->cb_vib); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->cb_sat); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->cb_sh_w); clSetKernelArg(g_kern_tone, a++, sizeof(float), &j->cb_hi_w);
-        size_t gs[2] = { (size_t)j->w, (size_t)j->h };
+        size_t gs[2] = { (size_t)((j->w + 15) & ~15), (size_t)((j->h + 15) & ~15) };
         bool ok = (clEnqueueNDRangeKernel(g_queue, g_kern_tone, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
         if (ok && !res) ok = (clEnqueueReadBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, j->rgba, 0, NULL, NULL) == CL_SUCCESS);
         j->result = ok;
@@ -409,7 +410,7 @@ static void gpu_exec_job(GpuJob *j) {
         if (j->mode == 3) {
             clEnqueueCopyBuffer(g_queue, g_vram_img, g_vram_blur, 0, 0, ib, 0, NULL, NULL);
         } else {
-            size_t gh = (size_t)j->h, gw = (size_t)j->w;
+            size_t gh = (size_t)((j->h + 63) & ~63), gw = (size_t)((j->w + 63) & ~63);
             clSetKernelArg(g_k_bh, 0, sizeof(cl_mem), &g_vram_img); clSetKernelArg(g_k_bh, 1, sizeof(cl_mem), &g_vram_tmp);
             clSetKernelArg(g_k_bh, 2, sizeof(int), &j->w); clSetKernelArg(g_k_bh, 3, sizeof(int), &j->h); clSetKernelArg(g_k_bh, 4, sizeof(int), &j->rad);
             clEnqueueNDRangeKernel(g_queue, g_k_bh, 1, NULL, &gh, NULL, 0, NULL, NULL);
@@ -428,7 +429,7 @@ static void gpu_exec_job(GpuJob *j) {
         clSetKernelArg(g_k_sp, a++, sizeof(cl_mem), &g_vram_img); clSetKernelArg(g_k_sp, a++, sizeof(cl_mem), &g_vram_blur); clSetKernelArg(g_k_sp, a++, sizeof(cl_mem), &g_vram_mask);
         clSetKernelArg(g_k_sp, a++, sizeof(int), &hm); clSetKernelArg(g_k_sp, a++, sizeof(int), &j->w); clSetKernelArg(g_k_sp, a++, sizeof(int), &j->h);
         clSetKernelArg(g_k_sp, a++, sizeof(int), &j->mode); clSetKernelArg(g_k_sp, a++, sizeof(float), &j->p1); clSetKernelArg(g_k_sp, a++, sizeof(float), &j->p2); clSetKernelArg(g_k_sp, a++, sizeof(float), &j->p3);
-        size_t gs[2] = { (size_t)j->w, (size_t)j->h };
+        size_t gs[2] = { (size_t)((j->w + 15) & ~15), (size_t)((j->h + 15) & ~15) };
         bool ok = (clEnqueueNDRangeKernel(g_queue, g_k_sp, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
         if (ok && !res) ok = (clEnqueueReadBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, j->rgba, 0, NULL, NULL) == CL_SUCCESS);
         j->result = ok;
