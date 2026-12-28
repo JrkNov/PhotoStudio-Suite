@@ -45,7 +45,7 @@ public class LighttableView : Box {
 
         string[] f_opts = { "All Photos", "Edited Only", "Unedited Only" };
         filter_drop = new DropDown.from_strings (f_opts);
-        filter_drop.notify["selected"].connect (() => rebuild_grid ());
+        filter_drop.notify["selected"].connect (() => { Idle.add (() => { rebuild_grid (); return false; }); });
 
         var btn_sel_all = new Button.with_label ("Select All");
         btn_sel_all.add_css_class ("flat");
@@ -67,9 +67,9 @@ public class LighttableView : Box {
         toolbar.append (lbl_folder);
         toolbar.append (thumb_info_box);
         format_drop = new DropDown.from_strings ({ "All Formats", "RAW Only", "JPEG Only" });
-        format_drop.notify["selected"].connect (() => rebuild_grid ());
+        format_drop.notify["selected"].connect (() => { Idle.add (() => { rebuild_grid (); return false; }); });
         rating_drop = new DropDown.from_strings ({ "All Ratings", "Unrated (0)", "1+ ★", "2+ ★", "3+ ★", "4+ ★", "5 ★", "Rejected (✕)" });
-        rating_drop.notify["selected"].connect (() => rebuild_grid ());
+        rating_drop.notify["selected"].connect (() => { Idle.add (() => { rebuild_grid (); return false; }); });
         toolbar.append (filter_drop);
         toolbar.append (format_drop);
         toolbar.append (rating_drop);
@@ -357,21 +357,23 @@ public class LighttableView : Box {
                     if (sel_child != null) {
                         grid.unselect_all ();
                         grid.select_child (sel_child);
-                        sel_child.grab_focus ();
                         focused_keep = true;
-                        if (sw != null) {
-                            var target_c = sel_child;
-                            Idle.add (() => {
-                                Graphene.Rect bounds = Graphene.Rect.zero ();
-                                if (target_c.get_parent () == grid && target_c.compute_bounds (grid, out bounds)) {
-                                    double vh = sw.vadjustment.page_size;
-                                    double max_v = double.max (0.0, sw.vadjustment.upper - vh);
-                                    double target_v = (bounds.origin.y + bounds.size.height * 0.5 - vh * 0.5).clamp (0.0, max_v);
-                                    sw.vadjustment.value = target_v;
+                        var target_c = sel_child;
+                        Idle.add (() => {
+                            if (target_c.get_parent () == grid) {
+                                target_c.grab_focus ();
+                                if (sw != null) {
+                                    Graphene.Rect bounds = Graphene.Rect.zero ();
+                                    if (target_c.compute_bounds (grid, out bounds)) {
+                                        double vh = sw.vadjustment.page_size;
+                                        double max_v = double.max (0.0, sw.vadjustment.upper - vh);
+                                        double target_v = (bounds.origin.y + bounds.size.height * 0.5 - vh * 0.5).clamp (0.0, max_v);
+                                        sw.vadjustment.value = target_v;
+                                    }
                                 }
-                                return false;
-                            });
-                        }
+                            }
+                            return false;
+                        });
                     }
                     break;
                 }
@@ -379,10 +381,11 @@ public class LighttableView : Box {
         }
         if (!focused_keep) {
             var first_c = grid.get_child_at_index (0);
-            if (first_c != null) first_c.grab_focus ();
-            if (sw != null && saved_v > 0.0) {
-                Idle.add (() => { sw.vadjustment.value = saved_v; return false; });
-            }
+            Idle.add (() => {
+                if (first_c != null && first_c.get_parent () == grid) first_c.grab_focus ();
+                if (sw != null && saved_v > 0.0) sw.vadjustment.value = saved_v;
+                return false;
+            });
         }
     }
 
