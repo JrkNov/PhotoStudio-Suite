@@ -2988,7 +2988,8 @@ public class DarkroomView : Box {
         }
         box_rad.append (row_ew);
         box_rad.append (row_eh);
-        box_rad.append (make_slider_row ("Ellipse Rotation", -180.0, 180.0, 1.0, m.rad_angle, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_angle = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } }));
+        var row_er = make_slider_row ("Ellipse Rotation", -180.0, 180.0, 1.0, m.rad_angle, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_angle = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } });
+        box_rad.append (row_er);
         box_rad.append (make_slider_row ("Ellipse Feather", 0.02, 1.0, 0.02, m.rad_feather, (v) => { if (!updating_ui) { active_mask_module = mod_id; m = get_mask_by_id (items[current_index], mod_id); m.rad_feather = (float) v; set_mask_for_module (items[current_index], mod_id, m); sync_m (m); canvas.queue_draw (); } }));
         sub.append (box_rad);
 
@@ -3152,6 +3153,13 @@ public class DarkroomView : Box {
                     m.rad_cy = (float) rcy_r;
                     m.rad_rx = (float) ((double.min (cw0, ch0) * 0.30) / az_init);
                     m.rad_ry = m.rad_rx;
+                    m.rad_angle = it_c.params.geom_enabled ? it_c.params.rotate_deg : 0.0f;
+                    updating_ui = true;
+                    var sc_er = row_er.get_last_child () as Scale;
+                    var lb_er = (row_er.get_first_child () as Box).get_last_child () as Label;
+                    if (sc_er != null) sc_er.set_value ((double) m.rad_angle);
+                    if (lb_er != null) lb_er.label = "%.0f".printf ((double) m.rad_angle);
+                    updating_ui = false;
                 }
             }
             set_mask_for_module (items[current_index], mod_id, m); sync_m (m);
