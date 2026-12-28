@@ -787,6 +787,7 @@ public class DarkroomView : Box {
     private int active_fast_loads = 0;
     private uint full_load_tid = 0;
     private int active_full_loads = 0;
+    private int active_bake_jobs = 0;
 
     private static void eval_hz_rgb (double deg, out double r, out double g, out double b) {
         double d = ((deg % 360.0) + 360.0) % 360.0;
@@ -850,7 +851,7 @@ public class DarkroomView : Box {
 
     private void finish_smooth_busy_bar () {
         if (busy_anim_tid != 0) { Source.remove (busy_anim_tid); busy_anim_tid = 0; }
-        if (ai_reload_busy || AtomicInt.get (ref active_full_loads) > 0) return;
+        if (ai_reload_busy || AtomicInt.get (ref active_full_loads) > 0 || AtomicInt.get (ref active_bake_jobs) > 0) return;
         busy_spinner.spinning = false;
         busy_spinner.visible = false;
     }
@@ -1137,9 +1138,10 @@ public class DarkroomView : Box {
                             if (hq_buf != null) proxy_buf = hq_buf;
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();
-                            if (full_buf != null) {
-                                bool hg_init = (load_p.geom_enabled && (Math.fabs (load_p.rotate_deg) > 0.01f || Math.fabs (load_p.persp_v) > 0.001f || Math.fabs (load_p.persp_h) > 0.001f));
-                                if (load_p.crop_enabled || hg_init) rebuild_screen_buf_for_crop_async ();
+                            if (full_buf != null && current_index >= 0 && current_index < items.length) {
+                                var cur_p0 = items[current_index].params;
+                                bool hg_init = (cur_p0.geom_enabled && (Math.fabs (cur_p0.rotate_deg) > 0.01f || Math.fabs (cur_p0.persp_v) > 0.001f || Math.fabs (cur_p0.persp_h) > 0.001f));
+                                if (cur_p0.crop_enabled || hg_init) rebuild_screen_buf_for_crop_async ();
                                 else {
                                     proxy_buf = (zoom_level > 1.05 || screen_buf == null) ? full_buf : screen_buf;
                                     rerender_preview ();
@@ -1597,7 +1599,8 @@ public class DarkroomView : Box {
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
-        bool zoomed = (zoom_level > 1.05 && full_buf != null);
+        bool live_unb_g = (baked_full_buf == null && it.params.geom_enabled && (Math.fabs (it.params.rotate_deg) > 0.01f || Math.fabs (it.params.persp_v) > 0.001f || Math.fabs (it.params.persp_h) > 0.001f));
+        bool zoomed = (zoom_level > 1.05 && full_buf != null && !live_unb_g);
         is_dragging_slider = !zoomed;
         force_fast_proxy = false;
         if (zoomed) proxy_buf = full_buf;
@@ -1722,18 +1725,18 @@ public class DarkroomView : Box {
         uint g_snap = load_gen, b_snap = ++baked_gen;
         unowned PhotoLabEngine.ImageBuffer fref = full_buf;
         int base_e = get_effective_preview_edge ();
-        AtomicInt.inc (ref active_full_loads);
+        AtomicInt.inc (ref active_bake_jobs);
         start_smooth_busy_bar ();
         new Thread<void*> ("pl-bake-geom", () => {
             PhotoLabEngine.ImageBuffer? bk = null;
             if (needs_bake) bk = fref.bake_geometry (ref p_snap);
             unowned PhotoLabEngine.ImageBuffer src_d = (bk != null) ? bk : fref;
             int fw_cur = src_d.get_width (), fh_cur = src_d.get_height (), long_cur = int.max (fw_cur, fh_cur);
-            PhotoLabEngine.ImageBuffer? sc_new = null;
-            if (long_cur > base_e) sc_new = src_d.downsample (base_e);
-            AtomicInt.dec_and_test (ref active_full_loads);
+            int target_sc = int.min (base_e, int.max (2, long_cur - 1));
+            PhotoLabEngine.ImageBuffer? sc_new = src_d.downsample (target_sc);
+            AtomicInt.dec_and_test (ref active_bake_jobs);
             Idle.add (() => {
-                bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0 || AtomicInt.get (ref active_bake_jobs) > 0);
                 if (g_snap != load_gen || b_snap != baked_gen) {
                     if (busy) { if (bk != null) retired_bufs += (owned) bk; if (sc_new != null) retired_bufs += (owned) sc_new; }
                     if (!busy && retired_bufs.length > 0) retired_bufs = {};
@@ -1762,7 +1765,8 @@ public class DarkroomView : Box {
 
     private void rerender_preview () {
         if (suppress_rerender || proxy_buf == null || current_index < 0 || current_index >= items.length) return;
-        if (zoom_level > 1.05 && full_buf != null && !crop_overlay_active) {
+        bool live_unbaked_geom = (baked_full_buf == null && items[current_index].params.geom_enabled && (Math.fabs (items[current_index].params.rotate_deg) > 0.01f || Math.fabs (items[current_index].params.persp_v) > 0.001f || Math.fabs (items[current_index].params.persp_h) > 0.001f));
+        if (zoom_level > 1.05 && full_buf != null && !crop_overlay_active && !live_unbaked_geom) {
             ++bg_render_gen;
             trigger_full_res_worker ();
             return;
@@ -1771,7 +1775,7 @@ public class DarkroomView : Box {
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
 
-        unowned PhotoLabEngine.ImageBuffer src_buf = (zoom_level > 1.05 && full_buf != null)
+        unowned PhotoLabEngine.ImageBuffer src_buf = (zoom_level > 1.05 && full_buf != null && !live_unbaked_geom)
             ? ((baked_full_buf != null && !crop_overlay_active) ? baked_full_buf : full_buf)
             : ((screen_buf != null) ? screen_buf : ((baked_full_buf != null && !crop_overlay_active) ? baked_full_buf : (full_buf ?? (hq_buf ?? proxy_buf))));
         using_full_res = (src_buf == hq_buf || src_buf == full_buf);
@@ -3693,7 +3697,7 @@ public class DarkroomView : Box {
         geom_grid_active = rev_gm.reveal_child;
         rev_gm.notify["reveal-child"].connect (() => {
             geom_grid_active = rev_gm.reveal_child;
-            if (!geom_grid_active && baked_full_buf == null) rebuild_screen_buf_for_crop_async ();
+            if (!geom_grid_active) rebuild_screen_buf_for_crop_async ();
             canvas.queue_draw ();
         });
         var b_gm = new Box (Orientation.VERTICAL, 6);
