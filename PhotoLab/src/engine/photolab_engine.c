@@ -1565,105 +1565,71 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
 
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h) {
     if (!m || !bgra || w <= 0 || h <= 0) return;
-    if ((size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
+    if (m->type == PL_MASK_NONE && !m->param_enabled && !m->inverted) return;
+    float cx0 = (params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
+    float cy0 = (params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
+    float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
+    float ch = (params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
+    int fw = (int)roundf((float)w / cw), fh = (int)roundf((float)h / ch);
+    bool has_geom = (params && params->geom_enabled && (fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f));
+    if (!has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
         int hw = w / 2, hh = h / 2;
-        float cx0 = (params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
-        float cy0 = (params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
-        float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
-        float ch = (params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
-        int fw = (int)roundf((float)hw / cw), fh = (int)roundf((float)hh / ch);
         bool needs_rgb = (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE);
         float *half_rgba = needs_rgb ? (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float)) : NULL;
         if (!needs_rgb || half_rgba) {
             if (needs_rgb && half_rgba) {
-            int sw = src->width, sh = src->height;
-            float wb_r = 1.0f, wb_g = 1.0f, wb_b = 1.0f;
-            if (params && params->wb_enabled) {
-                float ms = (1000000.0f / 5500.0f) - (1000000.0f / clampf(params->wb_temp, 1400.0f, 12000.0f));
-                wb_r = clampf(powf(2.0f, ms / 135.0f), 0.05f, 16.0f);
-                wb_b = clampf(powf(2.0f, -ms / 135.0f), 0.05f, 16.0f);
-                wb_g = clampf(powf(2.0f, -params->wb_tint * 0.45f), 0.12f, 3.5f);
-            }
-            #pragma omp parallel for collapse(2)
-            for (int y = 0; y < hh; y++) {
-                for (int x = 0; x < hw; x++) {
-                    float nx = cx0 + ((float)x + 0.5f) / (float)hw * cw;
-                    float ny = cy0 + ((float)y + 0.5f) / (float)hh * ch;
-                    int sx = (int)clampf(nx * (float)(sw - 1) + 0.5f, 0.0f, (float)(sw - 1));
-                    int sy = (int)clampf(ny * (float)(sh - 1) + 0.5f, 0.0f, (float)(sh - 1));
-                    const float *sp = src->rgba + ((size_t)sy * (size_t)sw + (size_t)sx) * 4;
-                    float *o = half_rgba + ((size_t)y * (size_t)hw + (size_t)x) * 4;
+                int sw = src->width, sh = src->height;
+                float wb_r = 1.0f, wb_g = 1.0f, wb_b = 1.0f;
+                if (params && params->wb_enabled) {
+                    float ms = (1000000.0f / 5500.0f) - (1000000.0f / clampf(params->wb_temp, 1400.0f, 12000.0f));
+                    wb_r = clampf(powf(2.0f, ms / 135.0f), 0.05f, 16.0f); wb_b = clampf(powf(2.0f, -ms / 135.0f), 0.05f, 16.0f); wb_g = clampf(powf(2.0f, -params->wb_tint * 0.45f), 0.12f, 3.5f);
+                }
+                #pragma omp parallel for collapse(2)
+                for (int y = 0; y < hh; y++) for (int x = 0; x < hw; x++) {
+                    float nx = cx0 + ((float)x + 0.5f) / (float)hw * cw, ny = cy0 + ((float)y + 0.5f) / (float)hh * ch;
+                    int sx = (int)clampf(nx * (float)(sw - 1) + 0.5f, 0.0f, (float)(sw - 1)), sy = (int)clampf(ny * (float)(sh - 1) + 0.5f, 0.0f, (float)(sh - 1));
+                    const float *sp = src->rgba + ((size_t)sy * (size_t)sw + (size_t)sx) * 4; float *o = half_rgba + ((size_t)y * (size_t)hw + (size_t)x) * 4;
                     o[0] = sp[0] * wb_r; o[1] = sp[1] * wb_g; o[2] = sp[2] * wb_b; o[3] = 1.0f;
                 }
             }
-            }
-            float *hmap = pl_build_blurred_mask_roi(half_rgba, hw, hh, (int)roundf(cx0 * fw), (int)roundf(cy0 * fh), fw, fh, m);
+            float *hmap = pl_build_blurred_mask_roi(half_rgba, hw, hh, (int)roundf(cx0 * (fw/2)), (int)roundf(cy0 * (fh/2)), fw/2, fh/2, m);
             free(half_rgba);
             if (hmap) {
                 #pragma omp parallel for collapse(2)
-                for (int y = 0; y < h; y++) {
-                    for (int x = 0; x < w; x++) {
-                        int hx = (x / 2 < hw) ? (x / 2) : (hw - 1);
-                        int hy = (y / 2 < hh) ? (y / 2) : (hh - 1);
-                        float a = hmap[(size_t)hy * hw + hx] * 0.60f;
-                        if (a > 0.01f) {
-                            uint8_t *p = bgra + ((size_t)y * w + x) * 4;
-                            p[0] = (uint8_t)(p[0] * (1.0f - a) + 25.0f * a);
-                            p[1] = (uint8_t)(p[1] * (1.0f - a) + 215.0f * a);
-                            p[2] = (uint8_t)(p[2] * (1.0f - a) + 255.0f * a);
-                        }
-                    }
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                    float a = hmap[(size_t)((y/2 < hh) ? y/2 : hh-1) * hw + ((x/2 < hw) ? x/2 : hw-1)] * 0.60f;
+                    if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
                 }
                 free(hmap);
             }
             return;
         }
     }
-    float cx0 = (params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
-    float cy0 = (params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
-    float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
-    float ch = (params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
-    int fw = (int)roundf((float)w / cw), fh = (int)roundf((float)h / ch);
-    size_t npix = (size_t)w * (size_t)h;
-    float *tmp_rgba = (float*)malloc(npix * 4 * sizeof(float));
-    if (!tmp_rgba) return;
-    if (src && src->rgba && src->width > 0 && src->height > 0) {
-        int sw = src->width, sh = src->height;
-        float wb_r = 1.0f, wb_g = 1.0f, wb_b = 1.0f;
-        if (params && params->wb_enabled) {
-            float ms = (1000000.0f / 5500.0f) - (1000000.0f / clampf(params->wb_temp, 1400.0f, 12000.0f));
-            wb_r = clampf(powf(2.0f, ms / 135.0f), 0.05f, 16.0f);
-            wb_b = clampf(powf(2.0f, -ms / 135.0f), 0.05f, 16.0f);
-            wb_g = clampf(powf(2.0f, -params->wb_tint * 0.45f), 0.12f, 3.5f);
-        }
-        #pragma omp parallel for collapse(2)
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                float nx = cx0 + ((float)x + 0.5f) / (float)w * cw;
-                float ny = cy0 + ((float)y + 0.5f) / (float)h * ch;
-                int sx = (int)clampf(nx * (float)(sw - 1) + 0.5f, 0.0f, (float)(sw - 1));
-                int sy = (int)clampf(ny * (float)(sh - 1) + 0.5f, 0.0f, (float)(sh - 1));
-                const float *sp = src->rgba + ((size_t)sy * (size_t)sw + (size_t)sx) * 4;
-                float *o = tmp_rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
-                o[0] = sp[0] * wb_r;
-                o[1] = sp[1] * wb_g;
-                o[2] = sp[2] * wb_b;
-                o[3] = 1.0f;
-            }
-        }
-    } else {
-        #pragma omp parallel for
-        for (size_t i = 0; i < npix; i++) {
-            const uint8_t *p = bgra + i * 4;
-            float *o = tmp_rgba + i * 4;
-            o[0] = powf(p[2] / 255.0f, 2.2f);
-            o[1] = powf(p[1] / 255.0f, 2.2f);
-            o[2] = powf(p[0] / 255.0f, 2.2f);
-            o[3] = 1.0f;
-        }
+    int sw = (src && src->rgba) ? src->width : fw, sh = (src && src->rgba) ? src->height : fh;
+    float *map = pl_build_blurred_mask_roi((src && src->rgba) ? src->rgba : NULL, sw, sh, 0, 0, sw, sh, m);
+    if (!map) return;
+    float rad = has_geom ? (params->rotate_deg * (float)M_PI / 180.0f) : 0.0f;
+    float cos_a = cosf(rad), sin_a = sinf(rad);
+    float pv = has_geom ? params->persp_v * 0.35f : 0.0f, ph = has_geom ? params->persp_h * 0.35f : 0.0f;
+    float auto_zoom = 1.0f;
+    if (has_geom) {
+        float asp = (float)sw / (float)sh;
+        auto_zoom = fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f));
     }
-    pl_overlay_mask_bgra_crop(bgra, tmp_rgba, w, h, cx0, cy0, cw, ch, fw, fh, m);
-    free(tmp_rgba);
+    #pragma omp parallel for collapse(2)
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        float nx = cx0 + ((float)x + 0.5f) / (float)w * cw, ny = cy0 + ((float)y + 0.5f) / (float)h * ch;
+        float dx = (nx - 0.5f) / auto_zoom, dy = (ny - 0.5f) / auto_zoom;
+        float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx);
+        dx /= denom; dy /= denom;
+        float rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)sh / (float)sw));
+        float ry = 0.5f + (dx * sin_a * ((float)sw / (float)sh) + dy * cos_a);
+        if (rx < 0.0f || rx >= 1.0f || ry < 0.0f || ry >= 1.0f) continue;
+        int sx = clampi((int)(rx * (sw - 1) + 0.5f), 0, sw - 1), sy = clampi((int)(ry * (sh - 1) + 0.5f), 0, sh - 1);
+        float a = map[(size_t)sy * sw + sx] * 0.60f;
+        if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
+    }
+    free(map);
 }
 
 static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params, uint8_t *out_bgra, int *out_w, int *out_h, bool use_cache) {

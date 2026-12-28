@@ -1903,10 +1903,9 @@ public class DarkroomView : Box {
             double cw0 = cr_act ? double.max (0.01, (double) it.params.crop_w) : 1.0;
             double ch0 = cr_act ? double.max (0.01, (double) it.params.crop_h) : 1.0;
             if (m.type == 1) {
-                double x1 = -iw / 2.0 + ((m.grad_x1 - cx0) / cw0) * iw;
-                double y1 = -ih / 2.0 + ((m.grad_y1 - cy0) / ch0) * ih;
-                double x2 = -iw / 2.0 + ((m.grad_x2 - cx0) / cw0) * iw;
-                double y2 = -ih / 2.0 + ((m.grad_y2 - cy0) / ch0) * ih;
+                double gx1s, gy1s, gx2s, gy2s; sensor_norm_to_screen_norm (m.grad_x1, m.grad_y1, out gx1s, out gy1s); sensor_norm_to_screen_norm (m.grad_x2, m.grad_y2, out gx2s, out gy2s);
+                double x1 = -iw / 2.0 + ((gx1s - cx0) / cw0) * iw, y1 = -ih / 2.0 + ((gy1s - cy0) / ch0) * ih;
+                double x2 = -iw / 2.0 + ((gx2s - cx0) / cw0) * iw, y2 = -ih / 2.0 + ((gy2s - cy0) / ch0) * ih;
                 cr.set_source_rgba (0.25, 0.78, 1.0, 0.85);
                 cr.set_line_width (1.6 * inv_s);
                 cr.move_to (x1, y1);
@@ -1916,7 +1915,7 @@ public class DarkroomView : Box {
                 cr.set_source_rgba (1.0, 0.85, 0.25, 0.95);
                 cr.arc (x2, y2, 6.0 * inv_s, 0, 2 * Math.PI); cr.fill ();
             } else if (m.type == 2) {
-                double cx = -iw / 2.0 + ((m.rad_cx - cx0) / cw0) * iw, cy = -ih / 2.0 + ((m.rad_cy - cy0) / ch0) * ih;
+                double rcx_s, rcy_s; sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_s, out rcy_s); double cx = -iw / 2.0 + ((rcx_s - cx0) / cw0) * iw, cy = -ih / 2.0 + ((rcy_s - cy0) / ch0) * ih;
                 double min_d = double.min (iw / cw0, ih / ch0); double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = m.rad_angle * (Math.PI / 180.0);
                 cr.save (); cr.translate (cx, cy); cr.rotate (ang); cr.scale (rx, ry);
                 cr.set_source_rgba (0.25, 0.78, 1.0, 0.85);
@@ -1935,7 +1934,7 @@ public class DarkroomView : Box {
                         if (br[i] <= 0.0f) continue;
                         double r_draw = br[i] * min_dim * double.max (0.35, (double) m.brush_hardness);
                         cr.set_line_width (r_draw * 2.0);
-                        double u1 = (bx[i] - cx0) / cw0, v1 = (by[i] - cy0) / ch0;
+                        double bxs, bys; sensor_norm_to_screen_norm (bx[i], by[i], out bxs, out bys); double u1 = (bxs - cx0) / cw0, v1 = (bys - cy0) / ch0;
                         double x1 = -iw / 2.0 + u1 * iw, y1 = -ih / 2.0 + v1 * ih;
                         if (i > 0 && br[i - 1] > 0.0f) {
                             double u0 = (bx[i - 1] - cx0) / cw0, v0 = (by[i - 1] - cy0) / ch0;
@@ -3721,6 +3720,45 @@ public class DarkroomView : Box {
         }
     }
 
+    private void screen_norm_to_sensor_norm (double snx, double sny, out double rx, out double ry) {
+        rx = snx; ry = sny;
+        if (current_index < 0 || current_index >= items.length) return;
+        var gp = items[current_index].params;
+        if (!gp.geom_enabled || (Math.fabs (gp.rotate_deg) <= 0.01 && Math.fabs (gp.persp_v) <= 0.001 && Math.fabs (gp.persp_h) <= 0.001)) return;
+        double asp = 1.5;
+        if (full_buf != null && full_buf.get_height () > 0) asp = (double) full_buf.get_width () / (double) full_buf.get_height ();
+        else if (screen_buf != null && screen_buf.get_height () > 0) asp = (double) screen_buf.get_width () / (double) screen_buf.get_height ();
+        double rad = (double) gp.rotate_deg * (Math.PI / 180.0);
+        double cs = Math.cos (rad), sn = Math.sin (rad);
+        double pv = (double) gp.persp_v * 0.35, ph = (double) gp.persp_h * 0.35;
+        double auto_zoom = double.max (1.0, double.max (Math.fabs (cs) + Math.fabs (sn) / asp, Math.fabs (cs) + Math.fabs (sn) * asp) * (1.0 + (Math.fabs (pv) + Math.fabs (ph)) * 0.45));
+        double dx = (snx - 0.5) / auto_zoom, dy = (sny - 0.5) / auto_zoom;
+        double denom = double.max (0.25, 1.0 + pv * dy + ph * dx);
+        dx /= denom; dy /= denom;
+        rx = 0.5 + (dx * cs - dy * sn * (1.0 / asp));
+        ry = 0.5 + (dx * sn * asp + dy * cs);
+    }
+
+    private void sensor_norm_to_screen_norm (double rx, double ry, out double snx, out double sny) {
+        snx = rx; sny = ry;
+        if (current_index < 0 || current_index >= items.length) return;
+        var gp = items[current_index].params;
+        if (!gp.geom_enabled || (Math.fabs (gp.rotate_deg) <= 0.01 && Math.fabs (gp.persp_v) <= 0.001 && Math.fabs (gp.persp_h) <= 0.001)) return;
+        double asp = 1.5;
+        if (full_buf != null && full_buf.get_height () > 0) asp = (double) full_buf.get_width () / (double) full_buf.get_height ();
+        else if (screen_buf != null && screen_buf.get_height () > 0) asp = (double) screen_buf.get_width () / (double) screen_buf.get_height ();
+        double rad = (double) gp.rotate_deg * (Math.PI / 180.0);
+        double cs = Math.cos (rad), sn = Math.sin (rad);
+        double pv = (double) gp.persp_v * 0.35, ph = (double) gp.persp_h * 0.35;
+        double auto_zoom = double.max (1.0, double.max (Math.fabs (cs) + Math.fabs (sn) / asp, Math.fabs (cs) + Math.fabs (sn) * asp) * (1.0 + (Math.fabs (pv) + Math.fabs (ph)) * 0.45));
+        double u = rx - 0.5, v = ry - 0.5;
+        double dx = u * cs + v * sn * (1.0 / asp);
+        double dy = -u * sn * asp + v * cs;
+        double denom = double.max (0.25, 1.0 - ph * dx - pv * dy);
+        snx = 0.5 + (dx / denom) * auto_zoom;
+        sny = 0.5 + (dy / denom) * auto_zoom;
+    }
+
     private void widget_to_norm (double wx, double wy, out double nx, out double ny) {
         nx = 0.5; ny = 0.5;
         if (rendered_surface == null) return;
@@ -3741,8 +3779,12 @@ public class DarkroomView : Box {
                 v = it.params.crop_y + v * it.params.crop_h;
             }
         }
-        nx = u.clamp (-0.5, 1.5);
-        ny = v.clamp (-0.5, 1.5);
+        double snx = u.clamp (-0.5, 1.5), sny = v.clamp (-0.5, 1.5);
+        if (active_mask_module > 0 || wb_pick_active) {
+            double rx_s, ry_s;
+            screen_norm_to_sensor_norm (snx, sny, out rx_s, out ry_s);
+            nx = rx_s.clamp (-0.5, 1.5); ny = ry_s.clamp (-0.5, 1.5);
+        } else { nx = snx; ny = sny; }
     }
 
     private void reload_presets_dropdown (string? select_name) {
