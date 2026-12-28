@@ -1978,7 +1978,7 @@ public class DarkroomView : Box {
                     double poly_area = 0.0;
                     for (int i = 0; i < sc; i++) { int j = (i + 1) % sc; poly_area += sx[i] * sy[j] - sx[j] * sy[i]; }
                     double sgn = (poly_area >= 0.0) ? 1.0 : -1.0;
-                    double f_px = m.path_feather * double.min (iw, ih);
+                    double f_px = m.path_feather * double.min (iw / cw0, ih / ch0);
                     cr.save ();
                     cr.set_line_join (Cairo.LineJoin.ROUND); cr.set_line_cap (Cairo.LineCap.ROUND);
                     cr.set_source_rgba (0.25, 0.88, 0.65, 0.50); cr.set_line_width (1.2 * inv_s); cr.set_dash ({ 5.0 * inv_s, 5.0 * inv_s }, 0);
@@ -2239,7 +2239,8 @@ public class DarkroomView : Box {
                     if (m._show_mask == 0) { toggle_exclusive_mask_eye (active_mask_module, true); m = get_active_mask (it); }
                     is_painting_brush = true;
                     if (m.brush_count > 0) m.add_brush_pt (-1.0f, -1.0f, -1.0f);
-                    m.add_brush_pt ((float) nx, (float) ny, brush_cursor_r);
+                    double c_sc = (it.params.crop_enabled && !crop_overlay_active) ? double.min (cw_s, ch_s) : 1.0;
+                    m.add_brush_pt ((float) nx, (float) ny, (float) (brush_cursor_r * c_sc));
                     set_mask_for_module (it, active_mask_module, m); canvas.queue_draw ();
                 } else if (m.type == 5 && nx >= -0.5 && nx <= 1.5 && ny >= -0.5 && ny <= 1.5) {
                     unowned float[] px = (float[]) (&m.path_x); unowned float[] py = (float[]) (&m.path_y);
@@ -2313,7 +2314,7 @@ public class DarkroomView : Box {
                         int last = m.brush_count - 1;
                         if (Math.hypot (nx - bx[last], ny - by[last]) >= step) add = true;
                     }
-                    if (add) { m.add_brush_pt ((float) nx, (float) ny, brush_cursor_r); set_mask_for_module (it, active_mask_module, m); }
+                    if (add) { double c_sc = (it.params.crop_enabled && !crop_overlay_active) ? double.min (double.max (0.01, it.params.crop_w), double.max (0.01, it.params.crop_h)) : 1.0; m.add_brush_pt ((float) nx, (float) ny, (float) (brush_cursor_r * c_sc)); set_mask_for_module (it, active_mask_module, m); }
                     canvas.queue_draw ();
                 }
                 return;
@@ -2891,8 +2892,12 @@ public class DarkroomView : Box {
         } else if (m.type == 2) {
             if (handle == 1) { m.rad_cx = nx; m.rad_cy = ny; }
             else {
-                double iw = (rendered_surface != null) ? (double) rendered_surface.get_width () : 1.0;
-                double ih = (rendered_surface != null) ? (double) rendered_surface.get_height () : 1.0;
+                double iw_s = (rendered_surface != null) ? (double) rendered_surface.get_width () : 1.0;
+                double ih_s = (rendered_surface != null) ? (double) rendered_surface.get_height () : 1.0;
+                var cp_h = (current_index >= 0 && current_index < items.length) ? items[current_index].params : PhotoLabEngine.Params ();
+                double cw_h = (cp_h.crop_enabled && !crop_overlay_active) ? double.max (0.01, cp_h.crop_w) : 1.0;
+                double ch_h = (cp_h.crop_enabled && !crop_overlay_active) ? double.max (0.01, cp_h.crop_h) : 1.0;
+                double iw = iw_s / cw_h, ih = ih_s / ch_h;
                 double ang = m.rad_angle * (Math.PI / 180.0);
                 double dx = (nx - m.rad_cx) * iw, dy = (ny - m.rad_cy) * ih;
                 double min_d = double.min (iw, ih);
