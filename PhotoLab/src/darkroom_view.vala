@@ -1684,7 +1684,7 @@ public class DarkroomView : Box {
 
         unowned PhotoLabEngine.ImageBuffer src_buf = (zoom_level > 1.05 && full_buf != null)
             ? full_buf
-            : ((screen_buf != null) ? screen_buf : ((hq_buf != null) ? hq_buf : (full_buf ?? proxy_buf)));
+            : ((screen_buf != null) ? screen_buf : (full_buf ?? (hq_buf ?? proxy_buf)));
         using_full_res = (src_buf == hq_buf || src_buf == full_buf);
         using_native_full = (src_buf == full_buf);
         active_render_buf = src_buf;
@@ -1734,6 +1734,9 @@ public class DarkroomView : Box {
                         Memory.copy (surf.get_data (), w_bgra, ow * oh * 4);
                         surf.mark_dirty ();
                         rendered_surface = surf;
+                        if (!btn_before.active && !crop_overlay_active && !is_dragging_slider) {
+                            sync_item_live_thumb (items[current_index], surf);
+                        }
                         canvas.queue_draw ();
                         bool allow_bg_full = (zoom_level > 1.05);
                         if (full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
