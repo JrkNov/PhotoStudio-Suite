@@ -1583,7 +1583,7 @@ public class DarkroomView : Box {
                 var it = items[current_index];
                 it.params = target.p; it.extra_layers = target.l;
                 it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
-                rebuild_module_panels (); rerender_preview ();
+                rebuild_module_panels (); rebuild_screen_buf_for_crop_async ();
                 in_undo = false;
                 refresh_history_ui ();
             });
@@ -1609,7 +1609,7 @@ public class DarkroomView : Box {
         in_undo = true; var it = items[current_index]; it.params = sn.p; it.extra_layers = sn.l;
         it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
         rebuild_module_panels (); in_undo = false; refresh_history_ui ();
-        if (zoom_level > 1.05 && full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
+        rebuild_screen_buf_for_crop_async ();
     }
     private void schedule_live_update (LabItem it) {
         if (!in_undo) {
@@ -1943,7 +1943,6 @@ public class DarkroomView : Box {
             rx = 0; ry = 0; rw = fw; rh = fh;
         }
         AtomicInt.inc (ref active_full_loads);
-        if (zoomed_in) start_smooth_busy_bar ();
         new Thread<void> ("pl-full-worker", () => {
             uint8[] fbgra = new uint8[rw * rh * 4];
             int fow = 0, foh = 0;
@@ -3738,6 +3737,7 @@ public class DarkroomView : Box {
         CheckButton chk_gm; Revealer rev_gm;
         var m_gm = make_module_box ("3. Rotate & Perspective", it.params.geom_enabled, out chk_gm, out rev_gm, () => {
             it.params.geom_enabled = false; it.params.rotate_deg = 0.0f; it.params.persp_v = 0.0f; it.params.persp_h = 0.0f;
+            invalidate_baked_geometry (true);
             it.is_edited = true; it.save_sidecar ();
             rebuild_module_panels ();
             rebuild_screen_buf_for_crop_async ();
