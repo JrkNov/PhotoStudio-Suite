@@ -1916,7 +1916,7 @@ public class DarkroomView : Box {
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
         bool has_geom_r = (p_copy.geom_enabled && (Math.fabs (p_copy.rotate_deg) > 0.01f || Math.fabs (p_copy.persp_v) > 0.001f || Math.fabs (p_copy.persp_h) > 0.001f));
-        bool can_roi = (zoomed_in && !has_geom_r && rendered_surface != null && cw > 10.0 && ch > 10.0);
+        bool can_roi = (zoomed_in && !has_geom_r && !do_mask_ov && rendered_surface != null && cw > 10.0 && ch > 10.0);
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
             int cx0 = p_copy.crop_enabled ? ((int) Math.floor (p_copy.crop_x * fw)).clamp (0, fw - 2) : 0;
@@ -2407,6 +2407,7 @@ public class DarkroomView : Box {
                     m.add_brush_pt ((float) nx, (float) ny, (float) (brush_cursor_r * c_sc));
                     set_mask_for_module (it, active_mask_module, m); canvas.queue_draw ();
                 } else if (m.type == 5 && nx >= -0.5 && nx <= 1.5 && ny >= -0.5 && ny <= 1.5) {
+                    if (m._show_mask == 0) { toggle_exclusive_mask_eye (active_mask_module, true); m = get_active_mask (it); }
                     unowned float[] px = (float[]) (&m.path_x); unowned float[] py = (float[]) (&m.path_y);
                     double pt_tol = (11.0 / double.max (80.0, disp_px)) * crop_scale;
                     double edge_tol = (8.0 / double.max (80.0, disp_px)) * crop_scale;
