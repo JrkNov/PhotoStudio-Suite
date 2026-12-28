@@ -28,6 +28,10 @@ struct PlImageBuffer {
     int width;
     int height;
     int roi_x, roi_y, full_w, full_h;
+    bool has_baked_geom;
+    float bake_cx0, bake_cy0, bake_cw, bake_ch;
+    float bake_rot, bake_pv, bake_ph;
+    int bake_orig_w, bake_orig_h;
     float *rgba;
     float *rgba_orig;
     char camera_make[64];
@@ -196,6 +200,11 @@ static PlImageBuffer* resize_linear_buffer(PlImageBuffer *src, int max_long_edge
     pthread_mutex_init(&dst->cache_mtx, NULL);
     dst->width = nw;
     dst->height = nh;
+    dst->has_baked_geom = src->has_baked_geom;
+    dst->bake_cx0 = src->bake_cx0; dst->bake_cy0 = src->bake_cy0;
+    dst->bake_cw = src->bake_cw; dst->bake_ch = src->bake_ch;
+    dst->bake_rot = src->bake_rot; dst->bake_pv = src->bake_pv; dst->bake_ph = src->bake_ph;
+    dst->bake_orig_w = src->bake_orig_w; dst->bake_orig_h = src->bake_orig_h;
     dst->rgba = (float*)malloc((size_t)nw * nh * 4 * sizeof(float));
     if (!dst->rgba) { free(dst); pl_free_image(src); return NULL; }
     memcpy(dst->camera_make, src->camera_make, sizeof(src->camera_make));
@@ -298,6 +307,16 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
     dst->aperture = src->aperture;
     dst->distance = src->distance;
     dst->width = cw; dst->height = ch;
+    dst->has_baked_geom = true;
+    dst->bake_cx0 = (float)cx0 / (float)w;
+    dst->bake_cy0 = (float)cy0 / (float)h;
+    dst->bake_cw = (float)cw / (float)w;
+    dst->bake_ch = (float)ch / (float)h;
+    dst->bake_rot = has_geom ? params->rotate_deg : 0.0f;
+    dst->bake_pv = has_geom ? params->persp_v : 0.0f;
+    dst->bake_ph = has_geom ? params->persp_h : 0.0f;
+    dst->bake_orig_w = w;
+    dst->bake_orig_h = h;
     size_t bytes = (size_t)cw * (size_t)ch * 4 * sizeof(float);
     dst->rgba = (float*)malloc(bytes); dst->rgba_orig = (float*)malloc(bytes);
     if (!dst->rgba || !dst->rgba_orig) { pl_free_image(dst); free(dst); return NULL; }
@@ -546,7 +565,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.84 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.85 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1644,12 +1663,17 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h) {
     if (!m || !bgra || w <= 0 || h <= 0) return;
     if (m->type == PL_MASK_NONE && !m->param_enabled && !m->inverted) return;
-    float cx0 = (params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
-    float cy0 = (params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
-    float cw = (params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f;
-    float ch = (params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f;
+    bool bk = (src && src->has_baked_geom);
+    float cx0 = bk ? src->bake_cx0 : ((params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f);
+    float cy0 = bk ? src->bake_cy0 : ((params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f);
+    float cw = bk ? src->bake_cw : ((params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f);
+    float ch = bk ? src->bake_ch : ((params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f);
     int fw = (int)roundf((float)w / cw), fh = (int)roundf((float)h / ch);
-    bool has_geom = (params && params->geom_enabled && (fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f));
+    float b_rot = bk ? src->bake_rot : (params ? params->rotate_deg : 0.0f);
+    float b_pv = bk ? src->bake_pv : (params ? params->persp_v : 0.0f);
+    float b_ph = bk ? src->bake_ph : (params ? params->persp_h : 0.0f);
+    bool has_geom = bk ? (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f)
+                       : (params && params->geom_enabled && (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f));
     if (!has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
         int hw = w / 2, hh = h / 2;
         bool needs_rgb = (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE);
@@ -1683,12 +1707,37 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
             return;
         }
     }
+    if (bk) {
+        int sw = src->width, sh = src->height;
+        int ow_full = src->bake_orig_w > 0 ? src->bake_orig_w : fw;
+        int oh_full = src->bake_orig_h > 0 ? src->bake_orig_h : fh;
+        float rad = has_geom ? (b_rot * (float)M_PI / 180.0f) : 0.0f;
+        float cos_a = cosf(rad), sin_a = sinf(rad);
+        float pv = has_geom ? b_pv * 0.35f : 0.0f, ph = has_geom ? b_ph * 0.35f : 0.0f;
+        float asp = (float)ow_full / (float)oh_full;
+        float auto_zoom = has_geom ? fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f)) : 1.0f;
+        #pragma omp parallel for collapse(2)
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            float nx = cx0 + ((float)x + 0.5f) / (float)w * cw, ny = cy0 + ((float)y + 0.5f) / (float)h * ch;
+            float dx = (nx - 0.5f) / auto_zoom, dy = (ny - 0.5f) / auto_zoom;
+            float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx);
+            dx /= denom; dy /= denom;
+            float rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)oh_full / (float)ow_full));
+            float ry = 0.5f + (dx * sin_a * ((float)ow_full / (float)oh_full) + dy * cos_a);
+            int sx = clampi((int)(((float)x / (float)w) * (sw - 1) + 0.5f), 0, sw - 1);
+            int sy = clampi((int)(((float)y / (float)h) * (sh - 1) + 0.5f), 0, sh - 1);
+            const float *sp = src->rgba + ((size_t)sy * sw + sx) * 4;
+            float a = pl_eval_mask_pixel(m, rx, ry, ow_full, oh_full, sp[0], sp[1], sp[2]) * 0.60f;
+            if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
+        }
+        return;
+    }
     int sw = (src && src->rgba) ? src->width : fw, sh = (src && src->rgba) ? src->height : fh;
     float *map = pl_build_blurred_mask_roi((src && src->rgba) ? src->rgba : NULL, sw, sh, 0, 0, sw, sh, m);
     if (!map) return;
-    float rad = has_geom ? (params->rotate_deg * (float)M_PI / 180.0f) : 0.0f;
+    float rad = has_geom ? (b_rot * (float)M_PI / 180.0f) : 0.0f;
     float cos_a = cosf(rad), sin_a = sinf(rad);
-    float pv = has_geom ? params->persp_v * 0.35f : 0.0f, ph = has_geom ? params->persp_h * 0.35f : 0.0f;
+    float pv = has_geom ? b_pv * 0.35f : 0.0f, ph = has_geom ? b_ph * 0.35f : 0.0f;
     float auto_zoom = 1.0f;
     if (has_geom) {
         float asp = (float)sw / (float)sh;
@@ -1905,6 +1954,11 @@ bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, in
     sub.width = cw;
     sub.height = ch;
     sub.roi_x = x0; sub.roi_y = y0; sub.full_w = src->width; sub.full_h = src->height;
+    sub.has_baked_geom = src->has_baked_geom;
+    sub.bake_cx0 = src->bake_cx0; sub.bake_cy0 = src->bake_cy0;
+    sub.bake_cw = src->bake_cw; sub.bake_ch = src->bake_ch;
+    sub.bake_rot = src->bake_rot; sub.bake_pv = src->bake_pv; sub.bake_ph = src->bake_ph;
+    sub.bake_orig_w = src->bake_orig_w; sub.bake_orig_h = src->bake_orig_h;
     sub.rgba = (float*)malloc((size_t)cw * (size_t)ch * 4 * sizeof(float));
     if (!sub.rgba) return false;
     if (src->rgba_orig) sub.rgba_orig = (float*)malloc((size_t)cw * (size_t)ch * 4 * sizeof(float));

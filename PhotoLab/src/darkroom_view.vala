@@ -42,6 +42,7 @@ public class DarkroomView : Box {
     private UserPresetEntry[] user_presets = {};
     private uint render_timer_id = 0;
     private uint sharp_timer_id = 0;
+    private uint bake_timer_id = 0;
     private uint save_timer_id = 0;
     private int[] hist_r = new int[256];
     private int[] hist_g = new int[256];
@@ -673,6 +674,7 @@ public class DarkroomView : Box {
         active_render_buf = null;
         if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
         if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
+        if (bake_timer_id != 0) { Source.remove (bake_timer_id); bake_timer_id = 0; }
         if (save_timer_id != 0) { Source.remove (save_timer_id); save_timer_id = 0; }
         rendered_surface = null;
         roi_surface = null;
@@ -1222,8 +1224,9 @@ public class DarkroomView : Box {
 
     private void clamp_pan () {
         if (rendered_surface == null) return;
-        double iw = (full_buf != null) ? (double) full_buf.get_width () : (double) rendered_surface.get_width ();
-        double ih = (full_buf != null) ? (double) full_buf.get_height () : (double) rendered_surface.get_height ();
+        double iw, ih;
+        get_cropped_target_dims (out iw, out ih);
+        if (iw <= 0.0 || ih <= 0.0) { iw = (double) rendered_surface.get_width (); ih = (double) rendered_surface.get_height (); }
         double cw = canvas.get_width ();
         double ch = canvas.get_height ();
         if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return;
@@ -1451,6 +1454,11 @@ public class DarkroomView : Box {
     }
 
     private void get_cropped_target_dims (out double out_w, out double out_h) {
+        if (baked_full_buf != null && !crop_overlay_active) {
+            out_w = (double) baked_full_buf.get_width ();
+            out_h = (double) baked_full_buf.get_height ();
+            return;
+        }
         if (full_buf != null) {
             out_w = (double) full_buf.get_width ();
             out_h = (double) full_buf.get_height ();
@@ -1614,6 +1622,7 @@ public class DarkroomView : Box {
             return false;
         });
         if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
+        if (bake_timer_id != 0) { Source.remove (bake_timer_id); bake_timer_id = 0; }
         if (!zoomed) {
             sharp_timer_id = Timeout.add (220, () => {
                 sharp_timer_id = 0;
@@ -1695,6 +1704,17 @@ public class DarkroomView : Box {
         LabItem[] single = { items[current_index] };
         var dlg = new ExportDialog (this.get_root () as Gtk.Window, single);
         dlg.present ();
+    }
+
+    private void schedule_geometry_bake () {
+        if (bake_timer_id != 0) Source.remove (bake_timer_id);
+        bake_timer_id = Timeout.add (320, () => {
+            bake_timer_id = 0;
+            if (!crop_overlay_active && current_index >= 0 && current_index < items.length) {
+                rebuild_screen_buf_for_crop_async ();
+            }
+            return false;
+        });
     }
 
     private void invalidate_baked_geometry (bool restore_unbaked_screen = false) {
@@ -3701,9 +3721,9 @@ public class DarkroomView : Box {
             canvas.queue_draw ();
         });
         var b_gm = new Box (Orientation.VERTICAL, 6);
-        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; }));
-        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_v = (float) v; }));
-        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_h = (float) v; }));
+        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; schedule_geometry_bake (); }));
+        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_v = (float) v; schedule_geometry_bake (); }));
+        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_h = (float) v; schedule_geometry_bake (); }));
         rev_gm.set_child (b_gm);
         side_box.append (m_gm);
 
