@@ -1476,6 +1476,26 @@ public class DarkroomView : Box {
         }
     }
 
+    private bool get_canvas_image_rect (out double dx, out double dy, out double disp_w, out double disp_h) {
+        dx = 0.0; dy = 0.0; disp_w = 0.0; disp_h = 0.0;
+        if (rendered_surface == null || canvas == null) return false;
+        double cw = (double) canvas.get_width ();
+        double ch = (double) canvas.get_height ();
+        double tgt_w, tgt_h;
+        get_cropped_target_dims (out tgt_w, out tgt_h);
+        if (tgt_w <= 0.0 || tgt_h <= 0.0) {
+            tgt_w = (double) rendered_surface.get_width ();
+            tgt_h = (double) rendered_surface.get_height ();
+        }
+        if (cw <= 0.0 || ch <= 0.0 || tgt_w <= 0.0 || tgt_h <= 0.0) return false;
+        double fit = double.min (cw / tgt_w, ch / tgt_h);
+        disp_w = tgt_w * fit * zoom_level;
+        disp_h = tgt_h * fit * zoom_level;
+        dx = cw * 0.5 + pan_x - disp_w * 0.5;
+        dy = ch * 0.5 + pan_y - disp_h * 0.5;
+        return true;
+    }
+
     private string get_fit_zoom_label () {
         if (rendered_surface == null || canvas == null) return "Fit (Z)";
         double iw, ih;
@@ -1988,13 +2008,17 @@ public class DarkroomView : Box {
         get_cropped_target_dims (out tgt_w, out tgt_h);
         if (tgt_w <= 0.0 || tgt_h <= 0.0) { tgt_w = iw; tgt_h = ih; }
         double fit_tgt = double.min ((double) width / tgt_w, (double) height / tgt_h);
-        double scale = fit_tgt * zoom_level * (tgt_w / iw);
+        double disp_w = tgt_w * fit_tgt * zoom_level;
+        double disp_h = tgt_h * fit_tgt * zoom_level;
+        double sx_c = disp_w / iw;
+        double sy_c = disp_h / ih;
+        double scale = double.min (sx_c, sy_c);
 
         cr.save ();
         cr.rectangle (0, 0, width, height);
         cr.clip ();
         cr.translate (width / 2.0 + pan_x, height / 2.0 + pan_y);
-        cr.scale (scale, scale);
+        cr.scale (sx_c, sy_c);
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
         cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : ((scale < 0.65 && darkroom_preview_mode != 4) ? Cairo.Filter.GOOD : Cairo.Filter.BILINEAR));
         cr.paint ();
@@ -2583,7 +2607,7 @@ public class DarkroomView : Box {
                 if (current_index >= 0 && current_index < items.length) {
                     items[current_index].is_edited = true;
                     items[current_index].save_sidecar ();
-                    if (full_buf != null) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
+                    if (zoom_level > 1.05 && full_buf != null && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); } else { rerender_preview (); }
                 }
             }
             if (crop_drag_handle > 0) {
@@ -3962,24 +3986,17 @@ public class DarkroomView : Box {
         double u = rx - 0.5, v = ry - 0.5;
         double dx = u * cs + v * sn * (1.0 / asp);
         double dy = -u * sn * asp + v * cs;
-        double denom = double.max (0.25, 1.0 - ph * dx - pv * dy);
+        double denom = double.max (0.25, 1.0 - pv * dy - ph * dx);
         snx = 0.5 + (dx / denom) * auto_zoom;
         sny = 0.5 + (dy / denom) * auto_zoom;
     }
 
     private void widget_to_norm (double wx, double wy, out double nx, out double ny) {
         nx = 0.5; ny = 0.5;
-        if (rendered_surface == null) return;
-        double iw = (double) rendered_surface.get_width ();
-        double ih = (double) rendered_surface.get_height ();
-        double w = canvas.get_width ();
-        double h = canvas.get_height ();
-        double fit = double.min (w / iw, h / ih);
-        double scale = fit * zoom_level;
-        double ix = (wx - (w / 2.0 + pan_x)) / scale + iw / 2.0;
-        double iy = (wy - (h / 2.0 + pan_y)) / scale + ih / 2.0;
-        double u = (ix / iw).clamp (-0.5, 1.5);
-        double v = (iy / ih).clamp (-0.5, 1.5);
+        double dx, dy, disp_w, disp_h;
+        if (!get_canvas_image_rect (out dx, out dy, out disp_w, out disp_h)) return;
+        double u = ((wx - dx) / disp_w).clamp (-0.5, 1.5);
+        double v = ((wy - dy) / disp_h).clamp (-0.5, 1.5);
         if (!crop_overlay_active && current_index >= 0 && current_index < items.length) {
             var it = items[current_index];
             if (it.params.crop_enabled) {

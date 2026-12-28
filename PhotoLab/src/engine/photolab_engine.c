@@ -639,7 +639,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.87 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.88 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1790,6 +1790,8 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
         float pv = has_geom ? b_pv * 0.35f : 0.0f, ph = has_geom ? b_ph * 0.35f : 0.0f;
         float asp = (float)ow_full / (float)oh_full;
         float auto_zoom = has_geom ? fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f)) : 1.0f;
+        float *bmap = (float*)malloc((size_t)w * (size_t)h * sizeof(float));
+        if (!bmap) return;
         #pragma omp parallel for collapse(2)
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             float nx = cx0 + ((float)x + 0.5f) / (float)w * cw, ny = cy0 + ((float)y + 0.5f) / (float)h * ch;
@@ -1801,9 +1803,40 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
             int sx = clampi((int)(((float)x / (float)w) * (sw - 1) + 0.5f), 0, sw - 1);
             int sy = clampi((int)(((float)y / (float)h) * (sh - 1) + 0.5f), 0, sh - 1);
             const float *sp = src->rgba + ((size_t)sy * sw + sx) * 4;
-            float a = pl_eval_mask_pixel(m, rx, ry, ow_full, oh_full, sp[0], sp[1], sp[2]) * 0.60f;
+            bmap[(size_t)y * w + x] = pl_eval_mask_pixel(m, rx, ry, ow_full, oh_full, sp[0], sp[1], sp[2]);
+        }
+        if (m->mask_blur > 0.0005f) {
+            float sigma = m->mask_blur * (float)(w > h ? w : h) * 0.12f;
+            if (sigma > 0.4f) {
+                int rad_b = clampi((int)ceilf(sigma * 2.5f), 1, 96);
+                float *tmp_b = (float*)malloc((size_t)w * (size_t)h * sizeof(float));
+                float *ker = (float*)malloc((size_t)(2 * rad_b + 1) * sizeof(float));
+                if (tmp_b && ker) {
+                    float ksum = 0.0f;
+                    for (int k = -rad_b; k <= rad_b; k++) { ker[k + rad_b] = expf(-0.5f * (float)(k * k) / (sigma * sigma)); ksum += ker[k + rad_b]; }
+                    for (int k = 0; k <= 2 * rad_b; k++) ker[k] /= ksum;
+                    #pragma omp parallel for schedule(static)
+                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                        float acc = 0.0f;
+                        for (int k = -rad_b; k <= rad_b; k++) acc += bmap[(size_t)y * w + clampi(x + k, 0, w - 1)] * ker[k + rad_b];
+                        tmp_b[(size_t)y * w + x] = acc;
+                    }
+                    #pragma omp parallel for schedule(static)
+                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                        float acc = 0.0f;
+                        for (int k = -rad_b; k <= rad_b; k++) acc += tmp_b[(size_t)clampi(y + k, 0, h - 1) * w + x] * ker[k + rad_b];
+                        bmap[(size_t)y * w + x] = acc;
+                    }
+                }
+                free(tmp_b); free(ker);
+            }
+        }
+        #pragma omp parallel for collapse(2)
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            float a = bmap[(size_t)y * w + x] * 0.60f;
             if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
         }
+        free(bmap);
         return;
     }
     int sw = (src && src->rgba) ? src->width : fw, sh = (src && src->rgba) ? src->height : fh;
