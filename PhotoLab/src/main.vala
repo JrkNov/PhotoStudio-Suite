@@ -210,7 +210,7 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
             }
             return false;
         });
-        tv.add_controller (keys);
+        ((Gtk.Widget) this).add_controller (keys);
 
         if (target_path != null && target_path != "") {
             open_target (target_path);
