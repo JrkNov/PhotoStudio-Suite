@@ -1845,7 +1845,9 @@ public class DarkroomView : Box {
             ry = (cy0 + (int) Math.floor ((-dy / sc) * sy_f) - pad).clamp (cy0, cy0 + cfh - 1);
             int rx2 = (cx0 + (int) Math.ceil (((cw - dx) / sc) * sx_f) + pad).clamp (rx + 1, cx0 + cfw);
             int ry2 = (cy0 + (int) Math.ceil (((ch - dy) / sc) * sy_f) + pad).clamp (ry + 1, cy0 + cfh);
-            rw = rx2 - rx; rh = ry2 - ry;
+            if (rx2 - rx < 16 && cfw >= 16) rx = (rx2 - 16).clamp (cx0, cx0 + cfw - 16);
+            if (ry2 - ry < 16 && cfh >= 16) ry = (ry2 - 16).clamp (cy0, cy0 + cfh - 16);
+            rw = int.max (2, rx2 - rx); rh = int.max (2, ry2 - ry);
             if (!p_copy.crop_enabled && rw >= fw - 24 && rh >= fh - 24) can_roi = false;
             else p_copy.crop_enabled = false;
         } else { can_roi = false; }

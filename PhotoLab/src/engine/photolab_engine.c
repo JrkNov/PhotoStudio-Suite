@@ -1,3 +1,5 @@
+#include <signal.h>
+#include <execinfo.h>
 #include <malloc.h>
 #include <stddef.h>
 #include "pl_onnx.h"
@@ -529,7 +531,30 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
     }
 }
 
-void pl_init_memory_tuning(void) { mallopt(M_ARENA_MAX, 2); mallopt(M_MMAP_THRESHOLD, 131072); mallopt(M_TRIM_THRESHOLD, 131072); }
+static void pl_crash_handler(int sig) {
+    const char *home = getenv("HOME");
+    if (home) {
+        char dir[1024], path[1024];
+        snprintf(dir, sizeof(dir), "%s/.cache/photolab", home);
+        g_mkdir_with_parents(dir, 0755);
+        snprintf(path, sizeof(path), "%s/crash.log", dir);
+        FILE *f = fopen(path, "w");
+        if (f) {
+            fprintf(f, "PhotoLab v3.9.69 crash signal: %d\n", sig);
+            fflush(f);
+            void *bt[64];
+            int n = backtrace(bt, 64);
+            backtrace_symbols_fd(bt, n, fileno(f));
+            fclose(f);
+        }
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+void pl_init_memory_tuning(void) {
+    signal(SIGSEGV, pl_crash_handler);
+    signal(SIGABRT, pl_crash_handler); mallopt(M_ARENA_MAX, 2); mallopt(M_MMAP_THRESHOLD, 131072); mallopt(M_TRIM_THRESHOLD, 131072); }
 
 static pthread_mutex_t g_roi_mtx = PTHREAD_MUTEX_INITIALIZER;
 static const PlImageBuffer *g_roi_src = NULL;
