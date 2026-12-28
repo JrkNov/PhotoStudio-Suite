@@ -1104,15 +1104,11 @@ public class DarkroomView : Box {
                                 int long_cur = int.max (fw_cur, fh_cur);
                                 double min_c = load_p.crop_enabled ? double.max (0.08, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
                                 int req_sc = (int) Math.round ((double) get_effective_preview_edge () / min_c);
-                                if (req_sc >= long_cur - 64) {
+                                int cap_sc = int.min (long_cur - 1, int.max (get_effective_preview_edge (), int.min (3200, req_sc)));
+                                var hq_sc = full_buf.downsample (cap_sc);
+                                if (hq_sc != null) {
                                     if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
-                                    screen_buf = null;
-                                } else {
-                                    var hq_sc = full_buf.downsample (int.max (get_effective_preview_edge (), req_sc));
-                                    if (hq_sc != null) {
-                                        if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
-                                        screen_buf = (owned) hq_sc;
-                                    }
+                                    screen_buf = (owned) hq_sc;
                                 }
                             }
                             if (hq_buf != null) proxy_buf = hq_buf;
@@ -1917,14 +1913,16 @@ public class DarkroomView : Box {
             } else if (m.type == 2) {
                 double rcx_s, rcy_s; sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_s, out rcy_s); double cx = -iw / 2.0 + ((rcx_s - cx0) / cw0) * iw, cy = -ih / 2.0 + ((rcy_s - cy0) / ch0) * ih;
                 double g_rot = it.params.geom_enabled ? (double) it.params.rotate_deg : 0.0;
-                double min_d = double.min (iw / cw0, ih / ch0); double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = (m.rad_angle + g_rot) * (Math.PI / 180.0);
+                double az = get_geom_auto_zoom (it.params);
+                double min_d = double.min (iw / cw0, ih / ch0) * az; double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = (m.rad_angle + g_rot) * (Math.PI / 180.0);
                 cr.save (); cr.translate (cx, cy); cr.rotate (ang); cr.scale (rx, ry);
+                cr.arc (0, 0, 1.0, 0, 2 * Math.PI); cr.restore ();
                 cr.set_source_rgba (0.25, 0.78, 1.0, 0.85);
-                cr.set_line_width (1.6 * inv_s / double.max (rx, ry));
-                cr.arc (0, 0, 1.0, 0, 2 * Math.PI); cr.stroke (); cr.restore ();
+                cr.set_line_width (1.6 * inv_s);
+                cr.stroke ();
                 cr.set_source_rgba (0.25, 0.78, 1.0, 0.95); cr.arc (cx, cy, 5.0 * inv_s, 0, 2 * Math.PI); cr.fill ();
-                cr.set_source_rgba (1.0, 0.85, 0.25, 0.95); cr.arc (cx + Math.cos (ang) * rx, cy + Math.sin (ang) * rx, 6.0 * inv_s, 0, 2 * Math.PI); cr.fill ();
-                cr.set_source_rgba (0.35, 0.95, 0.65, 0.95); cr.arc (cx - Math.sin (ang) * ry, cy + Math.cos (ang) * ry, 6.0 * inv_s, 0, 2 * Math.PI); cr.fill ();
+                cr.set_source_rgba (1.0, 0.85, 0.25, 0.95); cr.arc (cx + Math.cos (ang) * rx, cy + Math.sin (ang) * rx, 6.5 * inv_s, 0, 2 * Math.PI); cr.fill ();
+                cr.set_source_rgba (0.35, 0.95, 0.65, 0.95); cr.arc (cx - Math.sin (ang) * ry, cy + Math.cos (ang) * ry, 6.5 * inv_s, 0, 2 * Math.PI); cr.fill ();
             } else if (m.type == 3) {
                 double min_dim = double.min (iw / cw0, ih / ch0);
                 if (m.brush_count > 0 && is_painting_brush) {
@@ -2238,9 +2236,10 @@ public class DarkroomView : Box {
                     double min_d = double.min (iw, ih); double rx_px = m.rad_rx * min_d, ry_px = m.rad_ry * min_d;
                     double hx = m.rad_cx + (Math.cos (ang) * rx_px) / iw, hy = m.rad_cy + (Math.sin (ang) * rx_px) / ih;
                     double vx = m.rad_cx - (Math.sin (ang) * ry_px) / iw, vy = m.rad_cy + (Math.cos (ang) * ry_px) / ih;
-                    if (Math.hypot (nx - m.rad_cx, ny - m.rad_cy) < tol) mask_drag_handle = 1;
-                    else if (Math.hypot (nx - hx, ny - hy) < tol) mask_drag_handle = 2;
-                    else if (Math.hypot (nx - vx, ny - vy) < tol) mask_drag_handle = 3;
+                    double tol_r = tol * 1.65;
+                    if (Math.hypot (nx - m.rad_cx, ny - m.rad_cy) < tol_r) mask_drag_handle = 1;
+                    else if (Math.hypot (nx - hx, ny - hy) < tol_r) mask_drag_handle = 2;
+                    else if (Math.hypot (nx - vx, ny - vy) < tol_r) mask_drag_handle = 3;
                 } else if (m.type == 3 && nx >= -0.5 && nx <= 1.5 && ny >= -0.5 && ny <= 1.5) {
                     if (m._show_mask == 0) { toggle_exclusive_mask_eye (active_mask_module, true); m = get_active_mask (it); }
                     is_painting_brush = true;
@@ -3725,6 +3724,17 @@ public class DarkroomView : Box {
             cr.close_path ();
             cr.fill ();
         }
+    }
+
+    private double get_geom_auto_zoom (PhotoLabEngine.Params gp) {
+        if (!gp.geom_enabled || (Math.fabs (gp.rotate_deg) <= 0.01 && Math.fabs (gp.persp_v) <= 0.001 && Math.fabs (gp.persp_h) <= 0.001)) return 1.0;
+        double asp = 1.5;
+        if (full_buf != null && full_buf.get_height () > 0) asp = (double) full_buf.get_width () / (double) full_buf.get_height ();
+        else if (screen_buf != null && screen_buf.get_height () > 0) asp = (double) screen_buf.get_width () / (double) screen_buf.get_height ();
+        double rad = (double) gp.rotate_deg * (Math.PI / 180.0);
+        double cs = Math.cos (rad), sn = Math.sin (rad);
+        double pv = (double) gp.persp_v * 0.35, ph = (double) gp.persp_h * 0.35;
+        return double.max (1.0, double.max (Math.fabs (cs) + Math.fabs (sn) / asp, Math.fabs (cs) + Math.fabs (sn) * asp) * (1.0 + (Math.fabs (pv) + Math.fabs (ph)) * 0.45));
     }
 
     private void screen_norm_to_sensor_norm (double snx, double sny, out double rx, out double ry) {
