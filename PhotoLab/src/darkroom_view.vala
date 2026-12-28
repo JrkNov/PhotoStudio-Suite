@@ -1916,7 +1916,8 @@ public class DarkroomView : Box {
                 cr.arc (x2, y2, 6.0 * inv_s, 0, 2 * Math.PI); cr.fill ();
             } else if (m.type == 2) {
                 double rcx_s, rcy_s; sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_s, out rcy_s); double cx = -iw / 2.0 + ((rcx_s - cx0) / cw0) * iw, cy = -ih / 2.0 + ((rcy_s - cy0) / ch0) * ih;
-                double min_d = double.min (iw / cw0, ih / ch0); double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = m.rad_angle * (Math.PI / 180.0);
+                double g_rot = it.params.geom_enabled ? (double) it.params.rotate_deg : 0.0;
+                double min_d = double.min (iw / cw0, ih / ch0); double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = (m.rad_angle + g_rot) * (Math.PI / 180.0);
                 cr.save (); cr.translate (cx, cy); cr.rotate (ang); cr.scale (rx, ry);
                 cr.set_source_rgba (0.25, 0.78, 1.0, 0.85);
                 cr.set_line_width (1.6 * inv_s / double.max (rx, ry));
@@ -1937,7 +1938,8 @@ public class DarkroomView : Box {
                         double bxs, bys; sensor_norm_to_screen_norm (bx[i], by[i], out bxs, out bys); double u1 = (bxs - cx0) / cw0, v1 = (bys - cy0) / ch0;
                         double x1 = -iw / 2.0 + u1 * iw, y1 = -ih / 2.0 + v1 * ih;
                         if (i > 0 && br[i - 1] > 0.0f) {
-                            double u0 = (bx[i - 1] - cx0) / cw0, v0 = (by[i - 1] - cy0) / ch0;
+                            double bx0s, by0s; sensor_norm_to_screen_norm (bx[i - 1], by[i - 1], out bx0s, out by0s);
+                            double u0 = (bx0s - cx0) / cw0, v0 = (by0s - cy0) / ch0;
                             cr.move_to (-iw / 2.0 + u0 * iw, -ih / 2.0 + v0 * ih); cr.line_to (x1, y1); cr.stroke ();
                         } else { cr.arc (x1, y1, r_draw, 0, 2 * Math.PI); cr.fill (); }
                     }
@@ -1955,10 +1957,15 @@ public class DarkroomView : Box {
                     int sc = 0;
                     for (int i = 0; i < cnt; i++) {
                         int i0 = (i - 1 + cnt) % cnt, i1 = i, i2 = (i + 1) % cnt, i3 = (i + 2) % cnt;
-                        double x0 = -iw / 2.0 + ((px[i0] - cx0) / cw0) * iw, y0 = -ih / 2.0 + ((py[i0] - cy0) / ch0) * ih;
-                        double x1 = -iw / 2.0 + ((px[i1] - cx0) / cw0) * iw, y1 = -ih / 2.0 + ((py[i1] - cy0) / ch0) * ih;
-                        double x2 = -iw / 2.0 + ((px[i2] - cx0) / cw0) * iw, y2 = -ih / 2.0 + ((py[i2] - cy0) / ch0) * ih;
-                        double x3 = -iw / 2.0 + ((px[i3] - cx0) / cw0) * iw, y3 = -ih / 2.0 + ((py[i3] - cy0) / ch0) * ih;
+                        double p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y;
+                        sensor_norm_to_screen_norm (px[i0], py[i0], out p0x, out p0y);
+                        sensor_norm_to_screen_norm (px[i1], py[i1], out p1x, out p1y);
+                        sensor_norm_to_screen_norm (px[i2], py[i2], out p2x, out p2y);
+                        sensor_norm_to_screen_norm (px[i3], py[i3], out p3x, out p3y);
+                        double x0 = -iw / 2.0 + ((p0x - cx0) / cw0) * iw, y0 = -ih / 2.0 + ((p0y - cy0) / ch0) * ih;
+                        double x1 = -iw / 2.0 + ((p1x - cx0) / cw0) * iw, y1 = -ih / 2.0 + ((p1y - cy0) / ch0) * ih;
+                        double x2 = -iw / 2.0 + ((p2x - cx0) / cw0) * iw, y2 = -ih / 2.0 + ((p2y - cy0) / ch0) * ih;
+                        double x3 = -iw / 2.0 + ((p3x - cx0) / cw0) * iw, y3 = -ih / 2.0 + ((p3y - cy0) / ch0) * ih;
                         double dt0 = Math.pow (Math.hypot (x1 - x0, y1 - y0) + 1e-4, 0.5);
                         double dt1 = Math.pow (Math.hypot (x2 - x1, y2 - y1) + 1e-4, 0.5);
                         double dt2 = Math.pow (Math.hypot (x3 - x2, y3 - y2) + 1e-4, 0.5);
