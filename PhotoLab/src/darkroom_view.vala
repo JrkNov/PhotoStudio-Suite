@@ -674,7 +674,6 @@ public class DarkroomView : Box {
         active_render_buf = null;
         if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
         if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
-        if (bake_timer_id != 0) { Source.remove (bake_timer_id); bake_timer_id = 0; }
         if (save_timer_id != 0) { Source.remove (save_timer_id); save_timer_id = 0; }
         rendered_surface = null;
         roi_surface = null;
@@ -2894,6 +2893,15 @@ public class DarkroomView : Box {
                 if (active_mask_module != 0 && mask_mod_id != active_mask_module) {
                     toggle_exclusive_mask_eye (0, false);
                 }
+                if (title != "2. Crop" && title != "3. Rotate & Perspective" && current_index >= 0 && current_index < items.length) {
+                    var cur_it_a = items[current_index];
+                    bool hg_a = (cur_it_a.params.geom_enabled && (Math.fabs (cur_it_a.params.rotate_deg) > 0.01f || Math.fabs (cur_it_a.params.persp_v) > 0.001f || Math.fabs (cur_it_a.params.persp_h) > 0.001f));
+                    if (baked_full_buf == null && (cur_it_a.params.crop_enabled || hg_a)) {
+                        if (bake_timer_id != 0) { Source.remove (bake_timer_id); bake_timer_id = 0; }
+                        crop_overlay_active = false;
+                        rebuild_screen_buf_for_crop_async ();
+                    }
+                }
                 rev_ref.visible = true;
                 rev_ref.reveal_child = true;
                 arrow.icon_name = "pan-down-symbolic";
@@ -3568,9 +3576,9 @@ public class DarkroomView : Box {
             it.params.lens_vignetting = true;
             it.is_edited = true; it.save_sidecar ();
             rebuild_module_panels ();
-            rerender_preview ();
+            rebuild_screen_buf_for_crop_async ();
         });
-        chk_lens.toggled.connect (() => { it.params.lens_enabled = chk_lens.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
+        chk_lens.toggled.connect (() => { it.params.lens_enabled = chk_lens.active; it.is_edited = true; it.save_sidecar (); rebuild_screen_buf_for_crop_async (); });
         var b_lens = new Box (Orientation.VERTICAL, 6);
         unowned PhotoLabEngine.ImageBuffer? meta_buf = proxy_buf ?? full_buf;
         if (meta_buf != null) {
@@ -3588,17 +3596,17 @@ public class DarkroomView : Box {
         }
         var chk_dist = new CheckButton.with_label ("Distortion Correction");
         chk_dist.active = it.params.lens_distortion;
-        chk_dist.toggled.connect (() => { it.params.lens_distortion = chk_dist.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
+        chk_dist.toggled.connect (() => { it.params.lens_distortion = chk_dist.active; it.is_edited = true; it.save_sidecar (); rebuild_screen_buf_for_crop_async (); });
         b_lens.append (chk_dist);
 
         var chk_tca = new CheckButton.with_label ("Chromatic Aberration (TCA)");
         chk_tca.active = it.params.lens_tca;
-        chk_tca.toggled.connect (() => { it.params.lens_tca = chk_tca.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
+        chk_tca.toggled.connect (() => { it.params.lens_tca = chk_tca.active; it.is_edited = true; it.save_sidecar (); rebuild_screen_buf_for_crop_async (); });
         b_lens.append (chk_tca);
 
         var chk_vig = new CheckButton.with_label ("Vignetting Correction");
         chk_vig.active = it.params.lens_vignetting;
-        chk_vig.toggled.connect (() => { it.params.lens_vignetting = chk_vig.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
+        chk_vig.toggled.connect (() => { it.params.lens_vignetting = chk_vig.active; it.is_edited = true; it.save_sidecar (); rebuild_screen_buf_for_crop_async (); });
         b_lens.append (chk_vig);
 
         rev_lens.set_child (b_lens);

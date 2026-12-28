@@ -29,6 +29,7 @@ struct PlImageBuffer {
     int height;
     int roi_x, roi_y, full_w, full_h;
     bool has_baked_geom;
+    bool lens_baked;
     float bake_cx0, bake_cy0, bake_cw, bake_ch;
     float bake_rot, bake_pv, bake_ph;
     int bake_orig_w, bake_orig_h;
@@ -258,6 +259,7 @@ static PlImageBuffer* resize_linear_buffer(PlImageBuffer *src, int max_long_edge
     dst->width = nw;
     dst->height = nh;
     dst->has_baked_geom = src->has_baked_geom;
+    dst->lens_baked = src->lens_baked;
     dst->bake_cx0 = src->bake_cx0; dst->bake_cy0 = src->bake_cy0;
     dst->bake_cw = src->bake_cw; dst->bake_ch = src->bake_ch;
     dst->bake_rot = src->bake_rot; dst->bake_pv = src->bake_pv; dst->bake_ph = src->bake_ph;
@@ -345,6 +347,8 @@ PlImageBuffer* pl_load_image_oriented(const char *path, int max_long_edge, int e
     return pl_load_image_with_params(path, max_long_edge, exif_orientation, NULL, false);
 }
 
+static void apply_lensfun(float *rgba, int w, int h, const PlImageBuffer *meta_src, const PlParams *p);
+
 PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params) {
     if (!src || !src->rgba || !params) return NULL;
     int w = src->width, h = src->height;
@@ -374,12 +378,24 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
     dst->bake_ph = has_geom ? params->persp_h : 0.0f;
     dst->bake_orig_w = w;
     dst->bake_orig_h = h;
+    size_t src_bytes = (size_t)w * (size_t)h * 4 * sizeof(float);
+    float *src_work = src->rgba;
+    float *src_lens_tmp = NULL;
+    if (params->lens_enabled && (params->lens_distortion || params->lens_vignetting || params->lens_tca) && src->camera_model[0] != ' ') {
+        src_lens_tmp = (float*)malloc(src_bytes);
+        if (src_lens_tmp) {
+            memcpy(src_lens_tmp, src->rgba, src_bytes);
+            apply_lensfun(src_lens_tmp, w, h, src, params);
+            src_work = src_lens_tmp;
+            dst->lens_baked = true;
+        }
+    }
     size_t bytes = (size_t)cw * (size_t)ch * 4 * sizeof(float);
     dst->rgba = (float*)malloc(bytes); dst->rgba_orig = (float*)malloc(bytes);
-    if (!dst->rgba || !dst->rgba_orig) { pl_free_image(dst); free(dst); return NULL; }
+    if (!dst->rgba || !dst->rgba_orig) { free(src_lens_tmp); pl_free_image(dst); free(dst); return NULL; }
     if (!has_geom) {
         #pragma omp parallel for schedule(static)
-        for (int y = 0; y < ch; y++) memcpy(dst->rgba + (size_t)y * cw * 4, src->rgba + ((size_t)(cy0 + y) * w + cx0) * 4, (size_t)cw * 4 * sizeof(float));
+        for (int y = 0; y < ch; y++) memcpy(dst->rgba + (size_t)y * cw * 4, src_work + ((size_t)(cy0 + y) * w + cx0) * 4, (size_t)cw * 4 * sizeof(float));
     } else {
         float rad = params->rotate_deg * (float)M_PI / 180.0f, cos_a = cosf(rad), sin_a = sinf(rad);
         float pv = params->persp_v * 0.35f, ph = params->persp_h * 0.35f, asp = (float)w / (float)h;
@@ -397,13 +413,14 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
                 int x0 = clampi((int)floorf(fx), 0, w - 1), y0 = clampi((int)floorf(fy), 0, h - 1);
                 int x1 = (x0 + 1 < w) ? x0 + 1 : x0, y1 = (y0 + 1 < h) ? y0 + 1 : y0;
                 float wx = fx - (float)x0, wy = fy - (float)y0;
-                const float *p00 = src->rgba + ((size_t)y0 * w + x0) * 4, *p10 = src->rgba + ((size_t)y0 * w + x1) * 4;
-                const float *p01 = src->rgba + ((size_t)y1 * w + x0) * 4, *p11 = src->rgba + ((size_t)y1 * w + x1) * 4;
+                const float *p00 = src_work + ((size_t)y0 * w + x0) * 4, *p10 = src_work + ((size_t)y0 * w + x1) * 4;
+                const float *p01 = src_work + ((size_t)y1 * w + x0) * 4, *p11 = src_work + ((size_t)y1 * w + x1) * 4;
                 for (int c = 0; c < 3; c++) dp[c] = (p00[c]*(1.0f-wx) + p10[c]*wx)*(1.0f-wy) + (p01[c]*(1.0f-wx) + p11[c]*wx)*wy;
                 dp[3] = 1.0f;
             }
         }
     }
+    free(src_lens_tmp);
     memcpy(dst->rgba_orig, dst->rgba, bytes);
     return dst;
 }
@@ -622,7 +639,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.86 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.87 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1155,7 +1172,7 @@ static bool run_pixel_pipeline(const PlImageBuffer *src, const PlParams *p, floa
         }
     }
 
-    apply_lensfun(work, w, h, src, p);
+    if (!src->lens_baked) apply_lensfun(work, w, h, src, p);
     return false;
 }
 
@@ -1731,7 +1748,7 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
     float b_ph = bk ? src->bake_ph : (params ? params->persp_h : 0.0f);
     bool has_geom = bk ? (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f)
                        : (params && params->geom_enabled && (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f));
-    if (!has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
+    if (!bk && !has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
         int hw = w / 2, hh = h / 2;
         bool needs_rgb = (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE);
         float *half_rgba = needs_rgb ? (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float)) : NULL;
@@ -2012,6 +2029,7 @@ bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, in
     sub.height = ch;
     sub.roi_x = x0; sub.roi_y = y0; sub.full_w = src->width; sub.full_h = src->height;
     sub.has_baked_geom = src->has_baked_geom;
+    sub.lens_baked = src->lens_baked;
     sub.bake_cx0 = src->bake_cx0; sub.bake_cy0 = src->bake_cy0;
     sub.bake_cw = src->bake_cw; sub.bake_ch = src->bake_ch;
     sub.bake_rot = src->bake_rot; sub.bake_pv = src->bake_pv; sub.bake_ph = src->bake_ph;
