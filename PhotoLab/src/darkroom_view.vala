@@ -1613,14 +1613,17 @@ public class DarkroomView : Box {
         rebuild_module_panels (); in_undo = false; refresh_history_ui ();
         rebuild_screen_buf_for_crop_async ();
     }
+    private void record_undo_before_change (LabItem it, string ctrl_key) {
+        if (in_undo) return;
+        int64 now_us = get_monotonic_time ();
+        bool same_ctrl = (ctrl_key != "" && ctrl_key == last_undo_key && (now_us - last_undo_us) < 4000000);
+        current_slider_key = ctrl_key;
+        if (!same_ctrl) push_undo (it);
+        last_undo_key = ctrl_key;
+        last_undo_us = now_us;
+    }
+
     private void schedule_live_update (LabItem it) {
-        if (!in_undo) {
-            int64 now_us = get_monotonic_time ();
-            bool same_ctrl = (current_slider_key != "" && current_slider_key == last_undo_key && (now_us - last_undo_us) < 4000000);
-            if (!same_ctrl) push_undo (it);
-            last_undo_key = current_slider_key;
-            last_undo_us = now_us;
-        }
         it.is_edited = true;
         if (!updating_ui && preset_drop != null && preset_drop.selected != 0) {
             updating_ui = true;
@@ -2795,6 +2798,7 @@ public class DarkroomView : Box {
             double v = (step >= 5.0) ? (Math.round (scale.get_value () / step) * step) : scale.get_value (); if (Math.fabs (scale.get_value () - v) > 0.01) { scale.set_value (v); return; }
             val_lbl.label = fmt.printf (v);
             if (!updating_ui && current_index >= 0) {
+                record_undo_before_change (items[current_index], current_slider_key);
                 cb (v);
                 schedule_live_update (items[current_index]);
             }
