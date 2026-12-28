@@ -381,7 +381,7 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
     size_t src_bytes = (size_t)w * (size_t)h * 4 * sizeof(float);
     float *src_work = src->rgba;
     float *src_lens_tmp = NULL;
-    if (params->lens_enabled && (params->lens_distortion || params->lens_vignetting || params->lens_tca) && src->camera_model[0] != ' ') {
+    if (0) {
         src_lens_tmp = (float*)malloc(src_bytes);
         if (src_lens_tmp) {
             memcpy(src_lens_tmp, src->rgba, src_bytes);
@@ -645,7 +645,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.93 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.94 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);

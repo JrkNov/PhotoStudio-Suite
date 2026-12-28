@@ -1943,6 +1943,7 @@ public class DarkroomView : Box {
             rx = 0; ry = 0; rw = fw; rh = fh;
         }
         AtomicInt.inc (ref active_full_loads);
+        if (zoomed_in) start_smooth_busy_bar ();
         new Thread<void> ("pl-full-worker", () => {
             uint8[] fbgra = new uint8[rw * rh * 4];
             int fow = 0, foh = 0;
@@ -3754,9 +3755,9 @@ public class DarkroomView : Box {
             canvas.queue_draw ();
         });
         var b_gm = new Box (Orientation.VERTICAL, 6);
-        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; }));
-        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_v = (float) v; }));
-        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_h = (float) v; }));
+        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; schedule_geometry_bake (); }));
+        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_v = (float) v; schedule_geometry_bake (); }));
+        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { if (baked_full_buf != null) invalidate_baked_geometry (true); it.params.geom_enabled = true; it.params.persp_h = (float) v; schedule_geometry_bake (); }));
         rev_gm.set_child (b_gm);
         side_box.append (m_gm);
 
