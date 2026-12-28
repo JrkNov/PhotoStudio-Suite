@@ -30,6 +30,7 @@ public class StyleClipboard : Object {
             dst.params.agx_white_ev = src.params.agx_white_ev;
             dst.params.agx_black_ev = src.params.agx_black_ev;
             dst.params.agx_punch = src.params.agx_punch;
+            dst.params.agx_vignette = src.params.agx_vignette;
             dst.params.agx_mask = include_masks ? src.params.agx_mask : old_m;
         }
         if (mods.length > 3 && mods[3]) {

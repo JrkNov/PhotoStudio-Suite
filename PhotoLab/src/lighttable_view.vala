@@ -218,7 +218,7 @@ public class LighttableView : Box {
             int focus_idx = -1;
             for (int i = 0; i < scan_paths.length; i++) {
                 if (folder_gen != my_gen) return;
-                loaded[i] = new LabItem (scan_paths[i]);
+                gexiv2_mtx.lock (); loaded[i] = new LabItem (scan_paths[i]); gexiv2_mtx.unlock ();
                 if (auto_f != null && scan_paths[i] == auto_f) focus_idx = i;
                 if ((i + 1) % 8 == 0 || i + 1 == scan_paths.length) {
                     int done_n = i + 1;
@@ -275,9 +275,23 @@ public class LighttableView : Box {
         if (sw == null && grid.get_parent () != null) sw = grid.get_parent ().get_parent () as ScrolledWindow;
         double saved_v = (sw != null) ? sw.vadjustment.value : 0.0;
         string? keep_path = focus_path;
+        string keep_base = "";
+        int keep_orig_idx = -1;
         if (keep_path == null) {
             var cur_sel = get_selected_items ();
-            if (cur_sel.length > 0) keep_path = cur_sel[0].file_path;
+            if (cur_sel.length > 0) {
+                keep_path = cur_sel[0].file_path;
+                keep_base = cur_sel[0].base_name;
+            }
+        }
+        if (keep_path != null) {
+            for (int oi = 0; oi < items.length; oi++) {
+                if (items[oi].file_path == keep_path) {
+                    keep_orig_idx = oi;
+                    if (keep_base == "") keep_base = items[oi].base_name;
+                    break;
+                }
+            }
         }
         foreach (var item in items) { item.card_pic = null; item.card_rating = null; }
         grid.unselect_all ();
@@ -352,8 +366,31 @@ public class LighttableView : Box {
         bool focused_keep = false;
         if (keep_path != null) {
             var vis_after = get_filtered_items ();
+            int target_k = -1;
             for (int k = 0; k < vis_after.length; k++) {
-                if (vis_after[k].file_path == keep_path) {
+                if (vis_after[k].file_path == keep_path) { target_k = k; break; }
+            }
+            if (target_k < 0 && keep_base != "") {
+                for (int k = 0; k < vis_after.length; k++) {
+                    if (vis_after[k].base_name == keep_base) { target_k = k; break; }
+                }
+            }
+            if (target_k < 0 && keep_orig_idx >= 0) {
+                int best_next = int.MAX, best_prev = -1, prev_k = -1;
+                for (int k = 0; k < vis_after.length; k++) {
+                    for (int oi = 0; oi < items.length; oi++) {
+                        if (items[oi].file_path == vis_after[k].file_path) {
+                            if (oi > keep_orig_idx && oi < best_next) { best_next = oi; target_k = k; }
+                            if (oi < keep_orig_idx && oi > best_prev) { best_prev = oi; prev_k = k; }
+                            break;
+                        }
+                    }
+                }
+                if (target_k < 0) target_k = prev_k;
+            }
+            if (target_k >= 0) {
+                int k = target_k;
+                if (true) {
                     var sel_child = grid.get_child_at_index (k);
                     if (sel_child != null) {
                         grid.unselect_all ();
@@ -376,7 +413,6 @@ public class LighttableView : Box {
                             return false;
                         });
                     }
-                    break;
                 }
             }
         }

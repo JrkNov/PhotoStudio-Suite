@@ -1879,7 +1879,8 @@ public class DarkroomView : Box {
                         surf.mark_dirty ();
                         rendered_surface = surf;
                         if (!btn_before.active && !crop_overlay_active && !is_dragging_slider) {
-                            sync_item_live_thumb (items[current_index], surf);
+                            if (clean_h != null) { var cs = new Cairo.ImageSurface (Cairo.Format.ARGB32, ow, oh); Memory.copy (cs.get_data (), clean_h, ow * oh * 4); cs.mark_dirty (); sync_item_live_thumb (items[current_index], cs); }
+                            else sync_item_live_thumb (items[current_index], surf);
                         }
                         canvas.queue_draw ();
                         bool allow_bg_full = (zoom_level > 1.05);
@@ -3235,8 +3236,8 @@ public class DarkroomView : Box {
         hz_ring.height_request = 148; hz_ring.hexpand = true;
         hz_ring.tooltip_text = "Drag around the wheel for continuous 360° Hue Center. Scroll wheel for Hue Width.";
         hz_ring.set_draw_func ((area, cr, w, h) => { draw_hue_ring (cr, w, h, m); });
-        var row_c = make_slider_row ("Hue Center", 0.0, 360.0, 1.0, m.hz_center, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_center = (float) v; hz_ring.queue_draw (); sync_m (m); } });
-        var row_w = make_slider_row ("Hue Width", 2.0, 180.0, 1.0, m.hz_width, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_width = (float) v; hz_ring.queue_draw (); sync_m (m); } });
+        var row_c = make_slider_row ("Hue Center", 0.0, 360.0, 1.0, m.hz_center, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_center = (float) v; hz_ring.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } });
+        var row_w = make_slider_row ("Hue Width", 2.0, 180.0, 1.0, m.hz_width, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_width = (float) v; hz_ring.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } });
         var row_f = make_slider_row ("Hue Feather", 0.01, 1.0, 0.02, m.hz_feather, (v) => { if (!updating_ui && current_index >= 0) { m = get_mask_by_id (items[current_index], mod_id); m.hz_feather = (float) v; hz_ring.queue_draw (); sync_m (m); schedule_live_update (items[current_index]); } });
         Scale? sc_c = null; Scale? sc_w = null;
         for (Widget? c = row_c.get_first_child (); c != null; c = c.get_next_sibling ()) { if (c is Scale) sc_c = (Scale) c; }
