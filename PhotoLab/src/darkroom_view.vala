@@ -1641,7 +1641,6 @@ public class DarkroomView : Box {
             return false;
         });
         if (sharp_timer_id != 0) { Source.remove (sharp_timer_id); sharp_timer_id = 0; }
-        if (bake_timer_id != 0) { Source.remove (bake_timer_id); bake_timer_id = 0; }
         if (!zoomed) {
             sharp_timer_id = Timeout.add (220, () => {
                 sharp_timer_id = 0;

@@ -443,6 +443,12 @@ PlImageBuffer* pl_downsample_buffer(const PlImageBuffer *src, int max_long_edge)
     dst->focal_len = src->focal_len; dst->aperture = src->aperture; dst->distance = src->distance;
     dst->width = nw;
     dst->height = nh;
+    dst->has_baked_geom = src->has_baked_geom;
+    dst->lens_baked = src->lens_baked;
+    dst->bake_cx0 = src->bake_cx0; dst->bake_cy0 = src->bake_cy0;
+    dst->bake_cw = src->bake_cw; dst->bake_ch = src->bake_ch;
+    dst->bake_rot = src->bake_rot; dst->bake_pv = src->bake_pv; dst->bake_ph = src->bake_ph;
+    dst->bake_orig_w = src->bake_orig_w; dst->bake_orig_h = src->bake_orig_h;
     dst->rgba = (float*)malloc((size_t)nw * nh * 4 * sizeof(float));
     if (!dst->rgba) { free(dst); return NULL; }
     if (src->rgba_orig) dst->rgba_orig = (float*)malloc((size_t)nw * nh * 4 * sizeof(float));
@@ -639,7 +645,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.88 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.89 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
