@@ -15,9 +15,7 @@ static __thread bool g_frame_resident = false;
 static __thread int g_res_w = 0, g_res_h = 0;
 static char g_cl_name[128] = "CPU (OpenMP)";
 static cl_context g_ctx = NULL;
-static cl_device_id g_dev = NULL;
-static __thread cl_command_queue t_queue = NULL;
-static cl_command_queue get_thread_queue(void) { if (!g_ctx || !g_dev) return NULL; if (!t_queue) { cl_int e = 0; t_queue = clCreateCommandQueue(g_ctx, g_dev, 0, &e); } return t_queue; }
+static cl_command_queue g_queue = NULL;
 static cl_program g_prog = NULL;
 static cl_kernel g_kern_tone = NULL;
 static cl_mem g_vram_img = NULL, g_vram_mask = NULL;
@@ -39,6 +37,7 @@ static const char *CL_KERNEL_SRC =
 "    img[idx] = (float4)(r, g, b, px.w);\n"
 "}\n";
 
+static void pl_cl_prebuild_all(cl_device_id dev);
 static bool pl_cl_init_locked(void) {
     if (g_cl_ready) return true;
     if (g_cl_tried) return false;
@@ -58,10 +57,11 @@ static bool pl_cl_init_locked(void) {
     }
     if (!dev) return false;
     cl_int err = 0; g_ctx = clCreateContext(NULL, 1, &dev, NULL, NULL, &err); if (!g_ctx || err != CL_SUCCESS) return false;
-    g_dev = dev; if (!get_thread_queue()) { clReleaseContext(g_ctx); g_ctx = NULL; return false; }
+    g_queue = clCreateCommandQueue(g_ctx, dev, 0, &err); if (!g_queue || err != CL_SUCCESS) return false;
     const char *srcs[2] = { PL_MATH_SHARED_SRC, CL_KERNEL_SRC }; g_prog = clCreateProgramWithSource(g_ctx, 2, srcs, NULL, &err);
-    if (!g_prog || clBuildProgram(g_prog, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog) clReleaseProgram(g_prog); clReleaseContext(g_ctx); g_prog = NULL; g_ctx = NULL; return false; }
-    g_kern_tone = clCreateKernel(g_prog, "pl_tone_kernel", &err); if (!g_kern_tone || err != CL_SUCCESS) { clReleaseProgram(g_prog); clReleaseContext(g_ctx); g_prog = NULL; g_ctx = NULL; return false; }
+    if (!g_prog || clBuildProgram(g_prog, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog) clReleaseProgram(g_prog); clReleaseCommandQueue(g_queue); clReleaseContext(g_ctx); g_prog = NULL; g_queue = NULL; g_ctx = NULL; return false; }
+    g_kern_tone = clCreateKernel(g_prog, "pl_tone_kernel", &err); if (!g_kern_tone || err != CL_SUCCESS) { clReleaseProgram(g_prog); clReleaseCommandQueue(g_queue); clReleaseContext(g_ctx); g_prog = NULL; g_queue = NULL; g_ctx = NULL; return false; }
+    pl_cl_prebuild_all(dev);
     char dname[110] = {0}; clGetDeviceInfo(dev, CL_DEVICE_NAME, sizeof(dname) - 1, dname, NULL);
     snprintf(g_cl_name, sizeof(g_cl_name), "OpenCL GPU: %s", dname); g_cl_ready = true; return true;
 }
@@ -75,15 +75,15 @@ void pl_cl_release_buffers(void) {
     pthread_mutex_lock(&g_cl_mtx);
     if (g_vram_img) { clReleaseMemObject(g_vram_img); g_vram_img = NULL; g_vram_img_bytes = 0; }
     if (g_vram_mask) { clReleaseMemObject(g_vram_mask); g_vram_mask = NULL; g_vram_mask_bytes = 0; }
-    { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+    { if (g_queue) clFinish(g_queue); pthread_mutex_unlock(&g_cl_mtx); }
 }
 void pl_cl_set_enabled(bool enabled) { g_cl_user_enabled = enabled; }
 const char* pl_cl_device_name(void) { if (!g_cl_user_enabled) return "CPU (OpenMP)"; pl_cl_init(); return g_cl_name; }
 bool pl_cl_is_available(void) { return g_cl_user_enabled && pl_cl_init(); }
 static bool ensure_vram(size_t ib, size_t mb) {
     cl_int err = 0;
-    if (!g_vram_img || g_vram_img_bytes < ib) { if (get_thread_queue()) clFinish(get_thread_queue()); if (g_vram_img) clReleaseMemObject(g_vram_img); g_vram_img = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ib, NULL, &err); if (!g_vram_img || err != CL_SUCCESS) return false; g_vram_img_bytes = ib; }
-    if (!g_vram_mask || g_vram_mask_bytes < mb) { if (get_thread_queue()) clFinish(get_thread_queue()); if (g_vram_mask) clReleaseMemObject(g_vram_mask); g_vram_mask = clCreateBuffer(g_ctx, CL_MEM_READ_ONLY, mb, NULL, &err); if (!g_vram_mask || err != CL_SUCCESS) return false; g_vram_mask_bytes = mb; }
+    if (!g_vram_img || g_vram_img_bytes < ib) { if (g_queue) clFinish(g_queue); if (g_vram_img) clReleaseMemObject(g_vram_img); g_vram_img = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ib, NULL, &err); if (!g_vram_img || err != CL_SUCCESS) return false; g_vram_img_bytes = ib; }
+    if (!g_vram_mask || g_vram_mask_bytes < mb) { if (g_queue) clFinish(g_queue); if (g_vram_mask) clReleaseMemObject(g_vram_mask); g_vram_mask = clCreateBuffer(g_ctx, CL_MEM_READ_ONLY, mb, NULL, &err); if (!g_vram_mask || err != CL_SUCCESS) return false; g_vram_mask_bytes = mb; }
     return true;
 }
 
@@ -91,8 +91,8 @@ bool pl_cl_begin_frame(float *rgba, int w, int h) {
     if (!pl_cl_is_available() || !rgba || w <= 0 || h <= 0) return false;
     size_t ib = (size_t)w * h * 4 * sizeof(float), mb = (size_t)w * h * sizeof(float);
     if (pthread_mutex_trylock(&g_cl_mtx) != 0) return false;
-    if (!ensure_vram(ib, mb) || clEnqueueWriteBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) {
-        { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+    if (!ensure_vram(ib, mb) || clEnqueueWriteBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) {
+        { if (g_queue) clFinish(g_queue); pthread_mutex_unlock(&g_cl_mtx); }
         return false;
     }
     g_frame_resident = true; g_res_w = w; g_res_h = h;
@@ -102,9 +102,9 @@ bool pl_cl_begin_frame(float *rgba, int w, int h) {
 bool pl_cl_end_frame(float *rgba, int w, int h) {
     if (!g_frame_resident) return false;
     size_t ib = (size_t)w * h * 4 * sizeof(float);
-    bool ok = (rgba && w == g_res_w && h == g_res_h && clEnqueueReadBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
+    bool ok = (rgba && w == g_res_w && h == g_res_h && clEnqueueReadBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
     g_frame_resident = false; g_res_w = 0; g_res_h = 0;
-    { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+    { if (g_queue) clFinish(g_queue); pthread_mutex_unlock(&g_cl_mtx); }
     return ok;
 }
 
@@ -114,11 +114,11 @@ bool pl_cl_apply_masked_layer(float *rgba, const float *mask_map, int w, int h, 
     bool res = (g_frame_resident && w == g_res_w && h == g_res_h);
     if (!res) {
         pthread_mutex_lock(&g_cl_mtx);
-        if (!ensure_vram(ib, mb)) { { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
-        if (clEnqueueWriteBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) { { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
+        if (!ensure_vram(ib, mb)) { pthread_mutex_unlock(&g_cl_mtx); return false; }
+        if (clEnqueueWriteBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) { pthread_mutex_unlock(&g_cl_mtx); return false; }
     }
     int hm = (mask_map != NULL) ? 1 : 0;
-    if (hm && clEnqueueWriteBuffer(get_thread_queue(), g_vram_mask, CL_TRUE, 0, mb, mask_map, 0, NULL, NULL) != CL_SUCCESS) { if (!res) { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
+    if (hm && clEnqueueWriteBuffer(g_queue, g_vram_mask, CL_TRUE, 0, mb, mask_map, 0, NULL, NULL) != CL_SUCCESS) { if (!res) pthread_mutex_unlock(&g_cl_mtx); return false; }
     int a = 0;
     clSetKernelArg(g_kern_tone, a++, sizeof(cl_mem), &g_vram_img); clSetKernelArg(g_kern_tone, a++, sizeof(cl_mem), &g_vram_mask);
     clSetKernelArg(g_kern_tone, a++, sizeof(int), &hm); clSetKernelArg(g_kern_tone, a++, sizeof(int), &w); clSetKernelArg(g_kern_tone, a++, sizeof(int), &h);
@@ -126,9 +126,9 @@ bool pl_cl_apply_masked_layer(float *rgba, const float *mask_map, int w, int h, 
     clSetKernelArg(g_kern_tone, a++, sizeof(int), &agx_on); clSetKernelArg(g_kern_tone, a++, sizeof(float), &agx_con); clSetKernelArg(g_kern_tone, a++, sizeof(float), &agx_w_ev); clSetKernelArg(g_kern_tone, a++, sizeof(float), &agx_b_ev); clSetKernelArg(g_kern_tone, a++, sizeof(float), &agx_punch); clSetKernelArg(g_kern_tone, a++, sizeof(float), &agx_sh);
     clSetKernelArg(g_kern_tone, a++, sizeof(int), &cb_on); clSetKernelArg(g_kern_tone, a++, sizeof(float), &cb_vib); clSetKernelArg(g_kern_tone, a++, sizeof(float), &cb_sat); clSetKernelArg(g_kern_tone, a++, sizeof(float), &cb_sh_w); clSetKernelArg(g_kern_tone, a++, sizeof(float), &cb_hi_w);
     size_t gs[2] = { (size_t)w, (size_t)h };
-    bool ok = (clEnqueueNDRangeKernel(get_thread_queue(), g_kern_tone, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
-    if (ok && !res) ok = (clEnqueueReadBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
-    if (!res) { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+    bool ok = (clEnqueueNDRangeKernel(g_queue, g_kern_tone, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
+    if (ok && !res) ok = (clEnqueueReadBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
+    if (!res) pthread_mutex_unlock(&g_cl_mtx);
     return ok;
 }
 bool pl_cl_run_tone_pipeline(float *rgba, int w, int h, const PlParams *p) {
@@ -235,7 +235,7 @@ static bool ensure_spatial_cl(size_t ib, size_t mb) {
     if (!pl_cl_is_available() || !ensure_vram(ib, mb)) return false;
     cl_int err = 0;
     if (!g_prog_sp) {
-        cl_device_id dev = NULL; dev = g_dev;
+        cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
         g_prog_sp = clCreateProgramWithSource(g_ctx, 1, &CL_SPATIAL_SRC, NULL, &err);
         if (!g_prog_sp || clBuildProgram(g_prog_sp, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog_sp) { clReleaseProgram(g_prog_sp); g_prog_sp = NULL; } return false; }
         g_k_bh = clCreateKernel(g_prog_sp, "pl_blur_h", &err);
@@ -244,7 +244,7 @@ static bool ensure_spatial_cl(size_t ib, size_t mb) {
         if (!g_k_bh || !g_k_bv || !g_k_sp) return false;
     }
     if (!g_vram_tmp || g_vram_sp_bytes < ib) {
-        if (get_thread_queue()) clFinish(get_thread_queue());
+        if (g_queue) clFinish(g_queue);
         if (g_vram_tmp) clReleaseMemObject(g_vram_tmp);
         if (g_vram_blur) clReleaseMemObject(g_vram_blur);
         g_vram_tmp = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ib, NULL, &err);
@@ -261,24 +261,24 @@ bool pl_cl_run_spatial_filter(float *rgba, const float *mask_map, int w, int h, 
     bool res = (g_frame_resident && w == g_res_w && h == g_res_h);
     if (!res) {
         pthread_mutex_lock(&g_cl_mtx);
-        if (!ensure_spatial_cl(ib, mb)) { { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
-        if (clEnqueueWriteBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) { { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
+        if (!ensure_spatial_cl(ib, mb)) { pthread_mutex_unlock(&g_cl_mtx); return false; }
+        if (clEnqueueWriteBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) { pthread_mutex_unlock(&g_cl_mtx); return false; }
     } else if (!ensure_spatial_cl(ib, mb)) { return false; }
     int hm = (mask_map != NULL) ? 1 : 0;
-    if (hm && clEnqueueWriteBuffer(get_thread_queue(), g_vram_mask, CL_TRUE, 0, mb, mask_map, 0, NULL, NULL) != CL_SUCCESS) { if (!res) { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
-    if (mode == 3) { clEnqueueCopyBuffer(get_thread_queue(), g_vram_img, g_vram_blur, 0, 0, ib, 0, NULL, NULL); } else {
+    if (hm && clEnqueueWriteBuffer(g_queue, g_vram_mask, CL_TRUE, 0, mb, mask_map, 0, NULL, NULL) != CL_SUCCESS) { if (!res) pthread_mutex_unlock(&g_cl_mtx); return false; }
+    if (mode == 3) { clEnqueueCopyBuffer(g_queue, g_vram_img, g_vram_blur, 0, 0, ib, 0, NULL, NULL); } else {
     clSetKernelArg(g_k_bh, 0, sizeof(cl_mem), &g_vram_img); clSetKernelArg(g_k_bh, 1, sizeof(cl_mem), &g_vram_tmp);
     clSetKernelArg(g_k_bh, 2, sizeof(int), &w); clSetKernelArg(g_k_bh, 3, sizeof(int), &h); clSetKernelArg(g_k_bh, 4, sizeof(int), &rad);
-    size_t gh = (size_t)h; if (clEnqueueNDRangeKernel(get_thread_queue(), g_k_bh, 1, NULL, &gh, NULL, 0, NULL, NULL) != CL_SUCCESS) { if (!res) { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
+    size_t gh = (size_t)h; if (clEnqueueNDRangeKernel(g_queue, g_k_bh, 1, NULL, &gh, NULL, 0, NULL, NULL) != CL_SUCCESS) { if (!res) pthread_mutex_unlock(&g_cl_mtx); return false; }
     clSetKernelArg(g_k_bv, 0, sizeof(cl_mem), &g_vram_tmp); clSetKernelArg(g_k_bv, 1, sizeof(cl_mem), &g_vram_blur);
     clSetKernelArg(g_k_bv, 2, sizeof(int), &w); clSetKernelArg(g_k_bv, 3, sizeof(int), &h); clSetKernelArg(g_k_bv, 4, sizeof(int), &rad);
-    size_t gw = (size_t)w; if (clEnqueueNDRangeKernel(get_thread_queue(), g_k_bv, 1, NULL, &gw, NULL, 0, NULL, NULL) != CL_SUCCESS) { if (!res) { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
+    size_t gw = (size_t)w; if (clEnqueueNDRangeKernel(g_queue, g_k_bv, 1, NULL, &gw, NULL, 0, NULL, NULL) != CL_SUCCESS) { if (!res) pthread_mutex_unlock(&g_cl_mtx); return false; }
     if (mode == 2) {
         int r2 = (rad / 2 > 1) ? (rad / 2) : 1;
         clSetKernelArg(g_k_bh, 0, sizeof(cl_mem), &g_vram_blur); clSetKernelArg(g_k_bh, 1, sizeof(cl_mem), &g_vram_tmp); clSetKernelArg(g_k_bh, 4, sizeof(int), &r2);
-        clEnqueueNDRangeKernel(get_thread_queue(), g_k_bh, 1, NULL, &gh, NULL, 0, NULL, NULL);
+        clEnqueueNDRangeKernel(g_queue, g_k_bh, 1, NULL, &gh, NULL, 0, NULL, NULL);
         clSetKernelArg(g_k_bv, 0, sizeof(cl_mem), &g_vram_tmp); clSetKernelArg(g_k_bv, 1, sizeof(cl_mem), &g_vram_blur); clSetKernelArg(g_k_bv, 4, sizeof(int), &r2);
-        clEnqueueNDRangeKernel(get_thread_queue(), g_k_bv, 1, NULL, &gw, NULL, 0, NULL, NULL);
+        clEnqueueNDRangeKernel(g_queue, g_k_bv, 1, NULL, &gw, NULL, 0, NULL, NULL);
     }
     }
     int a = 0;
@@ -286,9 +286,9 @@ bool pl_cl_run_spatial_filter(float *rgba, const float *mask_map, int w, int h, 
     clSetKernelArg(g_k_sp, a++, sizeof(int), &hm); clSetKernelArg(g_k_sp, a++, sizeof(int), &w); clSetKernelArg(g_k_sp, a++, sizeof(int), &h);
     clSetKernelArg(g_k_sp, a++, sizeof(int), &mode); clSetKernelArg(g_k_sp, a++, sizeof(float), &p1); clSetKernelArg(g_k_sp, a++, sizeof(float), &p2); clSetKernelArg(g_k_sp, a++, sizeof(float), &p3);
     size_t gs[2] = { (size_t)w, (size_t)h };
-    bool ok = (clEnqueueNDRangeKernel(get_thread_queue(), g_k_sp, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
-    if (ok && !res) ok = (clEnqueueReadBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
-    if (!res) { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+    bool ok = (clEnqueueNDRangeKernel(g_queue, g_k_sp, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
+    if (ok && !res) ok = (clEnqueueReadBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
+    if (!res) pthread_mutex_unlock(&g_cl_mtx);
     return ok;
 }
 
@@ -366,7 +366,7 @@ static bool ensure_wavelet_cl(size_t ib, size_t mb) {
     if (!pl_cl_is_available()) return false;
     cl_int err;
     if (!g_prog_wv) {
-        cl_device_id dev = NULL; clGetCommandQueueInfo(get_thread_queue(), CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
+        cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
         g_prog_wv = clCreateProgramWithSource(g_ctx, 1, &CL_WAVELET_SRC, NULL, &err);
         if (!g_prog_wv || clBuildProgram(g_prog_wv, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog_wv) { clReleaseProgram(g_prog_wv); g_prog_wv = NULL; } return false; }
         g_k_wv_fwd = clCreateKernel(g_prog_wv, "pl_wv_fwd", &err); g_k_wv_h = clCreateKernel(g_prog_wv, "pl_wv_h", &err);
@@ -388,31 +388,31 @@ bool pl_cl_run_wavelet_denoise(float *rgba, const float *mask_map, int w, int h,
     int n = w * h, hm = (mask_map != NULL) ? 1 : 0, steps[6] = { 1, 2, 4, 8, 16, 32 };
     size_t ib = (size_t)n * 4 * sizeof(float), mb = (size_t)n * sizeof(float), gn = (size_t)n, gs[2] = { (size_t)w, (size_t)h };
     pthread_mutex_lock(&g_cl_mtx);
-    if (!ensure_wavelet_cl(ib, mb)) { { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx); return false; }
-    clEnqueueWriteBuffer(get_thread_queue(), g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL);
-    if (hm) clEnqueueWriteBuffer(get_thread_queue(), g_vram_mask, CL_TRUE, 0, mb, mask_map, 0, NULL, NULL);
+    if (!ensure_wavelet_cl(ib, mb)) { pthread_mutex_unlock(&g_cl_mtx); return false; }
+    clEnqueueWriteBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL);
+    if (hm) clEnqueueWriteBuffer(g_queue, g_vram_mask, CL_TRUE, 0, mb, mask_map, 0, NULL, NULL);
     clSetKernelArg(g_k_wv_fwd, 0, sizeof(cl_mem), &g_vram_img); clSetKernelArg(g_k_wv_fwd, 1, sizeof(cl_mem), &g_vram_wv_a);
     clSetKernelArg(g_k_wv_fwd, 2, sizeof(cl_mem), &g_vram_wv_acc); clSetKernelArg(g_k_wv_fwd, 3, sizeof(int), &n);
-    clEnqueueNDRangeKernel(get_thread_queue(), g_k_wv_fwd, 1, NULL, &gn, NULL, 0, NULL, NULL);
+    clEnqueueNDRangeKernel(g_queue, g_k_wv_fwd, 1, NULL, &gn, NULL, 0, NULL, NULL);
     int max_st = (w < h ? w : h) / 2;
     for (int lvl = 0; lvl < 3; lvl++) {
         int st = steps[lvl];
         if (st > max_st && lvl >= 2) break;
         clSetKernelArg(g_k_wv_h, 0, sizeof(cl_mem), &g_vram_wv_a); clSetKernelArg(g_k_wv_h, 1, sizeof(cl_mem), &g_vram_wv_b);
         clSetKernelArg(g_k_wv_h, 2, sizeof(int), &w); clSetKernelArg(g_k_wv_h, 3, sizeof(int), &h); clSetKernelArg(g_k_wv_h, 4, sizeof(int), &st);
-        clEnqueueNDRangeKernel(get_thread_queue(), g_k_wv_h, 2, NULL, gs, NULL, 0, NULL, NULL);
+        clEnqueueNDRangeKernel(g_queue, g_k_wv_h, 2, NULL, gs, NULL, 0, NULL, NULL);
         int a = 0;
         clSetKernelArg(g_k_wv_v, a++, sizeof(cl_mem), &g_vram_wv_a); clSetKernelArg(g_k_wv_v, a++, sizeof(cl_mem), &g_vram_wv_b);
         clSetKernelArg(g_k_wv_v, a++, sizeof(cl_mem), &g_vram_wv_a); clSetKernelArg(g_k_wv_v, a++, sizeof(cl_mem), &g_vram_wv_acc);
         clSetKernelArg(g_k_wv_v, a++, sizeof(int), &w); clSetKernelArg(g_k_wv_v, a++, sizeof(int), &h); clSetKernelArg(g_k_wv_v, a++, sizeof(int), &st);
         clSetKernelArg(g_k_wv_v, a++, sizeof(int), &lvl); clSetKernelArg(g_k_wv_v, a++, sizeof(float), &luma); clSetKernelArg(g_k_wv_v, a++, sizeof(float), &chroma); clSetKernelArg(g_k_wv_v, a++, sizeof(float), &blotches);
-        clEnqueueNDRangeKernel(get_thread_queue(), g_k_wv_v, 2, NULL, gs, NULL, 0, NULL, NULL);
+        clEnqueueNDRangeKernel(g_queue, g_k_wv_v, 2, NULL, gs, NULL, 0, NULL, NULL);
     }
     int b = 0;
     clSetKernelArg(g_k_wv_inv, b++, sizeof(cl_mem), &g_vram_img); clSetKernelArg(g_k_wv_inv, b++, sizeof(cl_mem), &g_vram_wv_a);
     clSetKernelArg(g_k_wv_inv, b++, sizeof(cl_mem), &g_vram_wv_acc); clSetKernelArg(g_k_wv_inv, b++, sizeof(cl_mem), &g_vram_mask);
     clSetKernelArg(g_k_wv_inv, b++, sizeof(int), &hm); clSetKernelArg(g_k_wv_inv, b++, sizeof(int), &n); clSetKernelArg(g_k_wv_inv, b++, sizeof(float), &blotches);
-    bool ok = (clEnqueueNDRangeKernel(get_thread_queue(), g_k_wv_inv, 1, NULL, &gn, NULL, 0, NULL, NULL) == CL_SUCCESS);
+    bool ok = (clEnqueueNDRangeKernel(g_queue, g_k_wv_inv, 1, NULL, &gn, NULL, 0, NULL, NULL) == CL_SUCCESS);
     if (ok) {
         int p_arg = 0;
         clSetKernelArg(g_k_wv_post, p_arg++, sizeof(cl_mem), &g_vram_img);
@@ -424,10 +424,10 @@ bool pl_cl_run_wavelet_denoise(float *rgba, const float *mask_map, int w, int h,
         clSetKernelArg(g_k_wv_post, p_arg++, sizeof(float), &luma);
         clSetKernelArg(g_k_wv_post, p_arg++, sizeof(float), &chroma);
         clSetKernelArg(g_k_wv_post, p_arg++, sizeof(float), &blotches);
-        ok = (clEnqueueNDRangeKernel(get_thread_queue(), g_k_wv_post, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
+        ok = (clEnqueueNDRangeKernel(g_queue, g_k_wv_post, 2, NULL, gs, NULL, 0, NULL, NULL) == CL_SUCCESS);
     }
-    if (ok) ok = (clEnqueueReadBuffer(get_thread_queue(), g_vram_wv_a, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
-    { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+    if (ok) ok = (clEnqueueReadBuffer(g_queue, g_vram_wv_a, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) == CL_SUCCESS);
+    { if (g_queue) clFinish(g_queue); pthread_mutex_unlock(&g_cl_mtx); }
     return ok;
 }
 
@@ -468,7 +468,7 @@ bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch
     if (!g_frame_resident || w != g_res_w || h != g_res_h || !out_bgra || dw <= 0 || dh <= 0) return false;
     cl_int err = 0;
     if (!g_prog_bgra) {
-        cl_device_id dev = NULL; clGetCommandQueueInfo(get_thread_queue(), CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
+        cl_device_id dev = NULL; clGetCommandQueueInfo(g_queue, CL_QUEUE_DEVICE, sizeof(dev), &dev, NULL);
         g_prog_bgra = clCreateProgramWithSource(g_ctx, 1, &CL_BGRA_SRC, NULL, &err);
         if (!g_prog_bgra || clBuildProgram(g_prog_bgra, 1, &dev, NULL, NULL, NULL) != CL_SUCCESS) { if (g_prog_bgra) { clReleaseProgram(g_prog_bgra); g_prog_bgra = NULL; } return false; }
         g_k_bgra = clCreateKernel(g_prog_bgra, "pl_srgb_bgra_kernel", &err);
@@ -476,7 +476,7 @@ bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch
     }
     size_t ob = (size_t)dw * (size_t)dh * 4;
     if (!g_vram_bgra || g_vram_bgra_bytes < ob) {
-        if (get_thread_queue()) clFinish(get_thread_queue());
+        if (g_queue) clFinish(g_queue);
         if (g_vram_bgra) clReleaseMemObject(g_vram_bgra);
         g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_WRITE_ONLY, ob, NULL, &err);
         if (!g_vram_bgra) return false;
@@ -490,11 +490,11 @@ bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch
     clSetKernelArg(g_k_bgra, a++, sizeof(float), &cw); clSetKernelArg(g_k_bgra, a++, sizeof(float), &ch);
     clSetKernelArg(g_k_bgra, a++, sizeof(int), &dw); clSetKernelArg(g_k_bgra, a++, sizeof(int), &dh);
     size_t gs[2] = { (size_t)dw, (size_t)dh };
-    if (clEnqueueNDRangeKernel(get_thread_queue(), g_k_bgra, 2, NULL, gs, NULL, 0, NULL, NULL) != CL_SUCCESS) return false;
-    bool ok = (clEnqueueReadBuffer(get_thread_queue(), g_vram_bgra, CL_TRUE, 0, ob, out_bgra, 0, NULL, NULL) == CL_SUCCESS);
+    if (clEnqueueNDRangeKernel(g_queue, g_k_bgra, 2, NULL, gs, NULL, 0, NULL, NULL) != CL_SUCCESS) return false;
+    bool ok = (clEnqueueReadBuffer(g_queue, g_vram_bgra, CL_TRUE, 0, ob, out_bgra, 0, NULL, NULL) == CL_SUCCESS);
     if (ok) {
         g_frame_resident = false; g_res_w = 0; g_res_h = 0;
-        { cl_command_queue qf = get_thread_queue(); if (qf) clFinish(qf); } pthread_mutex_unlock(&g_cl_mtx);
+        { if (g_queue) clFinish(g_queue); pthread_mutex_unlock(&g_cl_mtx); }
     }
     return ok;
 }
@@ -522,6 +522,17 @@ static void pl_cl_cleanup_all(void) {
     if (g_prog_sp) clReleaseProgram(g_prog_sp);
     if (g_kern_tone) clReleaseKernel(g_kern_tone);
     if (g_prog) clReleaseProgram(g_prog);
-    if (t_queue) { clFinish(t_queue); clReleaseCommandQueue(t_queue); t_queue = NULL; }
+    if (g_queue) clReleaseCommandQueue(g_queue);
     if (g_ctx) clReleaseContext(g_ctx);
+}
+
+static void pl_cl_prebuild_all(cl_device_id dev) {
+    ensure_spatial_cl(16, 16);
+    ensure_wavelet_cl(16, 16);
+    cl_int err = 0;
+    if (!g_prog_bgra) {
+        g_prog_bgra = clCreateProgramWithSource(g_ctx, 1, &CL_BGRA_SRC, NULL, &err);
+        if (g_prog_bgra && clBuildProgram(g_prog_bgra, 1, &dev, NULL, NULL, NULL) == CL_SUCCESS)
+            g_k_bgra = clCreateKernel(g_prog_bgra, "pl_srgb_bgra_kernel", &err);
+    }
 }
