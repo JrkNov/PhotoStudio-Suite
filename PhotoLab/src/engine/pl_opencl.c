@@ -80,15 +80,15 @@ const char* pl_cl_device_name(void) { if (!g_cl_user_enabled) return "CPU (OpenM
 bool pl_cl_is_available(void) { return g_cl_user_enabled && pl_cl_init(); }
 static bool ensure_vram(size_t ib, size_t mb) {
     cl_int err = 0;
-    if (!g_vram_img || g_vram_img_bytes < ib) { if (g_vram_img) clReleaseMemObject(g_vram_img); g_vram_img = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ib, NULL, &err); if (!g_vram_img || err != CL_SUCCESS) return false; g_vram_img_bytes = ib; }
-    if (!g_vram_mask || g_vram_mask_bytes < mb) { if (g_vram_mask) clReleaseMemObject(g_vram_mask); g_vram_mask = clCreateBuffer(g_ctx, CL_MEM_READ_ONLY, mb, NULL, &err); if (!g_vram_mask || err != CL_SUCCESS) return false; g_vram_mask_bytes = mb; }
+    if (!g_vram_img || g_vram_img_bytes < ib) { if (g_queue) clFinish(g_queue); if (g_vram_img) clReleaseMemObject(g_vram_img); g_vram_img = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ib, NULL, &err); if (!g_vram_img || err != CL_SUCCESS) return false; g_vram_img_bytes = ib; }
+    if (!g_vram_mask || g_vram_mask_bytes < mb) { if (g_queue) clFinish(g_queue); if (g_vram_mask) clReleaseMemObject(g_vram_mask); g_vram_mask = clCreateBuffer(g_ctx, CL_MEM_READ_ONLY, mb, NULL, &err); if (!g_vram_mask || err != CL_SUCCESS) return false; g_vram_mask_bytes = mb; }
     return true;
 }
 
 bool pl_cl_begin_frame(float *rgba, int w, int h) {
     if (!pl_cl_is_available() || !rgba || w <= 0 || h <= 0) return false;
     size_t ib = (size_t)w * h * 4 * sizeof(float), mb = (size_t)w * h * sizeof(float);
-    pthread_mutex_lock(&g_cl_mtx);
+    if (pthread_mutex_trylock(&g_cl_mtx) != 0) return false;
     if (!ensure_vram(ib, mb) || clEnqueueWriteBuffer(g_queue, g_vram_img, CL_TRUE, 0, ib, rgba, 0, NULL, NULL) != CL_SUCCESS) {
         pthread_mutex_unlock(&g_cl_mtx);
         return false;
@@ -242,6 +242,7 @@ static bool ensure_spatial_cl(size_t ib, size_t mb) {
         if (!g_k_bh || !g_k_bv || !g_k_sp) return false;
     }
     if (!g_vram_tmp || g_vram_sp_bytes < ib) {
+        if (g_queue) clFinish(g_queue);
         if (g_vram_tmp) clReleaseMemObject(g_vram_tmp);
         if (g_vram_blur) clReleaseMemObject(g_vram_blur);
         g_vram_tmp = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ib, NULL, &err);
@@ -473,6 +474,7 @@ bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch
     }
     size_t ob = (size_t)dw * (size_t)dh * 4;
     if (!g_vram_bgra || g_vram_bgra_bytes < ob) {
+        if (g_queue) clFinish(g_queue);
         if (g_vram_bgra) clReleaseMemObject(g_vram_bgra);
         g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_WRITE_ONLY, ob, NULL, &err);
         if (!g_vram_bgra) return false;
