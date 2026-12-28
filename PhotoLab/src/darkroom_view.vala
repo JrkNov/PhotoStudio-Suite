@@ -863,7 +863,7 @@ public class DarkroomView : Box {
                 }
                 Idle.add (() => {
                     ai_worker_running = false;
-                    if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                    if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                     if (gn != load_gen || fb == null) {
                         if (ai_worker_pending) {
                             ai_worker_pending = false;
@@ -1092,7 +1092,7 @@ public class DarkroomView : Box {
                         AtomicInt.dec_and_test (ref active_full_loads);
                         uint ai_g_snap = ai_reload_gen;
                         Idle.add (() => {
-                            if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                            if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                             if (my_gen != load_gen || ai_g_snap != ai_reload_gen) { fb = null; return false; }
                             bool busy_fl = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                             if (full_buf != null) { if (busy_fl) retired_bufs += (owned) full_buf; else full_buf = null; }
@@ -1100,10 +1100,17 @@ public class DarkroomView : Box {
                             full_buf = (owned) fb;
                             hq_buf = (owned) hqb;
                             if (full_buf != null) {
+                                int fw_cur = full_buf.get_width ();
+                                int fh_cur = full_buf.get_height ();
+                                int long_cur = int.max (fw_cur, fh_cur);
                                 double min_c = (load_p.crop_enabled && darkroom_preview_mode != 4) ? double.max (0.15, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
-                                int req_sc = (int) ((double) get_effective_preview_edge () / min_c).clamp (get_effective_preview_edge (), full_buf.get_width ());
+                                int max_sc = int.max (get_effective_preview_edge (), long_cur - 1);
+                                int req_sc = (int) ((double) get_effective_preview_edge () / min_c).clamp (get_effective_preview_edge (), max_sc);
                                 var hq_sc = full_buf.downsample (req_sc);
-                                if (hq_sc != null) screen_buf = (owned) hq_sc;
+                                if (hq_sc != null) {
+                                    if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
+                                    screen_buf = (owned) hq_sc;
+                                }
                             }
                             if (hq_buf != null) proxy_buf = hq_buf;
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
@@ -1298,7 +1305,7 @@ public class DarkroomView : Box {
                 var fb = PhotoLabEngine.ImageBuffer.load_with_params (pthz, 0, eoz, ref lpz, false);
                 AtomicInt.dec_and_test (ref active_full_loads);
                 Idle.add (() => {
-                    if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                    if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                     if (gnz == load_gen && fb != null) {
                         bool busy_od = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                         if (full_buf != null) { if (busy_od) retired_bufs += (owned) full_buf; else full_buf = null; }
@@ -1715,7 +1722,7 @@ public class DarkroomView : Box {
                 }
                 Idle.add (() => {
                     preview_worker_busy = false;
-                    if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                    if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                     if (ok && ow > 0 && oh > 0 && pgen == preview_render_gen) {
                         roi_active = false; roi_x = 0; roi_y = 0; roi_surface = null;
                         update_histogram_from_bgra (w_bgra, ow * oh);
@@ -1803,7 +1810,7 @@ public class DarkroomView : Box {
             }
             Idle.add (() => {
                 full_worker_busy = false;
-                if (!full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
+                if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                 if (ok_f && gen == bg_render_gen && current_index >= 0 && current_index < items.length) {
                     var fsurf = new Cairo.ImageSurface (Cairo.Format.ARGB32, fow, foh);
                     Memory.copy (fsurf.get_data (), fbgra, fow * foh * 4);
