@@ -41,6 +41,7 @@ struct PlImageBuffer {
     bool has_cache;
 };
 
+static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 static inline float clampf(float v, float lo, float hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -274,6 +275,53 @@ PlImageBuffer* pl_load_image_with_params(const char *path, int max_long_edge, in
 
 PlImageBuffer* pl_load_image_oriented(const char *path, int max_long_edge, int exif_orientation) {
     return pl_load_image_with_params(path, max_long_edge, exif_orientation, NULL, false);
+}
+
+PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params) {
+    if (!src || !src->rgba || !params) return NULL;
+    int w = src->width, h = src->height;
+    int cx0 = params->crop_enabled ? clampi((int)floorf(params->crop_x * w), 0, w - 2) : 0;
+    int cy0 = params->crop_enabled ? clampi((int)floorf(params->crop_y * h), 0, h - 2) : 0;
+    int cw  = params->crop_enabled ? clampi((int)roundf(params->crop_w * w), 2, w - cx0) : w;
+    int ch  = params->crop_enabled ? clampi((int)roundf(params->crop_h * h), 2, h - cy0) : h;
+    bool has_geom = params->geom_enabled && (fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f);
+    if (!params->crop_enabled && !has_geom) return NULL;
+    PlImageBuffer *dst = (PlImageBuffer*)calloc(1, sizeof(PlImageBuffer));
+    if (!dst) return NULL;
+    pthread_mutex_init(&dst->cache_mtx, NULL);
+    dst->width = cw; dst->height = ch;
+    size_t bytes = (size_t)cw * (size_t)ch * 4 * sizeof(float);
+    dst->rgba = (float*)malloc(bytes); dst->rgba_orig = (float*)malloc(bytes);
+    if (!dst->rgba || !dst->rgba_orig) { pl_free_image(dst); free(dst); return NULL; }
+    if (!has_geom) {
+        #pragma omp parallel for schedule(static)
+        for (int y = 0; y < ch; y++) memcpy(dst->rgba + (size_t)y * cw * 4, src->rgba + ((size_t)(cy0 + y) * w + cx0) * 4, (size_t)cw * 4 * sizeof(float));
+    } else {
+        float rad = params->rotate_deg * (float)M_PI / 180.0f, cos_a = cosf(rad), sin_a = sinf(rad);
+        float pv = params->persp_v * 0.35f, ph = params->persp_h * 0.35f, asp = (float)w / (float)h;
+        float auto_zoom = fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f));
+        #pragma omp parallel for collapse(2) schedule(static)
+        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+            float nx = ((float)(cx0 + x) + 0.5f) / (float)w, ny = ((float)(cy0 + y) + 0.5f) / (float)h;
+            float dx = (nx - 0.5f) / auto_zoom, dy = (ny - 0.5f) / auto_zoom;
+            float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx); dx /= denom; dy /= denom;
+            float rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)h / (float)w)), ry = 0.5f + (dx * sin_a * ((float)w / (float)h) + dy * cos_a);
+            float *dp = dst->rgba + ((size_t)y * cw + x) * 4;
+            if (rx < 0.0f || rx >= 1.0f || ry < 0.0f || ry >= 1.0f) { dp[0] = dp[1] = dp[2] = 0.0f; dp[3] = 1.0f; }
+            else {
+                float fx = rx * (float)(w - 1), fy = ry * (float)(h - 1);
+                int x0 = clampi((int)floorf(fx), 0, w - 1), y0 = clampi((int)floorf(fy), 0, h - 1);
+                int x1 = (x0 + 1 < w) ? x0 + 1 : x0, y1 = (y0 + 1 < h) ? y0 + 1 : y0;
+                float wx = fx - (float)x0, wy = fy - (float)y0;
+                const float *p00 = src->rgba + ((size_t)y0 * w + x0) * 4, *p10 = src->rgba + ((size_t)y0 * w + x1) * 4;
+                const float *p01 = src->rgba + ((size_t)y1 * w + x0) * 4, *p11 = src->rgba + ((size_t)y1 * w + x1) * 4;
+                for (int c = 0; c < 3; c++) dp[c] = (p00[c]*(1.0f-wx) + p10[c]*wx)*(1.0f-wy) + (p01[c]*(1.0f-wx) + p11[c]*wx)*wy;
+                dp[3] = 1.0f;
+            }
+        }
+    }
+    memcpy(dst->rgba_orig, dst->rgba, bytes);
+    return dst;
 }
 
 PlImageBuffer* pl_downsample_buffer(const PlImageBuffer *src, int max_long_edge) {
@@ -953,7 +1001,6 @@ static void guided_filter_1ch(const float *I, const float *p, float *q,
     for (size_t i = 0; i < n; i++) q[i] = buf1[i] * I[i] + buf2[i];
 }
 
-static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 static bool run_pixel_pipeline(const PlImageBuffer *src, const PlParams *p, float *work, bool use_cache) {
     PlImageBuffer *msrc = (PlImageBuffer*)src;

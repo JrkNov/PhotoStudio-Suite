@@ -149,6 +149,7 @@ void pl_engine_set_gpu_enabled(bool enabled);
 PlImageBuffer* pl_load_image(const char *path, int max_long_edge);
 PlImageBuffer* pl_load_image_oriented(const char *path, int max_long_edge, int exif_orientation);
 PlImageBuffer* pl_load_image_with_params(const char *path, int max_long_edge, int exif_orientation, const PlParams *params, bool is_export);
+PlImageBuffer* pl_bake_geometry(const PlImageBuffer *src, const PlParams *params);
 PlImageBuffer* pl_downsample_buffer(const PlImageBuffer *src, int max_long_edge);
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h);
 void pl_adopt_orig_buffer(PlImageBuffer *dst, PlImageBuffer *src);

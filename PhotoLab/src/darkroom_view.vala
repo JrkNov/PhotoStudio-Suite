@@ -50,6 +50,8 @@ public class DarkroomView : Box {
     private LabItem[] items = {};
     private int current_index = -1;
     private PhotoLabEngine.ImageBuffer? full_buf = null;
+    private PhotoLabEngine.ImageBuffer? baked_full_buf = null;
+    private uint baked_gen = 0;
     private PhotoLabEngine.ImageBuffer? hq_buf = null;
     private uint load_gen = 0;
     private PhotoLabEngine.ImageBuffer[] retired_bufs = {};
@@ -646,6 +648,7 @@ public class DarkroomView : Box {
         if (full_timer_id != 0) { Source.remove (full_timer_id); full_timer_id = 0; }
         bool any_w = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
         if (full_buf != null) { if (any_w) retired_bufs += (owned) full_buf; else full_buf = null; }
+        if (baked_full_buf != null) { if (any_w) retired_bufs += (owned) baked_full_buf; else baked_full_buf = null; }
         if (hq_buf != null) { if (any_w) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w) retired_bufs += (owned) screen_buf; else screen_buf = null; }
         proxy_buf = null;
@@ -667,6 +670,7 @@ public class DarkroomView : Box {
         current_index = -1;
         bool any_w2 = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
         if (full_buf != null) { if (any_w2) retired_bufs += (owned) full_buf; else full_buf = null; }
+        if (baked_full_buf != null) { if (any_w2) retired_bufs += (owned) baked_full_buf; else baked_full_buf = null; }
         if (hq_buf != null) { if (any_w2) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w2) retired_bufs += (owned) screen_buf; else screen_buf = null; }
         proxy_buf = null;
@@ -983,7 +987,7 @@ public class DarkroomView : Box {
         crop_aspect = (base_ar0 > 0.01) ? (crop_flipped ? (1.0 / base_ar0) : base_ar0) : 0.0;
         if (preset_drop != null) {
             updating_ui = true;
-            preset_drop.selected = 0;
+            preset_drop.selected = (!it.is_edited && it.is_raw) ? 1 : 0;
             if (btn_del_preset != null) btn_del_preset.sensitive = false;
             updating_ui = false;
         }
@@ -1021,6 +1025,7 @@ public class DarkroomView : Box {
         before_surface = null;
         bool any_w3 = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
         if (full_buf != null) { if (any_w3) retired_bufs += (owned) full_buf; else full_buf = null; }
+        if (baked_full_buf != null) { if (any_w3) retired_bufs += (owned) baked_full_buf; else baked_full_buf = null; }
         if (hq_buf != null) { if (any_w3) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w3) retired_bufs += (owned) screen_buf; else screen_buf = null; }
         proxy_buf = null;
@@ -1101,9 +1106,13 @@ public class DarkroomView : Box {
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();
                             if (full_buf != null) {
-                                proxy_buf = (zoom_level > 1.05 || screen_buf == null) ? full_buf : screen_buf;
-                                rerender_preview ();
-                                if (zoom_level <= 1.02 && btn_zoom != null) btn_zoom.label = get_fit_zoom_label ();
+                                bool hg_init = (load_p.geom_enabled && (Math.fabs (load_p.rotate_deg) > 0.01f || Math.fabs (load_p.persp_v) > 0.001f || Math.fabs (load_p.persp_h) > 0.001f));
+                                if (load_p.crop_enabled || hg_init) rebuild_screen_buf_for_crop_async ();
+                                else {
+                                    proxy_buf = (zoom_level > 1.05 || screen_buf == null) ? full_buf : screen_buf;
+                                    rerender_preview ();
+                                    if (zoom_level <= 1.02 && btn_zoom != null) btn_zoom.label = get_fit_zoom_label ();
+                                }
                             }
                             finish_smooth_busy_bar ();
                             return false;
@@ -1653,28 +1662,52 @@ public class DarkroomView : Box {
         dlg.present ();
     }
 
+    private void invalidate_baked_geometry () {
+        ++baked_gen;
+        if (baked_full_buf != null) {
+            bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+            if (busy) retired_bufs += (owned) baked_full_buf;
+            else baked_full_buf = null;
+        }
+    }
+
     private void rebuild_screen_buf_for_crop_async () {
         if (full_buf == null || current_index < 0 || current_index >= items.length) { rerender_preview (); return; }
-        var it = items[current_index];
-        double min_c = it.params.crop_enabled ? double.max (0.08, double.min ((double) it.params.crop_w, (double) it.params.crop_h)) : 1.0;
-        int base_e = get_effective_preview_edge (), fw_cur = full_buf.get_width (), fh_cur = full_buf.get_height (), long_cur = int.max (fw_cur, fh_cur);
-        int req_sc = (int) Math.round ((double) base_e / min_c), max_disp = int.min (3200, base_e * 2);
-        int cap_sc = int.min (long_cur - 1, int.max (base_e, int.min (max_disp, req_sc)));
-        if (screen_buf != null && int.max (screen_buf.get_width (), screen_buf.get_height ()) >= cap_sc - 32) { rerender_preview (); return; }
-        uint g_snap = load_gen;
+        var p_snap = items[current_index].params;
+        bool has_g = (p_snap.geom_enabled && (Math.fabs (p_snap.rotate_deg) > 0.01f || Math.fabs (p_snap.persp_v) > 0.001f || Math.fabs (p_snap.persp_h) > 0.001f));
+        bool needs_bake = (p_snap.crop_enabled || has_g);
+        uint g_snap = load_gen, b_snap = ++baked_gen;
+        unowned PhotoLabEngine.ImageBuffer fref = full_buf;
+        int base_e = get_effective_preview_edge ();
         AtomicInt.inc (ref active_full_loads);
-        new Thread<void*> ("pl-crop-sc", () => {
+        start_smooth_busy_bar ();
+        new Thread<void*> ("pl-bake-geom", () => {
+            PhotoLabEngine.ImageBuffer? bk = null;
+            if (needs_bake) bk = fref.bake_geometry (ref p_snap);
+            unowned PhotoLabEngine.ImageBuffer src_d = (bk != null) ? bk : fref;
+            int fw_cur = src_d.get_width (), fh_cur = src_d.get_height (), long_cur = int.max (fw_cur, fh_cur);
+            int max_disp = int.min (3200, base_e * 2);
+            int cap_sc = int.min (long_cur - 1, int.max (base_e, max_disp));
             PhotoLabEngine.ImageBuffer? sc_new = null;
-            if (full_buf != null && g_snap == load_gen) sc_new = full_buf.downsample (cap_sc);
+            if (cap_sc > 0 && long_cur > cap_sc) sc_new = src_d.downsample (cap_sc);
             AtomicInt.dec_and_test (ref active_full_loads);
             Idle.add (() => {
-                if (g_snap == load_gen && sc_new != null) {
-                    bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
-                    if (busy && screen_buf != null) retired_bufs += (owned) screen_buf;
-                    screen_buf = (owned) sc_new;
-                    if (zoom_level <= 1.05) proxy_buf = screen_buf;
+                bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                if (g_snap != load_gen || b_snap != baked_gen) {
+                    if (busy) { if (bk != null) retired_bufs += (owned) bk; if (sc_new != null) retired_bufs += (owned) sc_new; }
+                    if (!busy && retired_bufs.length > 0) retired_bufs = {};
+                    finish_smooth_busy_bar ();
+                    return false;
                 }
-                rerender_preview ();
+                if (baked_full_buf != null) { if (busy) retired_bufs += (owned) baked_full_buf; else baked_full_buf = null; }
+                baked_full_buf = (owned) bk;
+                if (sc_new != null) { if (busy && screen_buf != null) retired_bufs += (owned) screen_buf; screen_buf = (owned) sc_new; }
+                else if (baked_full_buf != null) { if (busy && screen_buf != null) retired_bufs += (owned) screen_buf; screen_buf = null; }
+                if (zoom_level <= 1.05) proxy_buf = (screen_buf != null) ? screen_buf : ((baked_full_buf != null) ? baked_full_buf : full_buf);
+                if (!busy && retired_bufs.length > 0) retired_bufs = {};
+                finish_smooth_busy_bar ();
+                if (zoom_level > 1.05 && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
+                else rerender_preview ();
                 return false;
             });
             return null;
@@ -1704,6 +1737,7 @@ public class DarkroomView : Box {
         it.sync_layers_to_params ();
         PhotoLabEngine.Params render_p = it.params;
         if (crop_overlay_active) render_p.crop_enabled = false;
+        else if (baked_full_buf != null) { render_p.crop_enabled = false; render_p.geom_enabled = false; }
         if ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) && zoom_level <= 1.05 && is_dragging_slider) render_p.ai_denoise_strength = -3.0f;
 
         int rw = w, rh = h;
@@ -1784,7 +1818,10 @@ public class DarkroomView : Box {
         bool zoomed_in = (zoom_level > 1.05);
         bool fast_mask_drag = false;
         bool is_native = (!is_dragging_slider || zoomed_in || hq_buf == null);
-        unowned PhotoLabEngine.ImageBuffer fbuf = fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf);
+        bool use_baked = (baked_full_buf != null && !crop_overlay_active);
+        unowned PhotoLabEngine.ImageBuffer fbuf = use_baked ? baked_full_buf : (fast_mask_drag ? screen_buf : (is_native ? full_buf : hq_buf));
+        if (fbuf == null) { full_worker_busy = false; return; }
+        if (use_baked) { p_copy.crop_enabled = false; p_copy.geom_enabled = false; }
         double cw = double.max (100.0, (double) canvas.get_width ());
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
@@ -1831,6 +1868,7 @@ public class DarkroomView : Box {
                     else if (r <= 2 && g <= 2 && b <= 2) { fbgra[i * 4 + 0] = 245; fbgra[i * 4 + 1] = 90; fbgra[i * 4 + 2] = 30; }
                 }
             }
+            AtomicInt.dec_and_test (ref active_full_loads);
             Idle.add (() => {
                 full_worker_busy = false;
                 if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
@@ -3506,7 +3544,7 @@ public class DarkroomView : Box {
         rev_cr.notify["reveal-child"].connect (() => {
             crop_overlay_active = rev_cr.reveal_child;
             if (!crop_overlay_active) rebuild_screen_buf_for_crop_async ();
-            else rerender_preview ();
+            else { invalidate_baked_geometry (); rerender_preview (); }
         });
         var b_cr = new Box (Orientation.VERTICAL, 6);
         string[] ratios = { "Free Aspect", "3 : 2 (Photo / 10×15)", "4 : 3 (Micro 4/3)", "5 : 4 (8×10 / Frame)", "7 : 5 (Photo 13×18)", "√2 : 1 (ISO A4 / A5)", "16 : 9 (Widescreen)", "1 : 1 (Square)" };
@@ -3579,16 +3617,17 @@ public class DarkroomView : Box {
         /* 6. Rotate & Perspective */
         CheckButton chk_gm; Revealer rev_gm;
         var m_gm = make_module_box ("3. Rotate & Perspective", it.params.geom_enabled, out chk_gm, out rev_gm, () => { it.params.geom_enabled = false; it.params.rotate_deg = 0.0f; it.params.persp_v = 0.0f; it.params.persp_h = 0.0f; it.is_edited = true; it.save_sidecar (); rebuild_module_panels (); rerender_preview (); });
-        chk_gm.toggled.connect (() => { it.params.geom_enabled = chk_gm.active; it.is_edited = true; it.save_sidecar (); rerender_preview (); });
+        chk_gm.toggled.connect (() => { it.params.geom_enabled = chk_gm.active; it.is_edited = true; it.save_sidecar (); rebuild_screen_buf_for_crop_async (); });
         geom_grid_active = rev_gm.reveal_child;
         rev_gm.notify["reveal-child"].connect (() => {
             geom_grid_active = rev_gm.reveal_child;
+            if (!geom_grid_active && baked_full_buf == null) rebuild_screen_buf_for_crop_async ();
             canvas.queue_draw ();
         });
         var b_gm = new Box (Orientation.VERTICAL, 6);
-        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { it.params.geom_enabled = true; it.params.rotate_deg = (float) v; }));
-        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { it.params.geom_enabled = true; it.params.persp_v = (float) v; }));
-        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { it.params.geom_enabled = true; it.params.persp_h = (float) v; }));
+        b_gm.append (make_slider_row ("Rotation (deg)", -45.0, 45.0, 0.1, it.params.rotate_deg, (v) => { invalidate_baked_geometry (); it.params.geom_enabled = true; it.params.rotate_deg = (float) v; }));
+        b_gm.append (make_slider_row ("Vertical Keystone", -2.5, 2.5, 0.02, it.params.persp_v, (v) => { invalidate_baked_geometry (); it.params.geom_enabled = true; it.params.persp_v = (float) v; }));
+        b_gm.append (make_slider_row ("Horizontal Keystone", -2.5, 2.5, 0.02, it.params.persp_h, (v) => { invalidate_baked_geometry (); it.params.geom_enabled = true; it.params.persp_h = (float) v; }));
         rev_gm.set_child (b_gm);
         side_box.append (m_gm);
 

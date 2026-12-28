@@ -166,6 +166,8 @@ namespace PhotoLabEngine {
         public extern static ImageBuffer? load_with_params (string path, int max_long_edge, int exif_orientation, ref Params params, bool is_export);
         [CCode (cname = "pl_get_image_ai_profile_info")]
         public extern void get_ai_profile_info (char[] out_buf);
+        [CCode (cname = "pl_bake_geometry")]
+        public extern ImageBuffer? bake_geometry (ref Params params);
         [CCode (cname = "pl_downsample_buffer")]
         public extern ImageBuffer? downsample (int max_long_edge);
         [CCode (cname = "pl_get_image_lens_info")]
