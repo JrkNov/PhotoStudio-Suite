@@ -3356,13 +3356,13 @@ public class DarkroomView : Box {
         box.map.connect (() => {
             if (current_index < 0 || current_index >= items.length) return;
             var cur = get_mask_by_id (items[current_index], mod_id);
-            if (cur.type == 1 || cur.type == 2 || cur.type == 3 || cur.type == 5) {
+            if (cur.type == 1 || cur.type == 2 || cur.type == 3 || cur.type == 5 || cur.param_enabled) {
                 active_mask_module = mod_id;
                 active_rad_rx_scale = row_ew.get_last_child () as Scale;
                 active_rad_rx_lbl = (row_ew.get_first_child () as Box).get_last_child () as Label;
                 active_rad_ry_scale = row_eh.get_last_child () as Scale;
                 active_rad_ry_lbl = (row_eh.get_first_child () as Box).get_last_child () as Label;
-                canvas.queue_draw ();
+                toggle_exclusive_mask_eye (mod_id, true);
             }
         });
         box.unmap.connect (() => {
