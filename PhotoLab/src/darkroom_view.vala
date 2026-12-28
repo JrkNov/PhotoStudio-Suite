@@ -3122,11 +3122,18 @@ public class DarkroomView : Box {
                 bool out_g = (m.grad_x1 < cx0 || m.grad_x1 > cx0 + cw0 || m.grad_y1 < cy0 || m.grad_y1 > cy0 + ch0 ||
                               m.grad_x2 < cx0 || m.grad_x2 > cx0 + cw0 || m.grad_y2 < cy0 || m.grad_y2 > cy0 + ch0 ||
                               Math.hypot (m.grad_x2 - m.grad_x1, m.grad_y2 - m.grad_y1) < 0.02);
+                double g1xs, g1ys, g2xs, g2ys;
+                sensor_norm_to_screen_norm (m.grad_x1, m.grad_y1, out g1xs, out g1ys);
+                sensor_norm_to_screen_norm (m.grad_x2, m.grad_y2, out g2xs, out g2ys);
+                out_g = (g1xs < cx0 || g1xs > cx0 + cw0 || g1ys < cy0 || g1ys > cy0 + ch0 ||
+                         g2xs < cx0 || g2xs > cx0 + cw0 || g2ys < cy0 || g2ys > cy0 + ch0 ||
+                         Math.hypot (g2xs - g1xs, g2ys - g1ys) < 0.02);
                 if (out_g) {
-                    m.grad_x1 = (float) (cx0 + cw0 * 0.5);
-                    m.grad_y1 = (float) (cy0 + ch0 * 0.25);
-                    m.grad_x2 = (float) (cx0 + cw0 * 0.5);
-                    m.grad_y2 = (float) (cy0 + ch0 * 0.75);
+                    double gx1_r, gy1_r, gx2_r, gy2_r;
+                    screen_norm_to_sensor_norm (cx0 + cw0 * 0.5, cy0 + ch0 * 0.25, out gx1_r, out gy1_r);
+                    screen_norm_to_sensor_norm (cx0 + cw0 * 0.5, cy0 + ch0 * 0.75, out gx2_r, out gy2_r);
+                    m.grad_x1 = (float) gx1_r; m.grad_y1 = (float) gy1_r;
+                    m.grad_x2 = (float) gx2_r; m.grad_y2 = (float) gy2_r;
                 }
             } else if (m.type == 2) {
                 var it_c = items[current_index];
@@ -3134,11 +3141,16 @@ public class DarkroomView : Box {
                 double cy0 = it_c.params.crop_enabled ? (double) it_c.params.crop_y : 0.0;
                 double cw0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_w) : 1.0;
                 double ch0 = it_c.params.crop_enabled ? double.max (0.05, (double) it_c.params.crop_h) : 1.0;
+                double rcxs, rcys;
+                sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcxs, out rcys);
                 bool def_rad = (Math.fabs (m.rad_cx - 0.5f) < 0.005f && Math.fabs (m.rad_cy - 0.5f) < 0.005f && Math.fabs (m.rad_rx - 0.30f) < 0.005f);
-                if (def_rad || m.rad_cx < cx0 || m.rad_cx > cx0 + cw0 || m.rad_cy < cy0 || m.rad_cy > cy0 + ch0 || m.rad_rx <= 0.01f) {
-                    m.rad_cx = (float) (cx0 + cw0 * 0.5);
-                    m.rad_cy = (float) (cy0 + ch0 * 0.5);
-                    m.rad_rx = (float) (double.min (cw0, ch0) * 0.30);
+                if (def_rad || rcxs < cx0 || rcxs > cx0 + cw0 || rcys < cy0 || rcys > cy0 + ch0 || m.rad_rx <= 0.01f) {
+                    double rcx_r, rcy_r;
+                    screen_norm_to_sensor_norm (cx0 + cw0 * 0.5, cy0 + ch0 * 0.5, out rcx_r, out rcy_r);
+                    double az_init = get_geom_auto_zoom (it_c.params);
+                    m.rad_cx = (float) rcx_r;
+                    m.rad_cy = (float) rcy_r;
+                    m.rad_rx = (float) ((double.min (cw0, ch0) * 0.30) / az_init);
                     m.rad_ry = m.rad_rx;
                 }
             }
