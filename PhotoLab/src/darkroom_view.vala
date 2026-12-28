@@ -3735,10 +3735,48 @@ public class DarkroomView : Box {
         crop_px_lbl.add_css_class ("caption");
         crop_px_lbl.add_css_class ("numeric");
         b_cr.append (crop_px_lbl);
-        b_cr.append (make_slider_row ("Left X", 0.0, 0.8, 0.01, it.params.crop_x, (v) => { it.params.crop_enabled = true; it.params.crop_x = (float) v; }));
-        b_cr.append (make_slider_row ("Top Y", 0.0, 0.8, 0.01, it.params.crop_y, (v) => { it.params.crop_enabled = true; it.params.crop_y = (float) v; }));
-        b_cr.append (make_slider_row ("Width", 0.1, 1.0, 0.01, it.params.crop_w, (v) => { it.params.crop_enabled = true; it.params.crop_w = (float) v; update_crop_panel_label (it); }));
-        b_cr.append (make_slider_row ("Height", 0.1, 1.0, 0.01, it.params.crop_h, (v) => { it.params.crop_enabled = true; it.params.crop_h = (float) v; update_crop_panel_label (it); }));
+        var row_cx = make_slider_row ("Left X", 0.0, 0.92, 0.01, it.params.crop_x, (v) => {
+            it.params.crop_enabled = true;
+            double nx = v.clamp (0.0, double.max (0.0, 1.0 - (double) it.params.crop_w));
+            it.params.crop_x = (float) nx;
+            update_crop_panel_label (it);
+        });
+        var row_cy = make_slider_row ("Top Y", 0.0, 0.92, 0.01, it.params.crop_y, (v) => {
+            it.params.crop_enabled = true;
+            double ny = v.clamp (0.0, double.max (0.0, 1.0 - (double) it.params.crop_h));
+            it.params.crop_y = (float) ny;
+            update_crop_panel_label (it);
+        });
+        var row_cw = make_slider_row ("Width", 0.08, 1.0, 0.01, it.params.crop_w, (v) => {
+            it.params.crop_enabled = true;
+            double nw = v.clamp (0.08, 1.0);
+            if (it.params.crop_x + (float) nw > 1.0f) it.params.crop_x = (float) double.max (0.0, 1.0 - nw);
+            it.params.crop_w = (float) nw;
+            if (crop_aspect > 0.01 && rendered_surface != null) {
+                double img_r = (double) rendered_surface.get_width () / double.max (1.0, (double) rendered_surface.get_height ());
+                double nh = (nw * img_r / crop_aspect).clamp (0.08, 1.0);
+                if (it.params.crop_y + (float) nh > 1.0f) it.params.crop_y = (float) double.max (0.0, 1.0 - nh);
+                it.params.crop_h = (float) nh;
+            }
+            update_crop_panel_label (it);
+        });
+        var row_ch = make_slider_row ("Height", 0.08, 1.0, 0.01, it.params.crop_h, (v) => {
+            it.params.crop_enabled = true;
+            double nh = v.clamp (0.08, 1.0);
+            if (it.params.crop_y + (float) nh > 1.0f) it.params.crop_y = (float) double.max (0.0, 1.0 - nh);
+            it.params.crop_h = (float) nh;
+            if (crop_aspect > 0.01 && rendered_surface != null) {
+                double img_r = (double) rendered_surface.get_width () / double.max (1.0, (double) rendered_surface.get_height ());
+                double nw = (nh * crop_aspect / img_r).clamp (0.08, 1.0);
+                if (it.params.crop_x + (float) nw > 1.0f) it.params.crop_x = (float) double.max (0.0, 1.0 - nw);
+                it.params.crop_w = (float) nw;
+            }
+            update_crop_panel_label (it);
+        });
+        b_cr.append (row_cx);
+        b_cr.append (row_cy);
+        b_cr.append (row_cw);
+        b_cr.append (row_ch);
         rev_cr.set_child (b_cr);
         side_box.append (m_cr);
 
