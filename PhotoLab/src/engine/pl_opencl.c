@@ -527,9 +527,25 @@ static void pl_cl_cleanup_all(void) {
 }
 
 static void pl_cl_prebuild_all(cl_device_id dev) {
-    ensure_spatial_cl(16, 16);
-    ensure_wavelet_cl(16, 16);
     cl_int err = 0;
+    if (!g_prog_sp) {
+        g_prog_sp = clCreateProgramWithSource(g_ctx, 1, &CL_SPATIAL_SRC, NULL, &err);
+        if (g_prog_sp && clBuildProgram(g_prog_sp, 1, &dev, NULL, NULL, NULL) == CL_SUCCESS) {
+            g_k_bh = clCreateKernel(g_prog_sp, "pl_blur_h", &err);
+            g_k_bv = clCreateKernel(g_prog_sp, "pl_blur_v", &err);
+            g_k_sp = clCreateKernel(g_prog_sp, "pl_spatial_kernel", &err);
+        }
+    }
+    if (!g_prog_wv) {
+        g_prog_wv = clCreateProgramWithSource(g_ctx, 1, &CL_WAVELET_SRC, NULL, &err);
+        if (g_prog_wv && clBuildProgram(g_prog_wv, 1, &dev, NULL, NULL, NULL) == CL_SUCCESS) {
+            g_k_wv_fwd = clCreateKernel(g_prog_wv, "pl_wv_fwd", &err);
+            g_k_wv_h = clCreateKernel(g_prog_wv, "pl_wv_h", &err);
+            g_k_wv_v = clCreateKernel(g_prog_wv, "pl_wv_v_step", &err);
+            g_k_wv_inv = clCreateKernel(g_prog_wv, "pl_wv_inv", &err);
+            g_k_wv_post = clCreateKernel(g_prog_wv, "pl_wv_post", &err);
+        }
+    }
     if (!g_prog_bgra) {
         g_prog_bgra = clCreateProgramWithSource(g_ctx, 1, &CL_BGRA_SRC, NULL, &err);
         if (g_prog_bgra && clBuildProgram(g_prog_bgra, 1, &dev, NULL, NULL, NULL) == CL_SUCCESS)
