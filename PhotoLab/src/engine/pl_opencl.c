@@ -358,9 +358,9 @@ static void gpu_exec_job(GpuJob *j) {
         if (!g_frame_resident || j->w != g_res_w || j->h != g_res_h || !g_k_bgra || !j->out_bgra) { j->result = false; return; }
         size_t ob = (size_t)j->dw * (size_t)j->dh * 4;
         size_t ob_alloc = (ob + 63) & ~(size_t)63;
-        if (!g_vram_bgra || g_vram_bgra_bytes < ob_alloc) {
+        if (!g_vram_bgra || g_vram_bgra_bytes != ob_alloc) {
             if (g_vram_bgra) clReleaseMemObject(g_vram_bgra);
-            g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_WRITE_ONLY, ob_alloc, NULL, &err);
+            g_vram_bgra = clCreateBuffer(g_ctx, CL_MEM_READ_WRITE, ob_alloc, NULL, &err);
             if (!g_vram_bgra) { g_vram_bgra_bytes = 0; j->result = false; return; }
             g_vram_bgra_bytes = ob_alloc;
         }
