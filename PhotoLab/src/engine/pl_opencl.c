@@ -537,6 +537,8 @@ bool pl_cl_end_frame(float *rgba, int w, int h) {
     return submit_gpu_job(&j);
 }
 bool pl_cl_render_to_bgra(int w, int h, float cx0, float cy0, float cw, float ch, uint8_t *out_bgra, int dw, int dh) {
+    (void)w; (void)h; (void)cx0; (void)cy0; (void)cw; (void)ch; (void)out_bgra; (void)dw; (void)dh;
+    return false;
     if (!g_frame_resident || !out_bgra || dw <= 0 || dh <= 0) return false;
     GpuJob j; memset(&j, 0, sizeof(j)); j.kind = JOB_BGRA; j.w = w; j.h = h; j.cx0 = cx0; j.cy0 = cy0; j.cw = cw; j.ch = ch; j.out_bgra = out_bgra; j.dw = dw; j.dh = dh;
     return submit_gpu_job(&j);

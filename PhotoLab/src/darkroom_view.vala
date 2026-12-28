@@ -1848,8 +1848,7 @@ public class DarkroomView : Box {
             if (rx2 - rx < 16 && cfw >= 16) rx = (rx2 - 16).clamp (cx0, cx0 + cfw - 16);
             if (ry2 - ry < 16 && cfh >= 16) ry = (ry2 - 16).clamp (cy0, cy0 + cfh - 16);
             rw = int.max (2, rx2 - rx); rh = int.max (2, ry2 - ry);
-            if (!p_copy.crop_enabled && rw >= fw - 24 && rh >= fh - 24) can_roi = false;
-            else p_copy.crop_enabled = false;
+            p_copy.crop_enabled = false;
         } else { can_roi = false; }
         AtomicInt.inc (ref active_full_loads);
         new Thread<void> ("pl-full-worker", () => {
