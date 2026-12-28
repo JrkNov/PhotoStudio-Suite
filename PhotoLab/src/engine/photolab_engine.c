@@ -291,6 +291,12 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
     PlImageBuffer *dst = (PlImageBuffer*)calloc(1, sizeof(PlImageBuffer));
     if (!dst) return NULL;
     pthread_mutex_init(&dst->cache_mtx, NULL);
+    memcpy(dst->camera_make, src->camera_make, sizeof(src->camera_make));
+    memcpy(dst->camera_model, src->camera_model, sizeof(src->camera_model));
+    memcpy(dst->lens_model, src->lens_model, sizeof(src->lens_model));
+    dst->focal_len = src->focal_len;
+    dst->aperture = src->aperture;
+    dst->distance = src->distance;
     dst->width = cw; dst->height = ch;
     size_t bytes = (size_t)cw * (size_t)ch * 4 * sizeof(float);
     dst->rgba = (float*)malloc(bytes); dst->rgba_orig = (float*)malloc(bytes);
@@ -540,7 +546,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.82 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.83 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
