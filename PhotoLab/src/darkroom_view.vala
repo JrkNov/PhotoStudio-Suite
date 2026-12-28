@@ -1583,6 +1583,7 @@ public class DarkroomView : Box {
                 var it = items[current_index];
                 it.params = target.p; it.extra_layers = target.l;
                 it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
+                invalidate_baked_geometry (true);
                 rebuild_module_panels (); rebuild_screen_buf_for_crop_async ();
                 in_undo = false;
                 refresh_history_ui ();
@@ -1608,6 +1609,7 @@ public class DarkroomView : Box {
         if (sn == null) return;
         in_undo = true; var it = items[current_index]; it.params = sn.p; it.extra_layers = sn.l;
         it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
+        invalidate_baked_geometry (true);
         rebuild_module_panels (); in_undo = false; refresh_history_ui ();
         rebuild_screen_buf_for_crop_async ();
     }
@@ -2446,6 +2448,7 @@ public class DarkroomView : Box {
                 double tol = 0.04;
                 double x0 = it.params.crop_x, y0 = it.params.crop_y;
                 double x1 = x0 + it.params.crop_w, y1 = y0 + it.params.crop_h;
+                push_undo (it);
                 if ((nx - x0).abs () < tol && (ny - y0).abs () < tol) crop_drag_handle = 1;
                 else if ((nx - x1).abs () < tol && (ny - y0).abs () < tol) crop_drag_handle = 2;
                 else if ((nx - x1).abs () < tol && (ny - y1).abs () < tol) crop_drag_handle = 3;

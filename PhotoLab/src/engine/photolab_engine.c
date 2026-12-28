@@ -645,7 +645,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.95 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.96 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -2051,24 +2051,17 @@ bool pl_process_to_bgra(const PlImageBuffer *src, const PlParams *params, uint8_
 
 bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, int rx, int ry, int rw, int rh, uint8_t *out_bgra, int *out_w, int *out_h) {
     if (!src || !src->rgba || !params || !out_bgra || rw <= 0 || rh <= 0) return false;
-    /* Pokud je zapnuty orez nebo natoceni, pouzijeme full pipeline */
-    if (params->crop_enabled || fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f) {
-        size_t full_bytes = (size_t)src->width * (size_t)src->height * 4;
-        size_t roi_bytes = (size_t)rw * (size_t)rh * 4;
-        if (roi_bytes >= full_bytes) return pl_process_to_bgra(src, params, out_bgra, out_w, out_h);
-        uint8_t *tmp_full = (uint8_t*)malloc(full_bytes);
-        if (!tmp_full) return false;
-        int fw_out = 0, fh_out = 0;
-        bool ok_tmp = pl_process_to_bgra(src, params, tmp_full, &fw_out, &fh_out);
-        if (ok_tmp && fw_out > 0 && fh_out > 0) {
-            int cx0 = clampi(rx, 0, fw_out - 1), cy0 = clampi(ry, 0, fh_out - 1);
-            int cw = clampi(rw, 1, fw_out - cx0), ch = clampi(rh, 1, fh_out - cy0);
-            for (int y = 0; y < ch; y++) memcpy(out_bgra + (size_t)y * (size_t)cw * 4, tmp_full + ((size_t)(cy0 + y) * (size_t)fw_out + (size_t)cx0) * 4, (size_t)cw * 4);
-            if (out_w) *out_w = cw;
-            if (out_h) *out_h = ch;
-        }
-        free(tmp_full);
-        return ok_tmp;
+    bool has_g = (params->geom_enabled && (fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f));
+    if (params->crop_enabled || has_g) {
+        PlImageBuffer *tmp_bk = pl_bake_geometry(src, params);
+        if (!tmp_bk) return false;
+        PlParams p_nb = *params;
+        p_nb.crop_enabled = false;
+        p_nb.geom_enabled = false;
+        bool ok_b = pl_process_roi_to_bgra(tmp_bk, &p_nb, rx, ry, rw, rh, out_bgra, out_w, out_h);
+        pl_free_image(tmp_bk);
+        free(tmp_bk);
+        return ok_b;
     }
     int x0 = rx < 0 ? 0 : rx;
     int y0 = ry < 0 ? 0 : ry;
