@@ -1084,7 +1084,7 @@ public class DarkroomView : Box {
                             int fw_cur = fb.get_width (), fh_cur = fb.get_height (), long_cur = int.max (fw_cur, fh_cur);
                             double min_c = load_p.crop_enabled ? double.max (0.08, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
                             int base_e = get_effective_preview_edge (), req_sc = (int) Math.round ((double) base_e / min_c);
-                            int cap_sc = int.min (long_cur - 1, int.max (base_e, int.min (3200, req_sc)));
+                            int max_disp = int.min (3200, base_e * 2); int cap_sc = int.min (long_cur - 1, int.max (base_e, int.min (max_disp, req_sc)));
                             if (cap_sc > 0 && long_cur > cap_sc) sc_bg = fb.downsample (cap_sc);
                         }
                         AtomicInt.dec_and_test (ref active_full_loads);
@@ -1651,6 +1651,34 @@ public class DarkroomView : Box {
         LabItem[] single = { items[current_index] };
         var dlg = new ExportDialog (this.get_root () as Gtk.Window, single);
         dlg.present ();
+    }
+
+    private void rebuild_screen_buf_for_crop_async () {
+        if (full_buf == null || current_index < 0 || current_index >= items.length) { rerender_preview (); return; }
+        var it = items[current_index];
+        double min_c = it.params.crop_enabled ? double.max (0.08, double.min ((double) it.params.crop_w, (double) it.params.crop_h)) : 1.0;
+        int base_e = get_effective_preview_edge (), fw_cur = full_buf.get_width (), fh_cur = full_buf.get_height (), long_cur = int.max (fw_cur, fh_cur);
+        int req_sc = (int) Math.round ((double) base_e / min_c), max_disp = int.min (3200, base_e * 2);
+        int cap_sc = int.min (long_cur - 1, int.max (base_e, int.min (max_disp, req_sc)));
+        if (screen_buf != null && int.max (screen_buf.get_width (), screen_buf.get_height ()) >= cap_sc - 32) { rerender_preview (); return; }
+        uint g_snap = load_gen;
+        AtomicInt.inc (ref active_full_loads);
+        new Thread<void*> ("pl-crop-sc", () => {
+            PhotoLabEngine.ImageBuffer? sc_new = null;
+            if (full_buf != null && g_snap == load_gen) sc_new = full_buf.downsample (cap_sc);
+            AtomicInt.dec_and_test (ref active_full_loads);
+            Idle.add (() => {
+                if (g_snap == load_gen && sc_new != null) {
+                    bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                    if (busy && screen_buf != null) retired_bufs += (owned) screen_buf;
+                    screen_buf = (owned) sc_new;
+                    if (zoom_level <= 1.05) proxy_buf = screen_buf;
+                }
+                rerender_preview ();
+                return false;
+            });
+            return null;
+        });
     }
 
     private void rerender_preview () {
@@ -2506,7 +2534,7 @@ public class DarkroomView : Box {
                 return true;
             }
         }
-        if ((keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) && crop_overlay_active) { crop_overlay_active = false; rebuild_module_panels (); rerender_preview (); return true; }
+        if ((keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter) && crop_overlay_active) { crop_overlay_active = false; rebuild_module_panels (); rebuild_screen_buf_for_crop_async (); return true; }
         if (keyval == Gdk.Key.Escape) { if (wb_pick_active) { wb_pick_active = false; wb_dragging = false; set_eyedropper_cursor (false); rebuild_module_panels (); canvas.queue_draw (); return true; } back_to_lighttable (); return true; }
         if (keyval == Gdk.Key.z || keyval == Gdk.Key.Z) { cycle_zoom_at (canvas.get_width () * 0.5, canvas.get_height () * 0.5); return true; }
         if (keyval == Gdk.Key.plus || keyval == Gdk.Key.equal || keyval == Gdk.Key.KP_Add) { step_zoom_at (canvas.get_width () * 0.5, canvas.get_height () * 0.5, true); return true; }
@@ -3477,7 +3505,8 @@ public class DarkroomView : Box {
         crop_overlay_active = rev_cr.reveal_child;
         rev_cr.notify["reveal-child"].connect (() => {
             crop_overlay_active = rev_cr.reveal_child;
-            rerender_preview ();
+            if (!crop_overlay_active) rebuild_screen_buf_for_crop_async ();
+            else rerender_preview ();
         });
         var b_cr = new Box (Orientation.VERTICAL, 6);
         string[] ratios = { "Free Aspect", "3 : 2 (Photo / 10×15)", "4 : 3 (Micro 4/3)", "5 : 4 (8×10 / Frame)", "7 : 5 (Photo 13×18)", "√2 : 1 (ISO A4 / A5)", "16 : 9 (Widescreen)", "1 : 1 (Square)" };
