@@ -1057,6 +1057,10 @@ public class DarkroomView : Box {
                 if (my_gen != load_gen) { sb = null; return false; }
                 screen_buf = (owned) sb;
                 proxy_buf = screen_buf;
+                if (it.is_raw && it.auto_agx_pending && screen_buf != null) {
+                    PhotoLabEngine.Params.compute_auto_agx (screen_buf, ref it.params);
+                    it.auto_agx_pending = false;
+                }
                 if (ai_prof_lbl != null && screen_buf != null) {
                     if (!it.is_raw) {
                         ai_prof_lbl.label = "JPEG opened — select the .CR3/.RAW file for AI Sensor Denoise";

@@ -432,7 +432,8 @@ public class LighttableView : Box {
             return;
         }
         string cp = it.get_cached_thumb_path ();
-        if (FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS) && is_thumb_cache_fresh (it.get_sidecar_path (), cp)) {
+        string ref_p = FileUtils.test (it.get_sidecar_path (), FileTest.EXISTS) ? it.get_sidecar_path () : it.file_path;
+        if (is_thumb_cache_fresh (ref_p, cp)) {
             try {
                 var cpb = new Gdk.Pixbuf.from_file (cp);
                 it.thumb_texture = Gdk.Texture.for_pixbuf (cpb);
@@ -484,24 +485,35 @@ public class LighttableView : Box {
                             pb = rotate_pixbuf_by_exif (pb, it.file_path);
                         } catch (Error e) {}
                     } else {
-                        try {
-                            gexiv2_mtx.lock ();
-                            var meta = new GExiv2.Metadata ();
-                            meta.open_path (it.file_path);
-                            var props = meta.get_preview_properties ();
-                            if (props != null && props.length > 0) {
-                                int best_i = 0; uint best_area = 0;
-                                for (int pi = 0; pi < props.length; pi++) {
-                                    uint area = props[pi].get_width () * props[pi].get_height ();
-                                    if (area >= best_area) { best_area = area; best_i = pi; }
+                        if (is_thumb_cache_fresh (it.file_path, cp)) {
+                            try { pb = new Gdk.Pixbuf.from_file (cp); } catch (Error e) {}
+                        }
+                        if (pb == null) {
+                            it.sync_layers_to_params ();
+                            PhotoLabEngine.Params rp = it.params;
+                            rp.ai_denoise_mode = 0;
+                            var rbuf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, 380, it.resolve_effective_orientation (), ref rp, false);
+                            if (rbuf != null) {
+                                if (it.auto_agx_pending) {
+                                    PhotoLabEngine.Params.compute_auto_agx (rbuf, ref it.params);
+                                    it.auto_agx_pending = false;
+                                    rp = it.params;
+                                    rp.ai_denoise_mode = 0;
                                 }
-                                var img_data = meta.get_preview_image (props[best_i]);
-                                gexiv2_mtx.unlock ();
-                                var stream = new MemoryInputStream.from_data (img_data.get_data ());
-                                pb = new Gdk.Pixbuf.from_stream_at_scale (stream, 360, 360, true);
-                                pb = rotate_pixbuf_by_exif (pb, it.file_path);
-                            } else { gexiv2_mtx.unlock (); }
-                        } catch (Error e) { gexiv2_mtx.unlock (); }
+                                int rw = rbuf.get_width (), rh = rbuf.get_height (), ow = 0, oh = 0;
+                                uint8[] bgra = new uint8[rw * rh * 4];
+                                if (rbuf.process_to_bgra (ref rp, bgra, out ow, out oh) && ow > 0 && oh > 0) {
+                                    pb = new Gdk.Pixbuf (Gdk.Colorspace.RGB, false, 8, ow, oh);
+                                    unowned uint8[] dst = pb.get_pixels ();
+                                    int rs = pb.rowstride;
+                                    for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) {
+                                        int si = (y * ow + x) * 4, di = y * rs + x * 3;
+                                        dst[di] = bgra[si + 2]; dst[di + 1] = bgra[si + 1]; dst[di + 2] = bgra[si];
+                                    }
+                                    try { pb.save (cp, "jpeg", "quality", "85"); } catch (Error e) {}
+                                }
+                            }
+                        }
                     }
                 }
                 Gdk.Pixbuf? ready_pb = pb;
@@ -560,6 +572,12 @@ public class LighttableView : Box {
                 var small_buf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, req_e2, it.resolve_effective_orientation (), ref p, false);
                 Gdk.Pixbuf? ready_pb = null;
                 if (small_buf != null) {
+                    if (it.is_raw && it.auto_agx_pending) {
+                        PhotoLabEngine.Params.compute_auto_agx (small_buf, ref it.params);
+                        it.auto_agx_pending = false;
+                        p = it.params;
+                        p.ai_denoise_mode = 0;
+                    }
                     int w = small_buf.get_width ();
                     int h = small_buf.get_height ();
                     uint8[] bgra = new uint8[w * h * 4];

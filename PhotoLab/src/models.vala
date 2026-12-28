@@ -200,6 +200,7 @@ public class LabItem : Object {
     public string base_name { get; set; }
     public bool is_raw { get; set; }
     public bool is_edited { get; set; default = false; }
+    public bool auto_agx_pending { get; set; default = false; }
     public string exif_tooltip { get; set; default = ""; }
     public int rating { get; set; default = 0; }
     public uint crop_ratio_idx { get; set; default = 0; }
@@ -409,7 +410,12 @@ public class LabItem : Object {
             } catch (Error e) {}
             this.params.exp_highlights = 0.0f;
             this.params.agx_punch = 0.22f;
-            if (buf != null) PhotoLabEngine.Params.compute_auto_agx (buf, ref this.params);
+            if (buf != null) {
+                PhotoLabEngine.Params.compute_auto_agx (buf, ref this.params);
+                this.auto_agx_pending = false;
+            } else {
+                this.auto_agx_pending = true;
+            }
         }
     }
 
@@ -713,6 +719,7 @@ public class LabItem : Object {
             }
 
             is_edited = true;
+            auto_agx_pending = false;
         } catch (Error e) {}
     }
 
