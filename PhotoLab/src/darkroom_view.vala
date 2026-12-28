@@ -1874,6 +1874,7 @@ public class DarkroomView : Box {
 
     private void trigger_full_res_worker () {
         if (full_buf == null || current_index < 0 || current_index >= items.length) return;
+        if (AtomicInt.get (ref active_bake_jobs) > 0) return;
         if (full_worker_busy) { full_worker_dirty = true; return; }
         full_worker_busy = true;
         full_worker_dirty = false;

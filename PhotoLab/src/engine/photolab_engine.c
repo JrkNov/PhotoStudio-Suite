@@ -172,6 +172,63 @@ const char* pl_engine_backend_info(void) {
 }
 void pl_engine_set_gpu_enabled(bool enabled) { pl_cl_set_enabled(enabled); }
 
+static inline void pl_baked_to_sensor_norm(const PlImageBuffer *src, float u, float v, float *out_rx, float *out_ry) {
+    if (!src || !src->has_baked_geom) { *out_rx = u; *out_ry = v; return; }
+    float nx = src->bake_cx0 + u * src->bake_cw;
+    float ny = src->bake_cy0 + v * src->bake_ch;
+    bool hg = (fabsf(src->bake_rot) > 0.01f || fabsf(src->bake_pv) > 0.001f || fabsf(src->bake_ph) > 0.001f);
+    if (!hg) { *out_rx = nx; *out_ry = ny; return; }
+    int ow = src->bake_orig_w > 0 ? src->bake_orig_w : src->width;
+    int oh = src->bake_orig_h > 0 ? src->bake_orig_h : src->height;
+    float rad = src->bake_rot * (float)M_PI / 180.0f;
+    float cos_a = cosf(rad), sin_a = sinf(rad);
+    float pv = src->bake_pv * 0.35f, ph = src->bake_ph * 0.35f;
+    float asp = (float)ow / (float)oh;
+    float auto_zoom = fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f));
+    float dx = (nx - 0.5f) / auto_zoom, dy = (ny - 0.5f) / auto_zoom;
+    float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx);
+    dx /= denom; dy /= denom;
+    *out_rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)oh / (float)ow));
+    *out_ry = 0.5f + (dx * sin_a * ((float)ow / (float)oh) + dy * cos_a);
+}
+
+static inline float eval_mask_buf(const PlImageBuffer *src, const PlModuleMask *m, float u, float v, int w, int h, float r, float g, float b) {
+    float rx = u, ry = v;
+    int mw = w, mh = h;
+    if (src && src->has_baked_geom) {
+        pl_baked_to_sensor_norm(src, u, v, &rx, &ry);
+        if (src->bake_orig_w > 0) mw = src->bake_orig_w;
+        if (src->bake_orig_h > 0) mh = src->bake_orig_h;
+    }
+    return pl_eval_mask_pixel(m, rx, ry, mw, mh, r, g, b);
+}
+
+static float* build_mask_for_buf(const PlImageBuffer *src, const float *work, int w, int h, const PlModuleMask *m) {
+    if (!src || !src->has_baked_geom) {
+        return pl_build_blurred_mask_roi(work, w, h, src ? src->roi_x : 0, src ? src->roi_y : 0, src ? src->full_w : w, src ? src->full_h : h, m);
+    }
+    size_t npix = (size_t)w * (size_t)h;
+    float *map = (float*)malloc(npix * sizeof(float));
+    if (!map) return NULL;
+    int fw = src->full_w > 0 ? src->full_w : w;
+    int fh = src->full_h > 0 ? src->full_h : h;
+    int rx0 = src->roi_x, ry0 = src->roi_y;
+    int ow = src->bake_orig_w > 0 ? src->bake_orig_w : fw;
+    int oh = src->bake_orig_h > 0 ? src->bake_orig_h : fh;
+    #pragma omp parallel for collapse(2)
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            float u = ((float)(rx0 + x) + 0.5f) / (float)fw;
+            float v = ((float)(ry0 + y) + 0.5f) / (float)fh;
+            float sx, sy;
+            pl_baked_to_sensor_norm(src, u, v, &sx, &sy);
+            const float *px = work ? (work + ((size_t)y * w + x) * 4) : NULL;
+            map[(size_t)y * w + x] = pl_eval_mask_pixel(m, sx, sy, ow, oh, px ? px[0] : 0.0f, px ? px[1] : 0.0f, px ? px[2] : 0.0f);
+        }
+    }
+    return map;
+}
+
 static inline float eval_mask_rgb(const PlModuleMask *m, float nx, float ny, int w, int h, float r, float g, float b) { return pl_eval_mask_pixel(m, nx, ny, w, h, r, g, b); }
 
 static bool is_raw_ext(const char *path) {
@@ -565,7 +622,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.85 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.86 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1108,7 +1165,7 @@ static void run_denoise_stage(const PlImageBuffer *src, const PlParams *p, float
     if (w >= 4 && h >= 4 && p->denoise_enabled && (p->denoise_luma > 0.005f || p->denoise_chroma > 0.005f || p->denoise_blotches > 0.005f || p->denoise_diffuse > 0.005f)) {
         float *dmask = NULL;
         if (p->denoise_mask.type != PL_MASK_NONE || p->denoise_mask.param_enabled || p->denoise_mask.inverted) {
-            dmask = pl_build_blurred_mask_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, &p->denoise_mask);
+            dmask = build_mask_for_buf(src, work, w, h, &p->denoise_mask);
         }
         float *orig_dn = dmask ? (float*)malloc(npix * 4 * sizeof(float)) : NULL;
         if (orig_dn) memcpy(orig_dn, work, npix * 4 * sizeof(float));
@@ -1258,18 +1315,18 @@ static void run_denoise_stage(const PlImageBuffer *src, const PlParams *p, float
 }
 
 
-static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o, int ry_o, int fw_o, int fh_o, const PlParams *p, bool linear_only);
+static void apply_extra_layers_filtered_roi(const PlImageBuffer *src, float *work, int w, int h, int rx_o, int ry_o, int fw_o, int fh_o, const PlParams *p, bool linear_only);
 
-static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_o, int fw_o, int fh_o, const PlParams *p) {
+static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w, int h, int rx_o, int ry_o, int fw_o, int fh_o, const PlParams *p) {
     size_t npix = (size_t)w * h;
     float ev_mul = powf(2.0f, p->exp_ev);
 
     float *exp_base = NULL;
     bool tone_on_gpu = pl_cl_run_tone_pipeline(work, w, h, p);
     if (!tone_on_gpu && pl_cl_is_available()) {
-        float *m_exp = (p->exp_enabled && (p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->exp_mask.inverted != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->exp_mask) : NULL;
-        float *m_agx = (p->agx_enabled && (p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->agx_mask.inverted != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->agx_mask) : NULL;
-        float *m_cb  = (p->cb_enabled  && (p->cb_mask.type  != 0 || p->cb_mask.param_enabled  != 0 || p->cb_mask.inverted  != 0)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->cb_mask)  : NULL;
+        float *m_exp = (p->exp_enabled && (p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->exp_mask.inverted != 0)) ? build_mask_for_buf(src, work, w, h, &p->exp_mask) : NULL;
+        float *m_agx = (p->agx_enabled && (p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->agx_mask.inverted != 0)) ? build_mask_for_buf(src, work, w, h, &p->agx_mask) : NULL;
+        float *m_cb  = (p->cb_enabled  && (p->cb_mask.type  != 0 || p->cb_mask.param_enabled  != 0 || p->cb_mask.inverted  != 0)) ? build_mask_for_buf(src, work, w, h, &p->cb_mask)  : NULL;
         bool ok1 = !p->exp_enabled || pl_cl_apply_masked_layer(work, m_exp, w, h, 1, ev_mul, p->exp_black, 0.0f, 0.0f, 0,0,0,0,0,0, 0,0,0,0,0);
         bool ok2 = !p->agx_enabled || pl_cl_apply_masked_layer(work, m_agx, w, h, 0,1,0,0,0, 1, p->agx_contrast, p->agx_white_ev, p->agx_black_ev, p->agx_punch, p->agx_shoulder, 0,0,0,0,0);
         bool ok3 = !p->cb_enabled  || pl_cl_apply_masked_layer(work, m_cb,  w, h, 0,1,0,0,0, 0,0,0,0,0,0, 1, p->cb_vibrance, p->cb_saturation, p->cb_shadows_warm, p->cb_highlights_warm);
@@ -1312,7 +1369,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
         float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
 
         if (p->exp_enabled) {
-            float mw = eval_mask_rgb(&p->exp_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
+            float mw = eval_mask_buf(src, &p->exp_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
             if (mw > 0.001f) {
                 float er = fmaxf(0.0f, (r - p->exp_black) * ev_mul);
                 float eg = fmaxf(0.0f, (g - p->exp_black) * ev_mul);
@@ -1352,7 +1409,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
             int x = (int)(i % w), y = (int)(i / w);
             float *px = work + i * 4;
             float r = *(px + 0), g = *(px + 1), b = *(px + 2);
-            float mw = eval_mask_rgb(&p->agx_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), r, g, b);
+            float mw = eval_mask_buf(src, &p->agx_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), r, g, b);
             if (mw > 0.001f) {
                 pl_eval_tone_pixel_shared(px + 0, px + 1, px + 2, mw, 0,1,0,0,0, 1, p->agx_contrast, p->agx_white_ev, p->agx_black_ev, p->agx_punch, p->agx_shoulder, 0,0,0,0,0);
             }
@@ -1365,7 +1422,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
             int x = (int)(i % w), y = (int)(i / w);
             float *px = work + i * 4;
             float luma = 0.2126f * *(px + 0) + 0.7152f * *(px + 1) + 0.0722f * *(px + 2);
-            float mw = eval_mask_rgb(&p->cb_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
+            float mw = eval_mask_buf(src, &p->cb_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
             if (mw <= 0.001f) continue;
             pl_eval_tone_pixel_shared(px + 0, px + 1, px + 2, mw, 0,1,0,0,0, 0,0,0,0,0,0, 1, p->cb_vibrance, p->cb_saturation, p->cb_shadows_warm, p->cb_highlights_warm);
         }
@@ -1375,7 +1432,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     if (p->lc_enabled && fabsf(p->lc_amount) > 0.005f && p->ai_denoise_strength > -2.5f) {
         int rad = (int)clampf(p->lc_radius * ((float)w / 1400.0f), 4.0f, 180.0f);
         bool hm_lc = (p->lc_mask.type != 0 || p->lc_mask.param_enabled != 0);
-        float *mm_lc = (hm_lc && pl_cl_is_available()) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->lc_mask) : NULL;
+        float *mm_lc = (hm_lc && pl_cl_is_available()) ? build_mask_for_buf(src, work, w, h, &p->lc_mask) : NULL;
         bool ok_lc = pl_cl_is_available() && pl_cl_run_spatial_filter(work, mm_lc, w, h, 2, rad, p->lc_amount, p->lc_radius, 0.0f);
         if (mm_lc) free(mm_lc);
         if (!ok_lc) {
@@ -1391,7 +1448,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 const float *bl = blur + i * 4;
                 float r = *(px + 0), g = *(px + 1), b = *(px + 2);
                 float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-                float mw = eval_mask_rgb(&p->lc_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
+                float mw = eval_mask_buf(src, &p->lc_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
                 if (mw <= 0.001f) continue;
 
                 if (p->lc_amount < 0.0f) {
@@ -1427,7 +1484,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     if (p->sharp_enabled && p->sharp_amount > 0.005f && p->ai_denoise_strength > -2.5f) {
         int rad = (int)clampf(p->sharp_radius * ((float)w / 1400.0f), 1.0f, 16.0f);
         bool hm_sh = (p->sharp_mask.type != 0 || p->sharp_mask.param_enabled != 0);
-        float *mm_sh = (hm_sh && pl_cl_is_available()) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &p->sharp_mask) : NULL;
+        float *mm_sh = (hm_sh && pl_cl_is_available()) ? build_mask_for_buf(src, work, w, h, &p->sharp_mask) : NULL;
         bool ok_sh = pl_cl_is_available() && pl_cl_run_spatial_filter(work, mm_sh, w, h, 3, rad, p->sharp_amount, p->sharp_radius, p->sharp_threshold);
         if (mm_sh) free(mm_sh);
         if (!ok_sh) {
@@ -1443,7 +1500,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
                 float r = *(px + 0), g = *(px + 1), b = *(px + 2);
                 float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
                 if (luma <= 1e-6f) continue;
-                float mw = eval_mask_rgb(&p->sharp_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), r, g, b);
+                float mw = eval_mask_buf(src, &p->sharp_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), r, g, b);
                 if (mw <= 0.001f) continue;
                 float sum_l = luma * 2.5f, sum_w = 2.5f;
                 for (int dy = -rad_b; dy <= rad_b; dy++) {
@@ -1472,7 +1529,7 @@ static void run_tone_and_detail_roi(float *work, int w, int h, int rx_o, int ry_
     }
 }
 
-static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o, int ry_o, int fw_o, int fh_o, const PlParams *p, bool linear_only) {
+static void apply_extra_layers_filtered_roi(const PlImageBuffer *src, float *work, int w, int h, int rx_o, int ry_o, int fw_o, int fh_o, const PlParams *p, bool linear_only) {
     if (!p || p->extra_count <= 0) return;
     size_t npix = (size_t)w * h;
     int count = p->extra_count < PL_MAX_EXTRA_LAYERS ? p->extra_count : PL_MAX_EXTRA_LAYERS;
@@ -1485,7 +1542,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
         if (L->kind == PL_LAYER_EXPOSURE && fabsf(L->p1) < 1e-4f && fabsf(L->p2) < 1e-4f && fabsf(L->p3) < 1e-4f && fabsf(L->p4) < 1e-5f) continue;
         if (L->kind == PL_LAYER_COLOR_BALANCE && fabsf(L->p1) < 1e-4f && fabsf(L->p2) < 1e-4f && fabsf(L->p3) < 1e-4f && fabsf(L->p4) < 1e-4f) continue;
         bool has_m = (L->mask.type != 0 || L->mask.param_enabled != 0 || L->mask.inverted != 0);
-        float *l_bmap = ((has_m && (L->mask.mask_blur > 0.5f || L->kind == PL_LAYER_LOCAL_CONTRAST || L->kind == PL_LAYER_SHARPEN || L->kind == PL_LAYER_DENOISE)) ? pl_build_blurred_mask_roi(work, w, h, rx_o, ry_o, fw_o, fh_o, &L->mask) : NULL);
+        float *l_bmap = ((has_m && (L->mask.mask_blur > 0.5f || L->kind == PL_LAYER_LOCAL_CONTRAST || L->kind == PL_LAYER_SHARPEN || L->kind == PL_LAYER_DENOISE)) ? build_mask_for_buf(src, work, w, h, &L->mask) : NULL);
         if (has_m && !l_bmap) {
             l_bmap = (float*)malloc(npix * sizeof(float));
             if (l_bmap) {
@@ -1493,7 +1550,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                 for (size_t i = 0; i < npix; i++) {
                     int x = (int)(i % w), y = (int)(i / w);
                     const float *px = work + i * 4;
-                    *(l_bmap + i) = eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
+                    *(l_bmap + i) = eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
                 }
             }
         }
@@ -1518,7 +1575,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                 float *px = work + i * 4;
                 float r = *(px + 0), g = *(px + 1), b = *(px + 2);
                 float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
+                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
                 if (mw <= 0.001f) continue;
 
                 float er = fmaxf(0.0f, (r - L->p4) * ev_mul);
@@ -1546,7 +1603,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                 float *px = work + i * 4;
                 float r = *(px + 0), g = *(px + 1), b = *(px + 2);
                 float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
+                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
                 if (mw <= 0.001f) continue;
                 pl_eval_tone_pixel_shared(px + 0, px + 1, px + 2, mw, 0,1,0,0,0, 1, L->p1, L->p2, L->p3, L->p4, p->agx_shoulder, 0,0,0,0,0);
             }
@@ -1565,7 +1622,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                 float *px = work + i * 4;
                 const float *bl = blur + i * 4;
                 float luma = 0.2126f * *(px + 0) + 0.7152f * *(px + 1) + 0.0722f * *(px + 2);
-                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
+                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
                 if (mw <= 0.001f) continue;
                 if (L->p1 < 0.0f) {
                     float blend = (-L->p1) * 0.65f * mw;
@@ -1594,7 +1651,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                 int x = (int)(i % w), y = (int)(i / w);
                 float *px = work + i * 4;
                 float luma = 0.2126f * *(px + 0) + 0.7152f * *(px + 1) + 0.0722f * *(px + 2);
-                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
+                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
                 if (mw <= 0.001f) continue;
                 pl_eval_tone_pixel_shared(px + 0, px + 1, px + 2, mw, 0,1,0,0,0, 0,0,0,0,0,0, 1, L->p1, L->p2, L->p3, L->p4);
             }
@@ -1613,7 +1670,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                     float *px = work + i * 4;
                     const float *bp = blur + i * 4;
                     float luma = 0.2126f * *(px + 0) + 0.7152f * *(px + 1) + 0.0722f * *(px + 2);
-                    float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
+                    float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
                     if (mw <= 0.001f) continue;
                     float bl = 0.2126f * *(bp + 0) + 0.7152f * *(bp + 1) + 0.0722f * *(bp + 2);
                     float dl = luma + (bl - luma) * L->p1;
@@ -1642,7 +1699,7 @@ static void apply_extra_layers_filtered_roi(float *work, int w, int h, int rx_o,
                 float *px = work + i * 4;
                 const float *bl = blur + i * 4;
                 float luma = 0.2126f * *(px + 0) + 0.7152f * *(px + 1) + 0.0722f * *(px + 2);
-                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_rgb(&L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
+                float mw = (l_bmap ? (*(l_bmap + i)) : eval_mask_buf(src, &L->mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2)));
                 if (mw <= 0.001f) continue;
                 float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
                 float diff = luma - bl_l;
@@ -1794,11 +1851,11 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
             pthread_mutex_unlock(&msrc->cache_mtx);
         }
     }
-    apply_extra_layers_filtered_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, true);
+    apply_extra_layers_filtered_roi(src, work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, true);
     bool can_gpu_bgra = (!params->geom_enabled && !(params->agx_enabled && fabsf(params->agx_vignette) > 0.005f));
     bool gpu_res = pl_cl_begin_frame(work, w, h);
-    run_tone_and_detail_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params);
-    apply_extra_layers_filtered_roi(work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, false);
+    run_tone_and_detail_roi(src, work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params);
+    apply_extra_layers_filtered_roi(src, work, w, h, src->roi_x, src->roi_y, src->full_w, src->full_h, params, false);
     if (gpu_res && can_gpu_bgra) {
         float cx0 = params->crop_enabled ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f;
         float cy0 = params->crop_enabled ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f;
