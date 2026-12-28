@@ -2232,11 +2232,17 @@ public class DarkroomView : Box {
                     else if (Math.hypot (nx - m.grad_x2, ny - m.grad_y2) < tol) mask_drag_handle = 2;
                 } else if (m.type == 2) {
                     double iw = iw_s / cw_s, ih = ih_s / ch_s;
-                    double ang = m.rad_angle * (Math.PI / 180.0);
-                    double min_d = double.min (iw, ih); double rx_px = m.rad_rx * min_d, ry_px = m.rad_ry * min_d;
-                    double hx = m.rad_cx + (Math.cos (ang) * rx_px) / iw, hy = m.rad_cy + (Math.sin (ang) * rx_px) / ih;
-                    double vx = m.rad_cx - (Math.sin (ang) * ry_px) / iw, vy = m.rad_cy + (Math.cos (ang) * ry_px) / ih;
-                    double tol_r = tol * 1.65;
+                    double g_rot_b = it.params.geom_enabled ? (double) it.params.rotate_deg : 0.0;
+                    double az_b = get_geom_auto_zoom (it.params);
+                    double ang = (m.rad_angle + g_rot_b) * (Math.PI / 180.0);
+                    double min_d = double.min (iw, ih) * az_b; double rx_px = m.rad_rx * min_d, ry_px = m.rad_ry * min_d;
+                    double rcx_sc, rcy_sc; sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_sc, out rcy_sc);
+                    double hx_sc = rcx_sc + (Math.cos (ang) * rx_px) / iw, hy_sc = rcy_sc + (Math.sin (ang) * rx_px) / ih;
+                    double vx_sc = rcx_sc - (Math.sin (ang) * ry_px) / iw, vy_sc = rcy_sc + (Math.cos (ang) * ry_px) / ih;
+                    double hx, hy, vx, vy;
+                    screen_norm_to_sensor_norm (hx_sc, hy_sc, out hx, out hy);
+                    screen_norm_to_sensor_norm (vx_sc, vy_sc, out vx, out vy);
+                    double tol_r = tol * 1.85;
                     if (Math.hypot (nx - m.rad_cx, ny - m.rad_cy) < tol_r) mask_drag_handle = 1;
                     else if (Math.hypot (nx - hx, ny - hy) < tol_r) mask_drag_handle = 2;
                     else if (Math.hypot (nx - vx, ny - vy) < tol_r) mask_drag_handle = 3;
@@ -2903,9 +2909,14 @@ public class DarkroomView : Box {
                 double cw_h = (cp_h.crop_enabled && !crop_overlay_active) ? double.max (0.01, cp_h.crop_w) : 1.0;
                 double ch_h = (cp_h.crop_enabled && !crop_overlay_active) ? double.max (0.01, cp_h.crop_h) : 1.0;
                 double iw = iw_s / cw_h, ih = ih_s / ch_h;
-                double ang = m.rad_angle * (Math.PI / 180.0);
-                double dx = (nx - m.rad_cx) * iw, dy = (ny - m.rad_cy) * ih;
-                double min_d = double.min (iw, ih);
+                double g_rot_h = cp_h.geom_enabled ? (double) cp_h.rotate_deg : 0.0;
+                double az_h = get_geom_auto_zoom (cp_h);
+                double ang = (m.rad_angle + g_rot_h) * (Math.PI / 180.0);
+                double rcx_sh, rcy_sh, nx_sh, ny_sh;
+                sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_sh, out rcy_sh);
+                sensor_norm_to_screen_norm (nx, ny, out nx_sh, out ny_sh);
+                double dx = (nx_sh - rcx_sh) * iw, dy = (ny_sh - rcy_sh) * ih;
+                double min_d = double.min (iw, ih) * az_h;
                 if (handle == 2) {
                     m.rad_rx = (float) ((dx * Math.cos (ang) + dy * Math.sin (ang)).abs () / min_d).clamp (0.03, 1.5);
                     if (active_rad_rx_scale != null && !updating_ui) { updating_ui = true; active_rad_rx_scale.set_value (m.rad_rx); if (active_rad_rx_lbl != null) active_rad_rx_lbl.label = "%.2f".printf (m.rad_rx); updating_ui = false; }
