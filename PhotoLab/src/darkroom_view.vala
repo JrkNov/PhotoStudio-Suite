@@ -358,13 +358,11 @@ public class DarkroomView : Box {
             var it = items[current_index];
             it.reset_to_defaults (unbaked_screen_buf ?? proxy_buf);
             it.sync_layers_to_params ();
-            invalidate_baked_geometry ();
-            if (unbaked_screen_buf != null) {
-                if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
-                screen_buf = unbaked_screen_buf.downsample (get_effective_preview_edge ()) ?? null;
-                if (screen_buf == null && full_buf != null) screen_buf = full_buf.downsample (get_effective_preview_edge ());
-                if (screen_buf != null) proxy_buf = screen_buf;
-            }
+            invalidate_baked_geometry (true);
+            undo_stack.remove_range (0, undo_stack.length);
+            last_undo_key = "";
+            last_undo_us = 0;
+            refresh_history_ui ();
             roi_surface = null;
             zoom_level = 1.0; pan_x = 0.0; pan_y = 0.0;
             active_mask_module = 0;
@@ -382,7 +380,7 @@ public class DarkroomView : Box {
             suppress_rerender = true;
             rebuild_module_panels ();
             suppress_rerender = false;
-            rerender_preview ();
+            rebuild_screen_buf_for_crop_async ();
         });
 
         reload_presets_dropdown (null);
@@ -999,6 +997,8 @@ public class DarkroomView : Box {
         using_full_res = false;
         using_native_full = false;
         current_index = idx;
+        last_undo_key = "";
+        last_undo_us = 0;
         zoom_level = 1.0; zoom_step = 0; pan_x = 0.0; pan_y = 0.0;
         if (btn_zoom != null) btn_zoom.label = "Fit (Z)";
         var it = items[current_index];
@@ -1609,17 +1609,19 @@ public class DarkroomView : Box {
         if (sn == null) return;
         in_undo = true; var it = items[current_index]; it.params = sn.p; it.extra_layers = sn.l;
         it.sync_layers_to_params (); it.is_edited = true; it.save_sidecar ();
+        last_undo_key = ""; last_undo_us = 0;
         invalidate_baked_geometry (true);
         rebuild_module_panels (); in_undo = false; refresh_history_ui ();
         rebuild_screen_buf_for_crop_async ();
     }
     private void record_undo_before_change (LabItem it, string ctrl_key) {
         if (in_undo) return;
+        string eff_key = (ctrl_key != "") ? ctrl_key : ((current_slider_key != "") ? current_slider_key : ((active_module_title != "") ? active_module_title : "Adjustment"));
         int64 now_us = get_monotonic_time ();
-        bool same_ctrl = (ctrl_key != "" && ctrl_key == last_undo_key && (now_us - last_undo_us) < 4000000);
-        current_slider_key = ctrl_key;
+        bool same_ctrl = (eff_key == last_undo_key && (now_us - last_undo_us) < 4000000);
+        current_slider_key = eff_key;
         if (!same_ctrl) push_undo (it);
-        last_undo_key = ctrl_key;
+        last_undo_key = eff_key;
         last_undo_us = now_us;
     }
 
