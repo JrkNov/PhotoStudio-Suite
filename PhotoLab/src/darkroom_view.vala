@@ -1714,7 +1714,12 @@ public class DarkroomView : Box {
                 uint8[] w_bgra = new uint8[max_b];
                 int ow = 0, oh = 0;
                 bool ok = sref.process_to_bgra (ref rp_copy, w_bgra, out ow, out oh);
+                uint8[] clean_h = null;
                 if (ok && ow > 0 && oh > 0) {
+                    if (has_vis_mask || do_clip) {
+                        clean_h = new uint8[ow * oh * 4];
+                        Memory.copy (clean_h, w_bgra, ow * oh * 4);
+                    }
                     if (has_vis_mask) sref.preview_mask_overlay (ref vis_m, ref rp_copy, w_bgra, ow, oh);
                     if (do_clip) {
                         for (int i = 0; i < ow * oh; i++) {
@@ -1729,7 +1734,7 @@ public class DarkroomView : Box {
                     if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                     if (ok && ow > 0 && oh > 0 && pgen == preview_render_gen) {
                         roi_active = false; roi_x = 0; roi_y = 0; roi_surface = null;
-                        update_histogram_from_bgra (w_bgra, ow * oh);
+                        update_histogram_from_bgra (clean_h ?? w_bgra, ow * oh);
                         var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, ow, oh);
                         Memory.copy (surf.get_data (), w_bgra, ow * oh * 4);
                         surf.mark_dirty ();
