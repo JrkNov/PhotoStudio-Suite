@@ -644,7 +644,7 @@ public class DarkroomView : Box {
         if (ai_reload_tid != 0) { Source.remove (ai_reload_tid); ai_reload_tid = 0; }
         ++ai_reload_gen;
         if (full_timer_id != 0) { Source.remove (full_timer_id); full_timer_id = 0; }
-        bool any_w = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+        bool any_w = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
         if (full_buf != null) { if (any_w) retired_bufs += (owned) full_buf; else full_buf = null; }
         if (hq_buf != null) { if (any_w) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w) retired_bufs += (owned) screen_buf; else screen_buf = null; }
@@ -665,7 +665,7 @@ public class DarkroomView : Box {
         if (full_timer_id != 0) { Source.remove (full_timer_id); full_timer_id = 0; }
         items = {};
         current_index = -1;
-        bool any_w2 = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+        bool any_w2 = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
         if (full_buf != null) { if (any_w2) retired_bufs += (owned) full_buf; else full_buf = null; }
         if (hq_buf != null) { if (any_w2) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w2) retired_bufs += (owned) screen_buf; else screen_buf = null; }
@@ -875,7 +875,7 @@ public class DarkroomView : Box {
                         return false;
                     }
                     if (reuse_orig && full_buf != null) fb.adopt_orig_from (full_buf);
-                    bool busy_ai = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                    bool busy_ai = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                     if (full_buf != null) { if (busy_ai) retired_bufs += (owned) full_buf; else full_buf = null; }
                     if (hq_buf != null) { if (busy_ai) retired_bufs += (owned) hq_buf; else hq_buf = null; }
                     if (screen_buf != null) { if (busy_ai) retired_bufs += (owned) screen_buf; else screen_buf = null; }
@@ -1019,7 +1019,7 @@ public class DarkroomView : Box {
         rendered_surface = null;
         roi_surface = null;
         before_surface = null;
-        bool any_w3 = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+        bool any_w3 = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
         if (full_buf != null) { if (any_w3) retired_bufs += (owned) full_buf; else full_buf = null; }
         if (hq_buf != null) { if (any_w3) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (any_w3) retired_bufs += (owned) screen_buf; else screen_buf = null; }
@@ -1078,39 +1078,25 @@ public class DarkroomView : Box {
                     start_smooth_busy_bar ();
                     new Thread<void*> ("pl-full-load", () => {
                         var fb = PhotoLabEngine.ImageBuffer.load_with_params (bg_path, 0, eff_orient, ref load_p, false);
-                        PhotoLabEngine.ImageBuffer? hqb = null;
-                        PhotoLabEngine.ImageBuffer? scb = null;
+                        PhotoLabEngine.ImageBuffer? sc_bg = null;
                         if (fb != null && my_gen == load_gen) {
-                            if (load_p.ai_denoise_mode == 2) PhotoLabEngine.set_ai_progress (0.95f);
-                            if (darkroom_preview_mode != 4) hqb = fb.downsample (2560);
-                            if (load_p.ai_denoise_mode == 2) {
-                                PhotoLabEngine.set_ai_progress (0.98f);
-                                scb = fb.downsample (get_effective_preview_edge ());
-                            }
+                            if (load_p.ai_denoise_mode == 2) PhotoLabEngine.set_ai_progress (0.96f);
+                            int fw_cur = fb.get_width (), fh_cur = fb.get_height (), long_cur = int.max (fw_cur, fh_cur);
+                            double min_c = load_p.crop_enabled ? double.max (0.08, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
+                            int base_e = get_effective_preview_edge (), req_sc = (int) Math.round ((double) base_e / min_c);
+                            int cap_sc = int.min (long_cur - 1, int.max (base_e, int.min (3200, req_sc)));
+                            if (cap_sc > 0 && long_cur > cap_sc) sc_bg = fb.downsample (cap_sc);
                         }
                         AtomicInt.dec_and_test (ref active_full_loads);
                         uint ai_g_snap = ai_reload_gen;
                         Idle.add (() => {
                             if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
-                            if (my_gen != load_gen || ai_g_snap != ai_reload_gen) { fb = null; return false; }
-                            bool busy_fl = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                            if (my_gen != load_gen || ai_g_snap != ai_reload_gen) { fb = null; sc_bg = null; return false; }
+                            bool busy_fl = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                             if (full_buf != null) { if (busy_fl) retired_bufs += (owned) full_buf; else full_buf = null; }
                             if (hq_buf != null) { if (busy_fl) retired_bufs += (owned) hq_buf; else hq_buf = null; }
-                            full_buf = (owned) fb;
-                            hq_buf = (owned) hqb;
-                            if (full_buf != null) {
-                                int fw_cur = full_buf.get_width ();
-                                int fh_cur = full_buf.get_height ();
-                                int long_cur = int.max (fw_cur, fh_cur);
-                                double min_c = load_p.crop_enabled ? double.max (0.08, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
-                                int req_sc = (int) Math.round ((double) get_effective_preview_edge () / min_c);
-                                int cap_sc = int.min (long_cur - 1, int.max (get_effective_preview_edge (), int.min (3200, req_sc)));
-                                var hq_sc = full_buf.downsample (cap_sc);
-                                if (hq_sc != null) {
-                                    if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
-                                    screen_buf = (owned) hq_sc;
-                                }
-                            }
+                            full_buf = (owned) fb; hq_buf = null;
+                            if (sc_bg != null) { if (busy_fl && screen_buf != null) retired_bufs += (owned) screen_buf; screen_buf = (owned) sc_bg; }
                             if (hq_buf != null) proxy_buf = hq_buf;
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();
@@ -1306,7 +1292,7 @@ public class DarkroomView : Box {
                 Idle.add (() => {
                     if (!preview_worker_busy && !full_worker_busy && !ai_worker_running && AtomicInt.get (ref active_fast_loads) == 0 && AtomicInt.get (ref active_full_loads) == 0 && retired_bufs.length > 0) retired_bufs = {};
                     if (gnz == load_gen && fb != null) {
-                        bool busy_od = (full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
+                        bool busy_od = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                         if (full_buf != null) { if (busy_od) retired_bufs += (owned) full_buf; else full_buf = null; }
                         full_buf = (owned) fb;
                         proxy_buf = full_buf;
