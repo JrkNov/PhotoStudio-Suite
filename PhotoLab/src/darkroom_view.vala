@@ -1949,7 +1949,7 @@ public class DarkroomView : Box {
                 int cnt = m.path_count;
                 if (cnt < 3) {
                     cr.set_source_rgba (0.25, 0.88, 0.65, 0.90); cr.set_line_width (1.6 * inv_s);
-                    for (int i = 0; i < cnt; i++) { double vx = -iw / 2.0 + ((px[i] - cx0) / cw0) * iw, vy = -ih / 2.0 + ((py[i] - cy0) / ch0) * ih; if (i == 0) cr.move_to (vx, vy); else cr.line_to (vx, vy); }
+                    for (int i = 0; i < cnt; i++) { double pxs, pys; sensor_norm_to_screen_norm (px[i], py[i], out pxs, out pys); double vx = -iw / 2.0 + ((pxs - cx0) / cw0) * iw, vy = -ih / 2.0 + ((pys - cy0) / ch0) * ih; if (i == 0) cr.move_to (vx, vy); else cr.line_to (vx, vy); }
                     cr.stroke ();
                 } else {
                     int sub = 16;
@@ -2020,7 +2020,7 @@ public class DarkroomView : Box {
                     for (int i = 0; i < sc; i++) { if (i == 0) cr.move_to (sx[i], sy[i]); else cr.line_to (sx[i], sy[i]); }
                     cr.close_path (); cr.stroke ();
                 }
-                for (int i = 0; i < cnt; i++) { cr.arc (-iw / 2.0 + ((px[i] - cx0) / cw0) * iw, -ih / 2.0 + ((py[i] - cy0) / ch0) * ih, 5.0 * inv_s, 0, 2 * Math.PI); cr.fill (); }
+                for (int i = 0; i < cnt; i++) { double pxs, pys; sensor_norm_to_screen_norm (px[i], py[i], out pxs, out pys); cr.arc (-iw / 2.0 + ((pxs - cx0) / cw0) * iw, -ih / 2.0 + ((pys - cy0) / ch0) * ih, 5.0 * inv_s, 0, 2 * Math.PI); cr.fill (); }
             }
         }
         if (crop_overlay_active && !btn_before.active && current_index >= 0 && current_index < items.length) {
