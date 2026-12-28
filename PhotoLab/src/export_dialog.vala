@@ -687,6 +687,23 @@ public class ExportDialog : Adw.Window {
         status_lbl.label = @"Deleted profile: $(name)";
     }
 
+    private static string format_duration (double sec) {
+        int tot = (int) Math.round (double.max (0.0, sec));
+        int h = tot / 3600, m = (tot % 3600) / 60, sc = tot % 60;
+        return (h > 0) ? "%d:%02d:%02d".printf (h, m, sc) : "%02d:%02d".printf (m, sc);
+    }
+
+    private static double estimate_item_weight (LabItem it, bool has_gpu) {
+        double w = it.is_raw ? 1.0 : 0.35;
+        if (it.params.ai_denoise_mode >= 1 && (it.params.ai_denoise_strength > 0.001f || it.params.ai_denoise_strength < -0.5f)) w += has_gpu ? 5.5 : 28.0;
+        if (it.params.lens_enabled) w += has_gpu ? 0.15 : 0.45;
+        if (it.params.geom_enabled) w += has_gpu ? 0.15 : 0.40;
+        if (it.params.lc_enabled && Math.fabs (it.params.lc_amount) > 0.005f) w += has_gpu ? 0.25 : 0.70;
+        if (it.params.denoise_enabled && (it.params.denoise_luma > 0.005f || it.params.denoise_chroma > 0.005f)) w += has_gpu ? 0.30 : 1.10;
+        if (it.params.sharp_enabled && it.params.sharp_amount > 0.005f) w += has_gpu ? 0.20 : 0.65;
+        return w;
+    }
+
     private void start_export () {
         if (is_running) return;
         string out_dir = folder_entry.text.strip ();
@@ -711,6 +728,22 @@ public class ExportDialog : Adw.Window {
 
         LabItem[] work_items = export_items;
         int total = work_items.length;
+        bool has_gpu = PhotoLabEngine.is_gpu_available ();
+        double[] weights = new double[total];
+        double total_weight = 0.0;
+        for (int wi = 0; wi < total; wi++) { weights[wi] = estimate_item_weight (work_items[wi], has_gpu); total_weight += weights[wi]; }
+        if (total_weight <= 0.001) total_weight = 1.0;
+        int64 start_us = GLib.get_monotonic_time ();
+        int done_cnt = 0;
+        double done_weight = 0.0;
+        string cur_fn = "";
+        uint timer_id = Timeout.add (250, () => {
+            if (!is_running) return false;
+            double el = (double) (GLib.get_monotonic_time () - start_us) / 1000000.0;
+            string eta = (done_weight > 0.05 && el > 0.2) ? @"~$(format_duration ((el / done_weight) * double.max (0.0, total_weight - done_weight)))" : "calculating…";
+            status_lbl.label = (cur_fn != "") ? @"$(cur_fn) · Elapsed: $(format_duration (el)) · Remaining: $(eta)" : @"Elapsed: $(format_duration (el)) · Remaining: $(eta)";
+            return true;
+        });
 
         new Thread<void> ("photolab-export", () => {
             int ok_count = 0;
@@ -730,10 +763,13 @@ public class ExportDialog : Adw.Window {
 
                 int idx_copy = i;
                 string fn_copy = Path.get_basename (dst_path);
+                double w_prev = (idx_copy > 0) ? weights[idx_copy - 1] : 0.0;
                 Idle.add (() => {
-                    progress_bar.fraction = (double) idx_copy / (double) total;
-                    progress_bar.text = @"$(idx_copy + 1) / $(total): $(fn_copy)";
-                    status_lbl.label = @"Processing $(fn_copy)…";
+                    done_cnt = idx_copy;
+                    done_weight += w_prev;
+                    cur_fn = @"$(idx_copy + 1)/$(total): $(fn_copy)";
+                    progress_bar.fraction = (done_weight / total_weight).clamp (0.0, 1.0);
+                    progress_bar.text = cur_fn;
                     return false;
                 });
 
@@ -749,11 +785,15 @@ public class ExportDialog : Adw.Window {
             bool was_cancelled = cancel_requested;
             Idle.add (() => {
                 is_running = false;
+                if (timer_id != 0) { Source.remove (timer_id); timer_id = 0; }
+                double tot_s = (double) (GLib.get_monotonic_time () - start_us) / 1000000.0;
+                string tot_str = format_duration (tot_s);
+                double avg_s = (final_ok > 0) ? (tot_s / (double) final_ok) : 0.0;
                 btn_export.sensitive = true;
                 btn_cancel.label = "Close";
                 progress_bar.fraction = 1.0;
-                progress_bar.text = was_cancelled ? @"Cancelled ($(final_ok)/$(total) exported)" : @"Done ($(final_ok)/$(total) exported)";
-                status_lbl.label = @"Saved to: $(out_dir)";
+                progress_bar.text = was_cancelled ? @"Cancelled ($(final_ok)/$(total) in $(tot_str))" : @"Done ($(final_ok)/$(total) exported in $(tot_str) · %.1f s/photo)".printf (avg_s);
+                status_lbl.label = @"Completed in $(tot_str) (%.1f s/photo) · Saved to: $(out_dir)".printf (avg_s);
                 return false;
             });
         });

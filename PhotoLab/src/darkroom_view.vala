@@ -945,7 +945,7 @@ public class DarkroomView : Box {
     public static int get_effective_preview_edge () {
         if (darkroom_preview_mode == 1) return 3200;
         if (darkroom_preview_mode == 2) return 1600;
-        if (darkroom_preview_mode == 3) return 1067;
+        if (darkroom_preview_mode == 3) return 1200;
         if (darkroom_preview_mode == 4) return 800;
         var disp = Gdk.Display.get_default ();
         if (disp != null) {
@@ -961,7 +961,7 @@ public class DarkroomView : Box {
             }
             if (max_phys >= 2800) return 3200;
             if (max_phys >= 1800) return 1600;
-            if (max_phys > 0) return 1067;
+            if (max_phys > 0) return 1200;
         }
         return 1600;
     }
