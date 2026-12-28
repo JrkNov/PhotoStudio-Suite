@@ -1914,7 +1914,7 @@ public class DarkroomView : Box {
                 double rcx_s, rcy_s; sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_s, out rcy_s); double cx = -iw / 2.0 + ((rcx_s - cx0) / cw0) * iw, cy = -ih / 2.0 + ((rcy_s - cy0) / ch0) * ih;
                 double g_rot = it.params.geom_enabled ? (double) it.params.rotate_deg : 0.0;
                 double az = get_geom_auto_zoom (it.params);
-                double min_d = double.min (iw / cw0, ih / ch0) * az; double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = (m.rad_angle + g_rot) * (Math.PI / 180.0);
+                double min_d = double.min (iw / cw0, ih / ch0) * az; double rx = m.rad_rx * min_d, ry = m.rad_ry * min_d, ang = (m.rad_angle - g_rot) * (Math.PI / 180.0);
                 cr.save (); cr.translate (cx, cy); cr.rotate (ang); cr.scale (rx, ry);
                 cr.arc (0, 0, 1.0, 0, 2 * Math.PI); cr.restore ();
                 cr.set_source_rgba (0.25, 0.78, 1.0, 0.85);
@@ -2234,7 +2234,7 @@ public class DarkroomView : Box {
                     double iw = iw_s / cw_s, ih = ih_s / ch_s;
                     double g_rot_b = it.params.geom_enabled ? (double) it.params.rotate_deg : 0.0;
                     double az_b = get_geom_auto_zoom (it.params);
-                    double ang = (m.rad_angle + g_rot_b) * (Math.PI / 180.0);
+                    double ang = (m.rad_angle - g_rot_b) * (Math.PI / 180.0);
                     double min_d = double.min (iw, ih) * az_b; double rx_px = m.rad_rx * min_d, ry_px = m.rad_ry * min_d;
                     double rcx_sc, rcy_sc; sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_sc, out rcy_sc);
                     double hx_sc = rcx_sc + (Math.cos (ang) * rx_px) / iw, hy_sc = rcy_sc + (Math.sin (ang) * rx_px) / ih;
@@ -2911,7 +2911,7 @@ public class DarkroomView : Box {
                 double iw = iw_s / cw_h, ih = ih_s / ch_h;
                 double g_rot_h = cp_h.geom_enabled ? (double) cp_h.rotate_deg : 0.0;
                 double az_h = get_geom_auto_zoom (cp_h);
-                double ang = (m.rad_angle + g_rot_h) * (Math.PI / 180.0);
+                double ang = (m.rad_angle - g_rot_h) * (Math.PI / 180.0);
                 double rcx_sh, rcy_sh, nx_sh, ny_sh;
                 sensor_norm_to_screen_norm (m.rad_cx, m.rad_cy, out rcx_sh, out rcy_sh);
                 sensor_norm_to_screen_norm (nx, ny, out nx_sh, out ny_sh);
