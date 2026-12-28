@@ -1685,28 +1685,8 @@ public class DarkroomView : Box {
         if (crop_overlay_active) render_p.crop_enabled = false;
         if ((!PhotoLabEngine.is_gpu_available () || darkroom_preview_mode == 4) && zoom_level <= 1.05 && is_dragging_slider) render_p.ai_denoise_strength = -3.0f;
 
-        int rx = 0, ry = 0, rw = w, rh = h;
-        // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
-        bool use_roi = false;
-        roi_active = false;
-        roi_surface = null;
-        if (use_roi) {
-            double fit = double.min (cw / w, ch / h);
-            double sc = fit * zoom_level;
-            double dx = (cw - w * sc) * 0.5 + pan_x;
-            double dy = (ch - h * sc) * 0.5 + pan_y;
-            int pad = 240;
-            rx = ((int) Math.floor (-dx / sc) - pad).clamp (0, w - 1);
-            ry = ((int) Math.floor (-dy / sc) - pad).clamp (0, h - 1);
-            int rx2 = ((int) Math.ceil ((cw - dx) / sc) + pad).clamp (rx + 1, w);
-            int ry2 = ((int) Math.ceil ((ch - dy) / sc) + pad).clamp (ry + 1, h);
-            rw = rx2 - rx;
-            rh = ry2 - ry;
-        }
-
-        uint8[] bgra = new uint8[rw * rh * 4];
-        if (!use_roi) {
-            uint pgen = ++preview_render_gen;
+        int rw = w, rh = h;
+        uint pgen = ++preview_render_gen;
             if (preview_worker_busy) {
                 preview_worker_dirty = true;
                 return;
@@ -1757,19 +1737,6 @@ public class DarkroomView : Box {
                 return null;
             });
             return;
-        }
-        bool allow_bg_full = !(should_defer_full_in_fit () && zoom_level <= 1.05);
-        if (full_buf != null && !crop_overlay_active && !is_dragging_slider && allow_bg_full && (zoom_level > 1.05 || !using_full_res)) {
-            ++bg_render_gen;
-            if (full_timer_id != 0) Source.remove (full_timer_id);
-            full_timer_id = Timeout.add (zoom_level > 1.05 ? 25 : 120, () => {
-                full_timer_id = 0;
-                trigger_full_res_worker ();
-                return false;
-            });
-        }
-        if (false) {
-        }
     }
 
     private void trigger_full_res_worker () {

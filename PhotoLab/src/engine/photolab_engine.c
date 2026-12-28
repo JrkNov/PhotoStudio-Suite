@@ -1854,6 +1854,34 @@ bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, in
         memcpy(sub.rgba + (size_t)y * cw * 4, src->rgba + ((size_t)(y0 + y) * src->width + x0) * 4, (size_t)cw * 4 * sizeof(float));
     }
     size_t rbytes = (size_t)cw * (size_t)ch * 4 * sizeof(float);
+    bool full_cache_hit = false;
+    pthread_mutex_lock(&((PlImageBuffer *)src)->cache_mtx);
+    if (src->has_cache && src->cache_rgba && src->cache_bytes == (size_t)src->width * (size_t)src->height * 4 * sizeof(float) &&
+        src->cache_params.wb_enabled == params->wb_enabled &&
+        fabsf(src->cache_params.wb_temp - params->wb_temp) < 0.01f && fabsf(src->cache_params.wb_tint - params->wb_tint) < 0.0001f &&
+        src->cache_params.lens_enabled == params->lens_enabled && src->cache_params.lens_distortion == params->lens_distortion &&
+        src->cache_params.lens_vignetting == params->lens_vignetting && src->cache_params.lens_tca == params->lens_tca &&
+        src->cache_params.ai_denoise_mode == params->ai_denoise_mode &&
+        (params->ai_denoise_strength <= -1.5f || fabsf(src->cache_params.ai_denoise_strength - params->ai_denoise_strength) < 0.001f) &&
+        src->cache_params.denoise_enabled == params->denoise_enabled &&
+        (!params->denoise_enabled || (fabsf(src->cache_params.denoise_luma - params->denoise_luma) < 0.001f &&
+         fabsf(src->cache_params.denoise_chroma - params->denoise_chroma) < 0.001f &&
+         fabsf(src->cache_params.denoise_blotches - params->denoise_blotches) < 0.001f &&
+         fabsf(src->cache_params.denoise_diffuse - params->denoise_diffuse) < 0.001f &&
+         params->denoise_mask.brush_count == 0 && memcmp(&src->cache_params.denoise_mask, &params->denoise_mask, sizeof(PlModuleMask)) == 0))) {
+        for (int y = 0; y < ch; y++) {
+            memcpy(sub.rgba + (size_t)y * (size_t)cw * 4,
+                   src->cache_rgba + ((size_t)(y0 + y) * (size_t)src->width + (size_t)x0) * 4,
+                   (size_t)cw * 4 * sizeof(float));
+        }
+        full_cache_hit = true;
+    }
+    pthread_mutex_unlock(&((PlImageBuffer *)src)->cache_mtx);
+
+    if (full_cache_hit) {
+        sub.cache_rgba = (float*)malloc(rbytes);
+        if (sub.cache_rgba) { memcpy(sub.cache_rgba, sub.rgba, rbytes); sub.cache_bytes = rbytes; sub.cache_params = *params; sub.has_cache = true; }
+    } else {
     pthread_mutex_lock(&g_roi_mtx);
     bool roi_hit = (g_roi_rgba && g_roi_bytes == rbytes && g_roi_src == src &&
         g_roi_x == x0 && g_roi_y == y0 && g_roi_w == cw && g_roi_h == ch &&
@@ -1888,6 +1916,7 @@ bool pl_process_roi_to_bgra(const PlImageBuffer *src, const PlParams *params, in
         pthread_mutex_unlock(&g_roi_mtx);
         sub.cache_rgba = (float*)malloc(rbytes);
         if (sub.cache_rgba) { memcpy(sub.cache_rgba, sub.rgba, rbytes); sub.cache_bytes = rbytes; sub.cache_params = *params; sub.has_cache = true; }
+    }
     }
     bool ok = process_to_bgra_ex(&sub, params, out_bgra, out_w, out_h, true);
     free(sub.cache_rgba);
