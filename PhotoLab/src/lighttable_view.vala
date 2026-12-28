@@ -461,7 +461,7 @@ public class LighttableView : Box {
                             it.sync_layers_to_params ();
                             PhotoLabEngine.Params ep = it.params;
                             ep.ai_denoise_mode = 0;
-                            int req_e = ep.crop_enabled ? (int) (380.0 / double.max (0.2, double.min (ep.crop_w, ep.crop_h))).clamp (380, 1400) : 380;
+                            double mc1 = double.max (0.05, double.min (ep.crop_w, ep.crop_h)); int req_e = ep.crop_enabled ? ((mc1 < 0.40) ? 0 : (int) (420.0 / mc1).clamp (420, 2600)) : 380;
                             var sbuf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, req_e, it.resolve_effective_orientation (), ref ep, false);
                             if (sbuf != null) {
                                 int sw = sbuf.get_width (), sh = sbuf.get_height (), ow = 0, oh = 0;
@@ -556,7 +556,7 @@ public class LighttableView : Box {
                 it.sync_layers_to_params ();
                 PhotoLabEngine.Params p = it.params;
                 p.ai_denoise_mode = 0;
-                int req_e2 = p.crop_enabled ? (int) (380.0 / double.max (0.2, double.min (p.crop_w, p.crop_h))).clamp (380, 1400) : 380;
+                double mc2 = double.max (0.05, double.min (p.crop_w, p.crop_h)); int req_e2 = p.crop_enabled ? ((mc2 < 0.40) ? 0 : (int) (420.0 / mc2).clamp (420, 2600)) : 380;
                 var small_buf = PhotoLabEngine.ImageBuffer.load_with_params (it.file_path, req_e2, it.resolve_effective_orientation (), ref p, false);
                 Gdk.Pixbuf? ready_pb = null;
                 if (small_buf != null) {

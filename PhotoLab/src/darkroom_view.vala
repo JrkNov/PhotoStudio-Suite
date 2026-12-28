@@ -1102,20 +1102,24 @@ public class DarkroomView : Box {
                                 int fw_cur = full_buf.get_width ();
                                 int fh_cur = full_buf.get_height ();
                                 int long_cur = int.max (fw_cur, fh_cur);
-                                double min_c = (load_p.crop_enabled && darkroom_preview_mode != 4) ? double.max (0.15, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
-                                int max_sc = int.max (get_effective_preview_edge (), long_cur - 1);
-                                int req_sc = (int) ((double) get_effective_preview_edge () / min_c).clamp (get_effective_preview_edge (), max_sc);
-                                var hq_sc = full_buf.downsample (req_sc);
-                                if (hq_sc != null) {
+                                double min_c = load_p.crop_enabled ? double.max (0.08, double.min ((double) load_p.crop_w, (double) load_p.crop_h)) : 1.0;
+                                int req_sc = (int) Math.round ((double) get_effective_preview_edge () / min_c);
+                                if (req_sc >= long_cur - 64) {
                                     if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
-                                    screen_buf = (owned) hq_sc;
+                                    screen_buf = null;
+                                } else {
+                                    var hq_sc = full_buf.downsample (int.max (get_effective_preview_edge (), req_sc));
+                                    if (hq_sc != null) {
+                                        if (preview_worker_busy || full_worker_busy) retired_bufs += (owned) screen_buf;
+                                        screen_buf = (owned) hq_sc;
+                                    }
                                 }
                             }
                             if (hq_buf != null) proxy_buf = hq_buf;
                             if (current_index >= 0 && current_index < items.length) update_crop_panel_label (items[current_index]);
                             if (crop_overlay_active) canvas.queue_draw ();
                             if (full_buf != null) {
-                                proxy_buf = (zoom_level > 1.05) ? full_buf : screen_buf;
+                                proxy_buf = (zoom_level > 1.05 || screen_buf == null) ? full_buf : screen_buf;
                                 rerender_preview ();
                                 if (zoom_level <= 1.02 && btn_zoom != null) btn_zoom.label = get_fit_zoom_label ();
                             }
