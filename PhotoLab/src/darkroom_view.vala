@@ -1849,6 +1849,7 @@ public class DarkroomView : Box {
             if (!p_copy.crop_enabled && rw >= fw - 24 && rh >= fh - 24) can_roi = false;
             else p_copy.crop_enabled = false;
         } else { can_roi = false; }
+        AtomicInt.inc (ref active_full_loads);
         new Thread<void> ("pl-full-worker", () => {
             uint8[] fbgra = new uint8[rw * rh * 4];
             int fow = 0, foh = 0;
@@ -1923,13 +1924,15 @@ public class DarkroomView : Box {
         cr.set_source_surface (surf, -iw / 2.0, -ih / 2.0);
         cr.get_source ().set_filter (zoom_level > 3.5 ? Cairo.Filter.NEAREST : ((scale < 0.65 && darkroom_preview_mode != 4) ? Cairo.Filter.GOOD : Cairo.Filter.BILINEAR));
         cr.paint ();
-        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && full_buf != null && current_index >= 0 && current_index < items.length) {
+        if (!btn_before.active && zoom_level > 1.05 && roi_active && roi_surface != null && (baked_full_buf != null || full_buf != null) && current_index >= 0 && current_index < items.length) {
             var cur_p = items[current_index].params;
-            double fw_d = (double) full_buf.get_width (), fh_d = (double) full_buf.get_height ();
-            double cx0_d = (cur_p.crop_enabled && !crop_overlay_active) ? (cur_p.crop_x * fw_d) : 0.0;
-            double cy0_d = (cur_p.crop_enabled && !crop_overlay_active) ? (cur_p.crop_y * fh_d) : 0.0;
-            double cfw_d = (cur_p.crop_enabled && !crop_overlay_active) ? double.max (1.0, cur_p.crop_w * fw_d) : fw_d;
-            double cfh_d = (cur_p.crop_enabled && !crop_overlay_active) ? double.max (1.0, cur_p.crop_h * fh_d) : fh_d;
+            bool bk_on = (baked_full_buf != null && !crop_overlay_active);
+            double fw_d = bk_on ? (double) baked_full_buf.get_width () : (double) full_buf.get_width ();
+            double fh_d = bk_on ? (double) baked_full_buf.get_height () : (double) full_buf.get_height ();
+            double cx0_d = (!bk_on && cur_p.crop_enabled && !crop_overlay_active) ? (cur_p.crop_x * fw_d) : 0.0;
+            double cy0_d = (!bk_on && cur_p.crop_enabled && !crop_overlay_active) ? (cur_p.crop_y * fh_d) : 0.0;
+            double cfw_d = (!bk_on && cur_p.crop_enabled && !crop_overlay_active) ? double.max (1.0, cur_p.crop_w * fw_d) : fw_d;
+            double cfh_d = (!bk_on && cur_p.crop_enabled && !crop_overlay_active) ? double.max (1.0, cur_p.crop_h * fh_d) : fh_d;
             double sx_r = iw / cfw_d;
             double sy_r = ih / cfh_d;
             double rx_s = ((double) roi_x - cx0_d) * sx_r;
