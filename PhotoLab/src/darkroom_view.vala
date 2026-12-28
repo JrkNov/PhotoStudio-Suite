@@ -1130,7 +1130,7 @@ public class DarkroomView : Box {
                             if (sc_bg != null) {
                                 if (busy_fl && screen_buf != null) retired_bufs += (owned) screen_buf;
                                 screen_buf = (owned) sc_bg;
-                                var ub_init = full_buf.downsample (get_effective_preview_edge ());
+                                var ub_init = screen_buf.downsample (get_effective_preview_edge ());
                                 if (ub_init != null) {
                                     if (busy_fl && unbaked_screen_buf != null) retired_bufs += (owned) unbaked_screen_buf;
                                     unbaked_screen_buf = (owned) ub_init;

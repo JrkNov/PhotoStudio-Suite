@@ -645,7 +645,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.92 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.93 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1268,7 +1268,7 @@ static void run_denoise_stage(const PlImageBuffer *src, const PlParams *p, float
                 }
             }
             free(Yg); free(aCr); free(aCb); free(aY); free(tCr); free(tCb); free(tY); free(cCr); free(cCb); free(cY);
-            if (p->denoise_chroma > 0.35f) {
+            if (p->denoise_chroma > 0.35f && src->full_w == 0) {
                 float *tc = (float*)malloc(npix * 4 * sizeof(float));
                 if (tc) {
                     memcpy(tc, work, npix * 4 * sizeof(float));
