@@ -1775,7 +1775,8 @@ public class DarkroomView : Box {
         double ch = double.max (100.0, (double) canvas.get_height ());
         int fw = fbuf.get_width (), fh = fbuf.get_height ();
         // ARCHITECTURAL NOTE: Sub-frame ROI rendering is intentionally disabled (full-frame 32-bit cache + GPU tone pipeline is used instead) so WB/Lensfun/Wavelet remain cached in RAM, spatial box-blur filters stay seamless during panning, and the full-image histogram updates live.
-        bool can_roi = (zoomed_in && !p_copy.geom_enabled && rendered_surface != null && cw > 10.0 && ch > 10.0);
+        bool has_geom_r = (p_copy.geom_enabled && (Math.fabs (p_copy.rotate_deg) > 0.01f || Math.fabs (p_copy.persp_v) > 0.001f || Math.fabs (p_copy.persp_h) > 0.001f));
+        bool can_roi = (zoomed_in && !has_geom_r && rendered_surface != null && cw > 10.0 && ch > 10.0);
         int rx = 0, ry = 0, rw = fw, rh = fh;
         if (can_roi && rendered_surface != null) {
             int cx0 = p_copy.crop_enabled ? ((int) Math.floor (p_copy.crop_x * fw)).clamp (0, fw - 2) : 0;
@@ -1794,7 +1795,7 @@ public class DarkroomView : Box {
             int rx2 = (cx0 + (int) Math.ceil (((cw - dx) / sc) * sx_f) + pad).clamp (rx + 1, cx0 + cfw);
             int ry2 = (cy0 + (int) Math.ceil (((ch - dy) / sc) * sy_f) + pad).clamp (ry + 1, cy0 + cfh);
             rw = rx2 - rx; rh = ry2 - ry;
-            if (rw >= cfw - 24 && rh >= cfh - 24) can_roi = false;
+            if (!p_copy.crop_enabled && rw >= fw - 24 && rh >= fh - 24) can_roi = false;
             else p_copy.crop_enabled = false;
         } else { can_roi = false; }
         new Thread<void> ("pl-full-worker", () => {
