@@ -1849,7 +1849,10 @@ public class DarkroomView : Box {
             if (ry2 - ry < 16 && cfh >= 16) ry = (ry2 - 16).clamp (cy0, cy0 + cfh - 16);
             rw = int.max (2, rx2 - rx); rh = int.max (2, ry2 - ry);
             p_copy.crop_enabled = false;
-        } else { can_roi = false; }
+        } else {
+            can_roi = false;
+            rx = 0; ry = 0; rw = fw; rh = fh;
+        }
         AtomicInt.inc (ref active_full_loads);
         new Thread<void> ("pl-full-worker", () => {
             uint8[] fbgra = new uint8[rw * rh * 4];
