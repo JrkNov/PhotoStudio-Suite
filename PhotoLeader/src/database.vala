@@ -22,7 +22,7 @@ public class PhotoDatabase : Object {
 
     private string get_scoped_tag_count_sql () {
         if (active_scope_album_id > 0) {
-            return @"SELECT COUNT(*) FROM photo_tags pt INNER JOIN album_photos ap ON pt.photo_id = ap.photo_id WHERE pt.tag_id = t.id AND ap.album_id = $active_scope_album_id";
+            return "SELECT COUNT(*) FROM photo_tags pt INNER JOIN album_photos ap ON pt.photo_id = ap.photo_id WHERE pt.tag_id = t.id AND ap.album_id = ?2";
         }
         if (active_scope_folder != "") {
             if (active_scope_recursive) {
@@ -214,7 +214,7 @@ public class PhotoDatabase : Object {
         if (only_unrated) {
             where_extra = " AND p.rating = 0";
         } else if (min_rating > 0) {
-            where_extra = @" AND p.rating >= $min_rating";
+            where_extra = " AND p.rating >= ?3";
         }
 
         string sql = @"
@@ -223,7 +223,7 @@ public class PhotoDatabase : Object {
                    p.camera_model, p.lens_model, p.has_gps, p.latitude, p.longitude,
                    (SELECT COUNT(*) FROM photo_tags pt WHERE pt.photo_id = p.id) AS tag_cnt
             FROM photos p
-            WHERE (p.folder_path = ? OR p.folder_path LIKE ? ESCAPE '\\')$where_extra$(get_geo_where_sql ())
+            WHERE (p.folder_path = ?1 OR p.folder_path LIKE ?2 ESCAPE '\\')$where_extra$(get_geo_where_sql ())
             ORDER BY $(get_order_by_sql ());
         ";
 
@@ -233,6 +233,7 @@ public class PhotoDatabase : Object {
 
         stmt.bind_text (1, root_path);
         stmt.bind_text (2, escape_like (root_path) + "/%");
+        if (!only_unrated && min_rating > 0) stmt.bind_int (3, min_rating);
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
@@ -269,7 +270,7 @@ public class PhotoDatabase : Object {
         if (only_unrated) {
             where_extra = " AND p.rating = 0";
         } else if (min_rating > 0) {
-            where_extra = @" AND p.rating >= $min_rating";
+            where_extra = " AND p.rating >= ?7";
         }
         where_extra += get_geo_where_sql ();
         if (folder_scope != "") {
@@ -303,6 +304,7 @@ public class PhotoDatabase : Object {
             stmt.bind_text (5, folder_scope);
             if (recursive) stmt.bind_text (6, escape_like (folder_scope) + "/%");
         }
+        if (!only_unrated && min_rating > 0) stmt.bind_int (7, min_rating);
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
@@ -326,9 +328,18 @@ public class PhotoDatabase : Object {
 
     public void delete_photo_by_id (int64 photo_id) {
         if (photo_id <= 0) return;
-        db.exec (@"DELETE FROM album_photos WHERE photo_id = $photo_id;");
-        db.exec (@"DELETE FROM photo_tags WHERE photo_id = $photo_id;");
-        db.exec (@"DELETE FROM photos WHERE id = $photo_id;");
+        string[] sqls = {
+            "DELETE FROM album_photos WHERE photo_id = ?1;",
+            "DELETE FROM photo_tags WHERE photo_id = ?1;",
+            "DELETE FROM photos WHERE id = ?1;"
+        };
+        foreach (string q in sqls) {
+            Statement st;
+            if (db.prepare_v2 (q, -1, out st) == Sqlite.OK) {
+                st.bind_int64 (1, photo_id);
+                st.step ();
+            }
+        }
     }
 
     public void delete_folder_records (string root_path) {
@@ -391,9 +402,7 @@ public class PhotoDatabase : Object {
                 if (item.raw_path != null && FileUtils.test (item.raw_path, FileTest.EXISTS)) still_here = true;
             }
             if (!still_here && item.id > 0) {
-                db.exec (@"DELETE FROM album_photos WHERE photo_id = $(item.id);");
-                db.exec (@"DELETE FROM photo_tags WHERE photo_id = $(item.id);");
-                db.exec (@"DELETE FROM photos WHERE id = $(item.id);");
+                delete_photo_by_id (item.id);
                 removed++;
             }
         }
@@ -405,7 +414,7 @@ public class PhotoDatabase : Object {
         if (only_unrated) {
             where_extra = " AND p.rating = 0";
         } else if (min_rating > 0) {
-            where_extra = @" AND p.rating >= $min_rating";
+            where_extra = " AND p.rating >= ?2";
         }
 
         string sql = @"
@@ -414,7 +423,7 @@ public class PhotoDatabase : Object {
                    p.camera_model, p.lens_model, p.has_gps, p.latitude, p.longitude,
                    (SELECT COUNT(*) FROM photo_tags pt WHERE pt.photo_id = p.id) AS tag_cnt
             FROM photos p
-            WHERE p.folder_path = ?$where_extra$(get_geo_where_sql ())
+            WHERE p.folder_path = ?1$where_extra$(get_geo_where_sql ())
             ORDER BY $(get_order_by_sql ());
         ";
 
@@ -423,6 +432,7 @@ public class PhotoDatabase : Object {
         if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return results;
 
         stmt.bind_text (1, folder_path);
+        if (!only_unrated && min_rating > 0) stmt.bind_int (2, min_rating);
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
@@ -625,7 +635,7 @@ public class PhotoDatabase : Object {
     public MediaItem[] query_album (int64 album_id, int min_rating = 0, bool only_unrated = false) {
         string where_extra = "";
         if (only_unrated) where_extra = " AND p.rating = 0";
-        else if (min_rating > 0) where_extra = @" AND p.rating >= $min_rating";
+        else if (min_rating > 0) where_extra = " AND p.rating >= ?2";
 
         string sql = @"
             SELECT p.id, p.folder_path, p.base_name, p.jpeg_path, p.raw_path,
@@ -634,7 +644,7 @@ public class PhotoDatabase : Object {
                    (SELECT COUNT(*) FROM photo_tags pt WHERE pt.photo_id = p.id) AS tag_cnt
             FROM photos p
             INNER JOIN album_photos ap ON p.id = ap.photo_id
-            WHERE ap.album_id = ?$where_extra$(get_geo_where_sql ())
+            WHERE ap.album_id = ?1$where_extra$(get_geo_where_sql ())
             ORDER BY $(get_order_by_sql ());
         ";
 
@@ -643,6 +653,7 @@ public class PhotoDatabase : Object {
         if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return results;
 
         stmt.bind_int64 (1, album_id);
+        if (!only_unrated && min_rating > 0) stmt.bind_int (2, min_rating);
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
@@ -786,12 +797,21 @@ public class PhotoDatabase : Object {
             }
         }
         if (new_parent_id > 0) {
-            db.exec (@"UPDATE tags SET parent_id = $new_parent_id WHERE id = $tag_id;");
+            Statement st_m;
+            if (db.prepare_v2 ("UPDATE tags SET parent_id = ?1 WHERE id = ?2;", -1, out st_m) == Sqlite.OK) {
+                st_m.bind_int64 (1, new_parent_id);
+                st_m.bind_int64 (2, tag_id);
+                st_m.step ();
+            }
             for (int lvl = 0; lvl < 6; lvl++) {
                 db.exec ("INSERT OR IGNORE INTO photo_tags (photo_id, tag_id) SELECT pt.photo_id, t.parent_id FROM photo_tags pt JOIN tags t ON pt.tag_id = t.id WHERE t.parent_id > 0;");
             }
         } else {
-            db.exec (@"UPDATE tags SET parent_id = NULL WHERE id = $tag_id;");
+            Statement st_m0;
+            if (db.prepare_v2 ("UPDATE tags SET parent_id = NULL WHERE id = ?1;", -1, out st_m0) == Sqlite.OK) {
+                st_m0.bind_int64 (1, tag_id);
+                st_m0.step ();
+            }
         }
         return true;
     }
@@ -864,7 +884,7 @@ public class PhotoDatabase : Object {
 
         string q = "SELECT pt.tag_id, pt.photo_id FROM photo_tags pt";
         if (active_scope_album_id > 0) {
-            q += @" INNER JOIN album_photos ap ON pt.photo_id = ap.photo_id WHERE ap.album_id = $active_scope_album_id";
+            q += " INNER JOIN album_photos ap ON pt.photo_id = ap.photo_id WHERE ap.album_id = ?1";
         } else if (active_scope_folder != "") {
             if (active_scope_recursive) {
                 q += " INNER JOIN photos p ON pt.photo_id = p.id WHERE (p.folder_path = ?1 OR p.folder_path LIKE ?2 ESCAPE '\\')";
@@ -875,7 +895,8 @@ public class PhotoDatabase : Object {
 
         Statement st;
         if (db.prepare_v2 (q, -1, out st) == Sqlite.OK) {
-            if (active_scope_album_id == 0 && active_scope_folder != "") {
+            if (active_scope_album_id > 0) st.bind_int64 (1, active_scope_album_id);
+            else if (active_scope_folder != "") {
                 st.bind_text (1, active_scope_folder);
                 if (active_scope_recursive) st.bind_text (2, escape_like (active_scope_folder) + "/%");
             }
@@ -913,7 +934,8 @@ public class PhotoDatabase : Object {
         Statement stmt;
         if (db.prepare_v2 (sql, -1, out stmt) != Sqlite.OK) return;
         if (parent_id > 0) stmt.bind_int64 (1, parent_id);
-        if (active_scope_album_id == 0 && active_scope_folder != "") {
+        if (active_scope_album_id > 0) stmt.bind_int64 (2, active_scope_album_id);
+        else if (active_scope_folder != "") {
             stmt.bind_text (2, active_scope_folder);
             if (active_scope_recursive) stmt.bind_text (3, escape_like (active_scope_folder) + "/%");
         }
@@ -1058,13 +1080,13 @@ public class PhotoDatabase : Object {
         string in_clause1 = get_subtree_in_clause (tag_id);
         string where_extra = "";
         if (only_unrated) where_extra = " AND p.rating = 0";
-        else if (min_rating > 0) where_extra = @" AND p.rating >= $min_rating";
+        else if (min_rating > 0) where_extra = " AND p.rating >= ?4";
         if (second_tag_id > 0) {
             string in_clause2 = get_subtree_in_clause (second_tag_id);
             where_extra += @" AND EXISTS (SELECT 1 FROM photo_tags pt_and WHERE pt_and.photo_id = p.id AND pt_and.tag_id IN ($in_clause2))";
         }
         if (album_scope > 0) {
-            where_extra += @" AND EXISTS (SELECT 1 FROM album_photos ap WHERE ap.photo_id = p.id AND ap.album_id = $album_scope)";
+            where_extra += " AND EXISTS (SELECT 1 FROM album_photos ap WHERE ap.photo_id = p.id AND ap.album_id = ?5)";
         } else if (folder_scope != "") {
             if (recursive) {
                 where_extra += " AND (p.folder_path = ?1 OR p.folder_path LIKE ?2 ESCAPE '\\')";
@@ -1097,6 +1119,8 @@ public class PhotoDatabase : Object {
         if (text_query.strip () != "") {
             stmt.bind_text (3, "%" + escape_like (text_query.strip ()) + "%");
         }
+        if (!only_unrated && min_rating > 0) stmt.bind_int (4, min_rating);
+        if (album_scope > 0) stmt.bind_int64 (5, album_scope);
         while (stmt.step () == Sqlite.ROW) {
             var m = new MediaItem (stmt.column_text (1), stmt.column_text (2));
             m.id = stmt.column_int64 (0);
@@ -1149,11 +1173,12 @@ public class PhotoDatabase : Object {
                 delete_photo_by_id (id);
                 cleaned++;
             }
-            foreach (int64 id in clear_jpg) {
-                db.exec (@"UPDATE photos SET jpeg_path = NULL WHERE id = $id;");
+            Statement st_j, st_r;
+            if (db.prepare_v2 ("UPDATE photos SET jpeg_path = NULL WHERE id = ?1;", -1, out st_j) == Sqlite.OK) {
+                foreach (int64 id in clear_jpg) { st_j.reset (); st_j.bind_int64 (1, id); st_j.step (); }
             }
-            foreach (int64 id in clear_raw) {
-                db.exec (@"UPDATE photos SET raw_path = NULL WHERE id = $id;");
+            if (db.prepare_v2 ("UPDATE photos SET raw_path = NULL WHERE id = ?1;", -1, out st_r) == Sqlite.OK) {
+                foreach (int64 id in clear_raw) { st_r.reset (); st_r.bind_int64 (1, id); st_r.step (); }
             }
             db.exec ("COMMIT;");
         }
