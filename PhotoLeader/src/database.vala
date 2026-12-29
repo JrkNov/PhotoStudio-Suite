@@ -171,6 +171,7 @@ public class PhotoDatabase : Object {
             ON CONFLICT(folder_path, base_name) DO UPDATE SET
                 jpeg_path = excluded.jpeg_path,
                 raw_path = excluded.raw_path,
+                rating = excluded.rating,
                 width = excluded.width,
                 height = excluded.height,
                 capture_date = excluded.capture_date,

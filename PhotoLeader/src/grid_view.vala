@@ -873,12 +873,10 @@ public class LibraryGridView : Box {
                 m.longitude = xlon;
             }
         }
-        if (m.rating == 0) {
-            string? rs = extract_xml_attr_or_tag (xml, "xmp:Rating");
-            if (rs != null) {
-                int rv = int.parse (rs.strip ());
-                if (rv > 0 && rv <= 5) m.rating = rv;
-            }
+        string? rs = extract_xml_attr_or_tag (xml, "xmp:Rating");
+        if (rs != null && rs.strip () != "") {
+            int rv = int.parse (rs.strip ());
+            if (rv >= -1 && rv <= 5) m.rating = (rv < 0) ? 0 : rv;
         }
         string[] local_tags = tags_buf;
         string[] bag_names = { "lr:hierarchicalSubject", "dc:subject" };
@@ -969,9 +967,13 @@ public class LibraryGridView : Box {
                 m.height = w;
             }
 
-            long r = meta.try_get_tag_long ("Xmp.xmp.Rating");
-            if (r <= 0) r = meta.try_get_tag_long ("Exif.Image.Rating");
-            if (r > 0 && r <= 5) m.rating = (int) r;
+            if (meta.has_tag ("Xmp.xmp.Rating")) {
+                long r = meta.try_get_tag_long ("Xmp.xmp.Rating");
+                if (r >= -1 && r <= 5) m.rating = (r < 0) ? 0 : (int) r;
+            } else if (meta.has_tag ("Exif.Image.Rating")) {
+                long r = meta.try_get_tag_long ("Exif.Image.Rating");
+                if (r >= 0 && r <= 5) m.rating = (int) r;
+            }
 
             string? dt = meta.try_get_tag_string ("Exif.Photo.DateTimeOriginal")
                       ?? meta.try_get_tag_string ("Exif.Image.DateTime");
