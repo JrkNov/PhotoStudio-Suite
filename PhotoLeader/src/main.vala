@@ -206,7 +206,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "3.9.133", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "3.9.134", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -1668,7 +1668,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                         var m = batch[idx];
                         bool any = false;
                         if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
-                            if (copy_single_file (m.jpeg_path, Path.build_filename (dest_dir, Path.get_basename (m.jpeg_path)))) any = true;
+                            if (copy_single_file (m.jpeg_path, Path.build_filename (dest_dir, Path.get_basename (m.jpeg_path)))) { any = true; if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) copy_single_file (m.jpeg_path + ".photolab.json", Path.build_filename (dest_dir, Path.get_basename (m.jpeg_path) + ".photolab.json")); }
                         }
                         if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
                             if (copy_single_file (m.raw_path, Path.build_filename (dest_dir, Path.get_basename (m.raw_path)))) {
@@ -1808,6 +1808,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
                 all_paths += m.jpeg_path;
                 jpg_cnt++;
+                if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) all_paths += (m.jpeg_path + ".photolab.json");
             }
             if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
                 all_paths += m.raw_path;
@@ -1821,6 +1822,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                     all_paths += m.raw_path + ".xmp";
                     xmp_cnt++;
                 }
+                if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) all_paths += (m.raw_path + ".photolab.json");
             }
         }
         clipboard_items = (owned) copy_arr;
@@ -1899,7 +1901,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 string? new_raw = null;
                 if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
                     string dst = Path.build_filename (dest_dir, target_stem + jpg_ext);
-                    if (move_single_file (m.jpeg_path, dst)) new_jpg = dst;
+                    if (move_single_file (m.jpeg_path, dst)) { new_jpg = dst; if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) move_single_file (m.jpeg_path + ".photolab.json", dst + ".photolab.json"); }
                 }
                 if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
                     string dst = Path.build_filename (dest_dir, target_stem + raw_ext);
@@ -2027,7 +2029,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 }
                 bool ok_any = false;
                 if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
-                    if (copy_single_file (m.jpeg_path, Path.build_filename (dest_dir, target_stem + jpg_ext))) ok_any = true;
+                    if (copy_single_file (m.jpeg_path, Path.build_filename (dest_dir, target_stem + jpg_ext))) { ok_any = true; if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) copy_single_file (m.jpeg_path + ".photolab.json", Path.build_filename (dest_dir, target_stem + jpg_ext + ".photolab.json")); }
                 }
                 if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
                     if (copy_single_file (m.raw_path, Path.build_filename (dest_dir, target_stem + raw_ext))) {

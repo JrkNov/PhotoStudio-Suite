@@ -47,7 +47,7 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoSortHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoSort";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoSort", "photosort", "3.9.133", "Fast RAW+JPEG Culling Studio with 1:1 Loupe & Non-Destructive XMP Rating Sync."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoSort", "photosort", "3.9.134", "Fast RAW+JPEG Culling Studio with 1:1 Loupe & Non-Destructive XMP Rating Sync."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 

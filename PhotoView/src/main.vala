@@ -1,6 +1,39 @@
 using Gtk;
 using Adw;
 
+public class ViewClipboardProvider : Gdk.ContentProvider {
+    private string[] paths;
+    public ViewClipboardProvider (string[] file_paths) { paths = file_paths; }
+    public override Gdk.ContentFormats ref_formats () {
+        var b = new Gdk.ContentFormatsBuilder ();
+        b.add_mime_type ("x-special/gnome-copied-files");
+        b.add_mime_type ("text/uri-list");
+        b.add_gtype (typeof (Gdk.FileList));
+        return b.to_formats ();
+    }
+    public override Gdk.ContentFormats ref_storable_formats () { return ref_formats (); }
+    public override bool get_value (ref Value value) throws Error {
+        if (value.holds (typeof (Gdk.FileList))) {
+            var flist = new SList<GLib.File> ();
+            foreach (string p in paths) flist.append (File.new_for_path (p));
+            value.set_boxed (new Gdk.FileList.from_list (flist));
+            return true;
+        }
+        return false;
+    }
+    public override async bool write_mime_type_async (string mime_type, OutputStream stream, int io_priority, Cancellable? cancellable) throws Error {
+        var sb = new StringBuilder ();
+        if (mime_type == "x-special/gnome-copied-files") {
+            sb.append ("copy");
+            foreach (string p in paths) { sb.append_c ('\n'); sb.append (File.new_for_path (p).get_uri ()); }
+        } else if (mime_type == "text/uri-list") {
+            foreach (string p in paths) { sb.append (File.new_for_path (p).get_uri ()); sb.append_c ('\n'); }
+        } else return false;
+        size_t written = 0;
+        return yield stream.write_all_async (sb.str.data, io_priority, cancellable, out written);
+    }
+}
+
 public class PhotoViewWindow : Adw.ApplicationWindow {
     private DetailViewPage detail_view;
     private Adw.ToastOverlay toast_overlay;
@@ -61,7 +94,7 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoViewHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoView";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoView", "photoview", "3.9.133", "Fast Standalone RAW, SVG & JPEG Image Viewer with Loupe & Slideshow."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoView", "photoview", "3.9.134", "Fast Standalone RAW, SVG & JPEG Image Viewer with Loupe & Slideshow."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -171,15 +204,10 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
                 int ci = detail_view.get_current_index ();
                 if (ci >= 0 && ci < items.length) {
                     var disp = Gdk.Display.get_default ();
-                    var flist = new SList<GLib.File> ();
-                    int cnt = 0;
-                    if (items[ci].jpeg_path != null && FileUtils.test (items[ci].jpeg_path, FileTest.EXISTS)) { flist.append (File.new_for_path (items[ci].jpeg_path)); cnt++; }
-                    if (items[ci].raw_path != null && FileUtils.test (items[ci].raw_path, FileTest.EXISTS)) { flist.append (File.new_for_path (items[ci].raw_path)); cnt++; }
-                    if (disp != null && cnt > 0) {
-                        var val = Value (typeof (Gdk.FileList));
-                        val.set_boxed (new Gdk.FileList.from_list (flist));
-                        disp.get_clipboard ().set_content (new Gdk.ContentProvider.for_value (val));
-                        toast_overlay.add_toast (new Adw.Toast (@"Copied $cnt file(s) to clipboard."));
+                    string[] paths = collect_companion_paths (items[ci]);
+                    if (disp != null && paths.length > 0) {
+                        disp.get_clipboard ().set_content (new ViewClipboardProvider (paths));
+                        toast_overlay.add_toast (new Adw.Toast (@"Copied $(paths.length) file(s) to clipboard."));
                     }
                 }
                 return true;
@@ -318,6 +346,23 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
     }
 
 
+    private string[] collect_companion_paths (MediaItem m) {
+        string[] list = {};
+        if (m.jpeg_path != null && FileUtils.test (m.jpeg_path, FileTest.EXISTS)) {
+            list += m.jpeg_path;
+            if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) list += (m.jpeg_path + ".photolab.json");
+        }
+        if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+            list += m.raw_path;
+            string sxmp = Path.build_filename (m.folder_path, m.base_name + ".xmp");
+            if (FileUtils.test (sxmp, FileTest.EXISTS)) list += sxmp;
+            string dxmp = m.raw_path + ".xmp";
+            if (dxmp != sxmp && FileUtils.test (dxmp, FileTest.EXISTS)) list += dxmp;
+            if (FileUtils.test (m.raw_path + ".photolab.json", FileTest.EXISTS)) list += (m.raw_path + ".photolab.json");
+        }
+        return list;
+    }
+
     private void copy_photo_dialog (MediaItem m) {
         string? src = m.jpeg_path ?? m.raw_path;
         if (src == null) return;
@@ -328,9 +373,12 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
                 var f = dlg.select_folder.end (res);
                 string? dst_dir = f.get_path ();
                 if (dst_dir != null) {
-                    string dst = Path.build_filename (dst_dir, Path.get_basename (src));
-                    File.new_for_path (src).copy (File.new_for_path (dst), FileCopyFlags.OVERWRITE);
-                    toast_overlay.add_toast (new Adw.Toast (@"Copied to $dst_dir"));
+                    string[] paths = collect_companion_paths (m);
+                    foreach (string sp in paths) {
+                        string dst = Path.build_filename (dst_dir, Path.get_basename (sp));
+                        File.new_for_path (sp).copy (File.new_for_path (dst), FileCopyFlags.OVERWRITE);
+                    }
+                    toast_overlay.add_toast (new Adw.Toast (@"Copied $(paths.length) file(s) to $dst_dir"));
                 }
             } catch (Error e) {}
         });
