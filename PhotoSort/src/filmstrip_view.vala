@@ -27,6 +27,7 @@ public class FilmstripView : Box {
     public signal void selection_changed (int index);
     public signal void folder_loaded (PhotoPair[] all_pairs);
     public signal void viewport_pan_requested (double cx, double cy);
+    public signal void viewport_zoom_requested (double factor);
 
     public FilmstripView () {
         Object (orientation: Orientation.VERTICAL, spacing: 0);
@@ -401,8 +402,10 @@ public class FilmstripView : Box {
 
         var thumb_click = new GestureClick ();
         thumb_click.button = 1;
+        thumb_click.set_propagation_phase (PropagationPhase.CAPTURE);
         thumb_click.pressed.connect ((n_press, x, y) => {
             if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
+                thumb_click.set_state (EventSequenceState.CLAIMED);
                 pan_from_thumb_xy (x, y);
             }
         });
@@ -410,10 +413,12 @@ public class FilmstripView : Box {
 
         var thumb_drag = new GestureDrag ();
         thumb_drag.button = 1;
+        thumb_drag.set_propagation_phase (PropagationPhase.CAPTURE);
         double start_x = 0.0, start_y = 0.0;
         thumb_drag.drag_begin.connect ((x, y) => {
             start_x = x; start_y = y;
             if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
+                thumb_drag.set_state (EventSequenceState.CLAIMED);
                 pan_from_thumb_xy (x, y);
             }
         });
@@ -423,6 +428,17 @@ public class FilmstripView : Box {
             }
         });
         stars_area.add_controller (thumb_drag);
+
+        var thumb_scroll = new EventControllerScroll (EventControllerScrollFlags.VERTICAL);
+        thumb_scroll.set_propagation_phase (PropagationPhase.CAPTURE);
+        thumb_scroll.scroll.connect ((dx, dy) => {
+            if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
+                viewport_zoom_requested ((dy < 0) ? 1.18 : (1.0 / 1.18));
+                return true;
+            }
+            return false;
+        });
+        stars_area.add_controller (thumb_scroll);
 
         overlay.add_overlay (stars_area);
         p.thumb_overlay = stars_area;

@@ -151,6 +151,10 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
             loupe_view.pan_to_normalized_center (cx, cy);
         });
 
+        filmstrip_view.viewport_zoom_requested.connect ((factor) => {
+            loupe_view.zoom_by_factor (factor);
+        });
+
         // AUDIT NOTE: Confirmation dialog is intentionally omitted for Del and Shift+Del
         // because rapid, uninterrupted single-keystroke elimination culling is the core purpose
         // of PhotoSort, and all files are safely moved to the system Trash (never unlinked).
