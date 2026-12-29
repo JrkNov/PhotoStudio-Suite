@@ -1,9 +1,15 @@
 namespace PhotoStudioAbout {
     public static void show (Gtk.Widget parent, string app_name, string icon_name, string version, string description) {
+        var settings = Gtk.Settings.get_default ();
+        if (settings != null && settings.gtk_icon_theme_name == "Adwaita") {
+            settings.reset_property ("gtk-icon-theme-name");
+        }
         var disp = Gdk.Display.get_default ();
         if (disp != null) {
             var theme = Gtk.IconTheme.get_for_display (disp);
             theme.add_search_path ("/usr/share/icons/hicolor");
+            theme.add_search_path ("/usr/share/icons/hicolor/scalable/apps");
+            theme.add_search_path ("/usr/share/pixmaps");
         }
         var repo_url = "https://github.com" + "/JrkNov/PhotoStudio-Suite";
         var dlg = new Adw.AboutDialog () {
