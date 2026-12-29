@@ -400,17 +400,6 @@ public class FilmstripView : Box {
             viewport_pan_requested (cx, cy);
         }
 
-        var thumb_click = new GestureClick ();
-        thumb_click.button = 1;
-        thumb_click.set_propagation_phase (PropagationPhase.CAPTURE);
-        thumb_click.pressed.connect ((n_press, x, y) => {
-            if (selected_index >= 0 && selected_index < pairs.length && pairs[selected_index] == p && (vp_w < 0.995 || vp_h < 0.995)) {
-                thumb_click.set_state (EventSequenceState.CLAIMED);
-                pan_from_thumb_xy (x, y);
-            }
-        });
-        stars_area.add_controller (thumb_click);
-
         var thumb_drag = new GestureDrag ();
         thumb_drag.button = 1;
         thumb_drag.set_propagation_phase (PropagationPhase.CAPTURE);
