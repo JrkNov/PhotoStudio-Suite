@@ -417,8 +417,8 @@ public class LoupeView : Box {
             return true;
         } else if (keyval == Gdk.Key.Left || keyval == Gdk.Key.Right || keyval == Gdk.Key.Up || keyval == Gdk.Key.Down) {
             if (zoom_level <= 1.0) {
-                if (keyval == Gdk.Key.Right && current_index + 1 < pairs.length) show_index (current_index + 1, true);
-                else if (keyval == Gdk.Key.Left && current_index > 0) show_index (current_index - 1, true);
+                if ((keyval == Gdk.Key.Right || keyval == Gdk.Key.Down) && current_index + 1 < pairs.length) show_index (current_index + 1, true);
+                else if ((keyval == Gdk.Key.Left || keyval == Gdk.Key.Up) && current_index > 0) show_index (current_index - 1, true);
                 return true;
             }
             double step = 35.0 * zoom_level;
