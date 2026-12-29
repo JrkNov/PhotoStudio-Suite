@@ -21,6 +21,7 @@ public class PrintViewPage : Box {
     private PrintJobSettings job = new PrintJobSettings ();
     private int current_index = 0;
     private Gdk.Pixbuf? current_pixbuf = null;
+    private PrintOperation? active_print_op = null;
 
     public signal void back_to_grid_requested ();
 
@@ -375,7 +376,9 @@ public class PrintViewPage : Box {
         });
 
         op.done.connect ((res) => {
-            btn_print.sensitive = true;
+            active_print_op = null;
+            btn_print.sensitive = (queue_items.length > 0);
+            btn_exclude.sensitive = (queue_items.length > 0);
             print_progress.fraction = 1.0;
             print_progress.text = (res == PrintOperationResult.APPLY)
                 ? @"Sent $(queue_items.length) page(s) to printer"
@@ -401,6 +404,10 @@ public class PrintViewPage : Box {
             try {
                 var raw = new Gdk.Pixbuf.from_file (item.file_path);
                 var pixbuf = raw.apply_embedded_orientation () ?? raw;
+                if (pixbuf.has_alpha) {
+                    var flat = pixbuf.composite_color_simple (pixbuf.width, pixbuf.height, Gdk.InterpType.BILINEAR, 255, 16, 0xffffffffU, 0xffffffffU);
+                    if (flat != null) pixbuf = flat;
+                }
 
                 double img_w = (double) pixbuf.width;
                 double img_h = (double) pixbuf.height;
@@ -446,6 +453,9 @@ public class PrintViewPage : Box {
             var parent = this.get_root () as Gtk.Window;
             op.run (PrintOperationAction.PRINT_DIALOG, parent);
         } catch (Error e) {
+            active_print_op = null;
+            btn_print.sensitive = (queue_items.length > 0);
+            btn_exclude.sensitive = (queue_items.length > 0);
             warning ("Chyba spuštění tiskového dialogu: %s", e.message);
         }
     }
@@ -465,7 +475,9 @@ public class PrintViewPage : Box {
         drawing_area.add_controller (scroll);
 
         var keys = new EventControllerKey ();
+        keys.set_propagation_phase (PropagationPhase.CAPTURE);
         keys.key_pressed.connect ((keyval, keycode, state) => {
+            if (!this.get_mapped ()) return false;
             if (keyval == Gdk.Key.Escape) {
                 back_to_grid_requested ();
                 return true;
