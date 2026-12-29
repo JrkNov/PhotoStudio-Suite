@@ -682,7 +682,7 @@ public class ImportDialog : Adw.Window {
         if (dot <= 0) return;
         string xmp_path = dst_raw_path.substring (0, dot) + ".xmp";
         if (!FileUtils.test (xmp_path, FileTest.EXISTS)) {
-            string min_xmp = "<?xpacket begin=\"\ufeff\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://w3.org\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://adobe.com\" xmlns:exif=\"http://adobe.com\" xmlns:tiff=\"http://adobe.com\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
+            string min_xmp = "<?xpacket begin=\"\ufeff\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://adobe.com/xap/1.0/\" xmlns:exif=\"http://adobe.com/exif/1.0/\" xmlns:tiff=\"http://adobe.com/tiff/1.0/\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
             try { FileUtils.set_contents (xmp_path, min_xmp); } catch (Error e) { return; }
         }
         try {
