@@ -513,8 +513,17 @@ public class LabItem : Object {
     private void write_rating_legacy (int new_rating) {
         this.rating = new_rating.clamp (-1, 5);
         try {
-            string target = is_raw ? get_xmp_sidecar_path () : file_path;
-            if (is_raw && !FileUtils.test (target, FileTest.EXISTS)) {
+            string xmp_p = get_xmp_sidecar_path ();
+            bool has_pair_raw = false;
+            if (!is_raw) {
+                string[] rexts = { ".cr3", ".CR3", ".cr2", ".CR2", ".nef", ".NEF", ".arw", ".ARW", ".dng", ".DNG", ".orf", ".ORF", ".rw2", ".RW2", ".raf", ".RAF" };
+                string dir_m = Path.get_dirname (file_path);
+                foreach (var re in rexts) {
+                    if (FileUtils.test (Path.build_filename (dir_m, base_name + re), FileTest.EXISTS)) { has_pair_raw = true; break; }
+                }
+            }
+            string target = (is_raw || has_pair_raw) ? xmp_p : file_path;
+            if ((is_raw || has_pair_raw) && !FileUtils.test (target, FileTest.EXISTS)) {
                 string sch = "http" + "://";
                 string empty_xmp = "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
                     "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
@@ -565,7 +574,9 @@ public class LabItem : Object {
             Process.spawn_sync (null, cmd, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
             if (!is_raw) {
                 int exif_r = (this.rating > 0) ? this.rating : 0;
-                string[] cmd2 = { "exiv2", "-M", @"set Exif.Image.Rating $exif_r", target };
+                string[] cmd1 = { "exiv2", "-M", @"set Xmp.xmp.Rating $(this.rating)", file_path };
+                Process.spawn_sync (null, cmd1, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
+                string[] cmd2 = { "exiv2", "-M", @"set Exif.Image.Rating $exif_r", file_path };
                 Process.spawn_sync (null, cmd2, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
             }
         } catch (Error e) {}

@@ -217,6 +217,7 @@ public class DarkroomView : Box {
             if (current_index < 0 || current_index >= items.length) return;
             var it = items[current_index];
             it.write_rating (nr);
+            sync_paired_rating_in_darkroom (it);
             dr_rating_widget.rating = it.rating;
             dr_rating_widget.queue_draw ();
         });
@@ -1410,6 +1411,16 @@ public class DarkroomView : Box {
         btn_zoom.label = (zoom_step == 1) ? "100% (Z)" : ((zoom_step == 2) ? "200% (Z)" : "400% (Z)");
         canvas.queue_draw ();
         ensure_ondemand_full_res ();
+    }
+
+    private void sync_paired_rating_in_darkroom (LabItem src) {
+        string sdir = Path.get_dirname (src.file_path);
+        for (int j = 0; j < items.length; j++) {
+            if (items[j] != src && items[j].base_name == src.base_name && Path.get_dirname (items[j].file_path) == sdir) {
+                items[j].rating = src.rating;
+            }
+        }
+        item_modified (src);
     }
 
     private void start_gpu_monitor () {
@@ -2686,11 +2697,13 @@ public class DarkroomView : Box {
             else if (keyval == Gdk.Key.@5 || keyval == Gdk.Key.KP_5) rnum = 5;
             if (rnum != -1) {
                 cur_it.apply_rating_shortcut (rnum);
+                sync_paired_rating_in_darkroom (cur_it);
                 if (dr_rating_widget != null) { dr_rating_widget.rating = cur_it.rating; dr_rating_widget.queue_draw (); }
                 return true;
             }
             if (keyval == Gdk.Key.r || keyval == Gdk.Key.R) {
                 cur_it.toggle_rejected ();
+                sync_paired_rating_in_darkroom (cur_it);
                 if (dr_rating_widget != null) { dr_rating_widget.rating = cur_it.rating; dr_rating_widget.queue_draw (); }
                 return true;
             }
