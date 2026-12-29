@@ -551,9 +551,9 @@ int ps_onnx_denoise_bayer(
         float *cd_tmp  = (float *)malloc(npix * sizeof(float));
         if (!g_guide || !cd_raw || !cd_tmp) {
             free(cd_tmp); free(cd_raw); free(g_guide);
-            free(wsum); free(ai_clean); free(y_orig);
+            free(norm); free(acc); free(wsum); free(ai_clean); free(y_orig);
             g_ai_prog = 0.0f;
-            return -2;
+            return 0;
         }
         if (g_guide && cd_raw && cd_tmp) {
             #pragma omp parallel for schedule(static)

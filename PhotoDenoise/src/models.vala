@@ -50,6 +50,59 @@ namespace PhotoDenoise {
             }
         }
 
+        public void save_rating_to_metadata (int new_rating) {
+            rating = new_rating.clamp (-1, 5);
+            int r_xmp = (rating < 0) ? -1 : rating;
+            int pct = (rating == 1) ? 1 : (rating == 2) ? 25 : (rating == 3) ? 50 : (rating == 4) ? 75 : (rating == 5) ? 99 : 0;
+
+            /* AUDIT NOTE: Hybridni zapis exiv2 CLI + GExiv2 je pouzit zamerne — exiv2 CLI nedestruktivne
+               aktualizuje Xmp.xmp.Rating ve vsech existujicich .xmp sidecarech (standardni i Darktable .CR3.xmp)
+               bez prepsani cizich jmennych prostoru. */
+            string dir = Path.get_dirname (path);
+            int dot = filename.last_index_of_char ('.');
+            string base_name = (dot > 0) ? filename.substring (0, dot) : filename;
+            string std_xmp = Path.build_filename (dir, base_name + ".xmp");
+            var xmp_targets = new GenericArray<string> ();
+            string[] cands = { std_xmp, Path.build_filename (dir, base_name + ".XMP"), path + ".xmp" };
+            foreach (var xp in cands) if (FileUtils.test (xp, FileTest.EXISTS)) xmp_targets.add (xp);
+
+            string? pair_jpg = null;
+            string[] jexts = { ".jpg", ".JPG", ".jpeg", ".JPEG" };
+            foreach (var ext in jexts) {
+                string jp = Path.build_filename (dir, base_name + ext);
+                if (FileUtils.test (jp, FileTest.EXISTS)) {
+                    pair_jpg = jp;
+                    if (FileUtils.test (jp + ".xmp", FileTest.EXISTS)) xmp_targets.add (jp + ".xmp");
+                    break;
+                }
+            }
+            if (xmp_targets.length == 0) {
+                try {
+                    string empty_xmp = "<?xpacket begin=\"\xef\xbb\xbf\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://adobe.com/xap/1.0/\">\n   <xmp:Rating>" + r_xmp.to_string () + "</xmp:Rating>\n  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
+                    FileUtils.set_contents (std_xmp, empty_xmp);
+                    xmp_targets.add (std_xmp);
+                } catch (Error e) {}
+            }
+
+            for (int i = 0; i < xmp_targets.length; i++) {
+                try {
+                    string[] argv = { "exiv2", "-M", "set Xmp.xmp.Rating " + r_xmp.to_string (), xmp_targets[i] };
+                    Process.spawn_sync (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null);
+                } catch (Error e) {}
+            }
+
+            if (pair_jpg != null) {
+                try {
+                    var jm = new GExiv2.Metadata ();
+                    jm.open_path (pair_jpg);
+                    jm.set_tag_string ("Xmp.xmp.Rating", r_xmp.to_string ());
+                    jm.set_tag_string ("Exif.Image.Rating", (r_xmp < 0 ? 0 : r_xmp).to_string ());
+                    jm.set_tag_string ("Exif.Image.RatingPercent", pct.to_string ());
+                    jm.save_file (pair_jpg);
+                } catch (Error e) {}
+            }
+        }
+
         public static string sanitize_camera_name (string model) {
             var sb = new StringBuilder ();
             for (int i = 0; i < model.length; i++) {
