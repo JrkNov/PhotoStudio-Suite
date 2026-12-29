@@ -464,6 +464,37 @@ public class LabItem : Object {
     }
 
     public void write_rating (int new_rating) {
+        rating = new_rating.clamp (0, 5);
+        int pct = (rating == 1) ? 1 : (rating == 2) ? 25 : (rating == 3) ? 50 : (rating == 4) ? 75 : (rating == 5) ? 99 : 0;
+        string dir = Path.get_dirname (file_path);
+        string[] xmp_cands = { Path.build_filename (dir, base_name + ".xmp"), Path.build_filename (dir, base_name + ".XMP"), file_path + ".xmp" };
+        foreach (var xp in xmp_cands) {
+            if (FileUtils.test (xp, FileTest.EXISTS)) {
+                try {
+                    string[] argv = { "exiv2", "-M", "set Xmp.xmp.Rating " + rating.to_string (), xp };
+                    Process.spawn_sync (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null);
+                } catch (Error e) {}
+            }
+        }
+        string[] jpg_exts = { ".jpg", ".JPG", ".jpeg", ".JPEG" };
+        foreach (var ext in jpg_exts) {
+            string jp = Path.build_filename (dir, base_name + ext);
+            if (jp != file_path && FileUtils.test (jp, FileTest.EXISTS)) {
+                try {
+                    var jm = new GExiv2.Metadata ();
+                    jm.open_path (jp);
+                    jm.set_tag_string ("Xmp.xmp.Rating", rating.to_string ());
+                    jm.set_tag_string ("Exif.Image.Rating", rating.to_string ());
+                    jm.set_tag_string ("Exif.Image.RatingPercent", pct.to_string ());
+                    jm.save_file (jp);
+                } catch (Error e) {}
+                break;
+            }
+        }
+        write_rating_legacy (new_rating);
+    }
+
+    private void write_rating_legacy (int new_rating) {
         this.rating = new_rating.clamp (-1, 5);
         try {
             string target = is_raw ? get_xmp_sidecar_path () : file_path;

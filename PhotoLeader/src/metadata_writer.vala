@@ -14,6 +14,12 @@ public class MetadataWriter : Object {
             touch_file_mtime (m.jpeg_path);
         }
 
+        if (m.raw_path != null && FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
+            try {
+                string[] argv_dt = { "exiv2", "-M", "set Xmp.xmp.Rating " + m.rating.to_string (), m.raw_path + ".xmp" };
+                Process.spawn_sync (null, argv_dt, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null);
+            } catch (Error e) {}
+        }
         if (AppConfig.get_default ().write_raw_xmp && m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
             string xmp_path = Path.build_filename (m.folder_path, m.base_name + ".xmp");
             write_raw_xmp (xmp_path, m, flat_tags, hier_tags);
