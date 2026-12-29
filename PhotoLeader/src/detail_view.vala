@@ -347,10 +347,7 @@ public class DetailViewPage : Box {
         kb_dir_y = ((current_index / 2) % 2 == 0) ? 1.0 : -1.0;
         slide_start_us = get_monotonic_time ();
 
-        string star_icons = "";
-        for (int s_i = 0; s_i < m.rating; s_i++) star_icons += "★";
-        string stars = (m.rating > 0) ? @"   <span foreground='#F5C211' size='100%'>$star_icons</span>" : "";
-        lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (m.get_display_filename ()))</b>$stars");
+        lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (m.get_display_filename ()))</b>");
         update_detail_stars ();
         lbl_exif.label = @"$(m.width) × $(m.height) px  ·  $(m.exif_summary)  ·  $(m.get_formatted_capture_date ())";
         if (details_revealer != null && details_revealer.reveal_child) update_details_panel ();
@@ -614,17 +611,25 @@ public class DetailViewPage : Box {
         if (m.badge_area != null) m.badge_area.queue_draw ();
         rating_changed (m);
 
-        string star_icons = "";
-        for (int s_i = 0; s_i < m.rating; s_i++) star_icons += "★";
-        string stars = (m.rating > 0) ? @"   <span foreground='#F5C211' size='100%'>$star_icons</span>" : "";
-        lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (m.get_display_filename ()))</b>$stars");
+        lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (m.get_display_filename ()))</b>");
         update_detail_stars ();
         if (details_revealer != null && details_revealer.reveal_child) update_details_panel ();
     }
 
     private void update_detail_stars () {
         int r = (current_index >= 0 && current_index < items.length) ? items[current_index].rating : 0;
-        for (int i = 0; i < star_btns.length; i++) star_btns[i].label = (i < r) ? "★" : "☆";
+        for (int i = 0; i < star_btns.length; i++) {
+            var lbl = star_btns[i].get_child () as Label;
+            if (lbl == null) {
+                lbl = new Label ("");
+                star_btns[i].set_child (lbl);
+            }
+            if (i < r) {
+                lbl.set_markup ("<span foreground='#F5C211' size='115%'>★</span>");
+            } else {
+                lbl.set_markup ("<span alpha='55%' size='115%'>☆</span>");
+            }
+        }
     }
 
     private void update_details_panel () {
