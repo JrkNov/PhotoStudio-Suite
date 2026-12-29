@@ -61,7 +61,7 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoViewHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoView";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoView", "photoview", "3.9.132", "Fast Standalone RAW, SVG & JPEG Image Viewer with Loupe & Slideshow."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoView", "photoview", "3.9.133", "Fast Standalone RAW, SVG & JPEG Image Viewer with Loupe & Slideshow."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
