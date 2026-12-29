@@ -404,17 +404,6 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         lbl_insp_exif_full.margin_start = 6;
         exp_insp_exif.set_child (lbl_insp_exif_full);
 
-        var rating_row = new Box (Orientation.HORIZONTAL, 4);
-        string[] star_labels = { "0★", "1★", "2★", "3★", "4★", "5★" };
-        for (int r = 0; r <= 5; r++) {
-            int target_r = r;
-            var b = new Button.with_label (star_labels[r]);
-            b.add_css_class ("flat");
-            b.tooltip_text = @"Set rating to $target_r star(s) (Key $target_r)";
-            b.clicked.connect (() => apply_batch_rating (target_r));
-            rating_row.append (b);
-        }
-
         tag_meta_panel = new TagAndMetaPanel ();
         mini_map_panel = new MiniMapPanel ();
 
@@ -458,7 +447,6 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         box.append (lbl_insp_title);
         box.append (lbl_insp_meta);
         box.append (exp_insp_exif);
-        box.append (rating_row);
         box.append (new Separator (Orientation.HORIZONTAL));
         box.append (tag_meta_panel.assigned_header_box);
         box.append (new Separator (Orientation.HORIZONTAL));
