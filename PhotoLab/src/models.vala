@@ -479,7 +479,8 @@ public class LabItem : Object {
     }
 
     public void write_rating (int new_rating) {
-        rating = new_rating.clamp (0, 5);
+        rating = new_rating.clamp (-1, 5);
+        int exif_r = (rating < 0) ? 0 : rating;
         int pct = (rating == 1) ? 1 : (rating == 2) ? 25 : (rating == 3) ? 50 : (rating == 4) ? 75 : (rating == 5) ? 99 : 0;
         string dir = Path.get_dirname (file_path);
         string[] xmp_cands = { Path.build_filename (dir, base_name + ".xmp"), Path.build_filename (dir, base_name + ".XMP"), file_path + ".xmp" };
@@ -499,7 +500,7 @@ public class LabItem : Object {
                     var jm = new GExiv2.Metadata ();
                     jm.open_path (jp);
                     jm.set_tag_string ("Xmp.xmp.Rating", rating.to_string ());
-                    jm.set_tag_string ("Exif.Image.Rating", rating.to_string ());
+                    jm.set_tag_string ("Exif.Image.Rating", exif_r.to_string ());
                     jm.set_tag_string ("Exif.Image.RatingPercent", pct.to_string ());
                     jm.save_file (jp);
                 } catch (Error e) {}

@@ -345,6 +345,7 @@ public class LighttableView : Box {
                 it.write_rating (nr);
                 rw.rating = it.rating;
                 rw.queue_draw ();
+                sync_paired_rating_in_grid (it);
                 if (rating_drop.selected != 0) rebuild_grid (it.file_path);
             });
             card.append (pic_frame);
@@ -738,6 +739,19 @@ public class LighttableView : Box {
     }
 
 
+    private void sync_paired_rating_in_grid (LabItem src) {
+        string sdir = Path.get_dirname (src.file_path);
+        for (int j = 0; j < items.length; j++) {
+            if (items[j] != src && items[j].base_name == src.base_name && Path.get_dirname (items[j].file_path) == sdir) {
+                items[j].rating = src.rating;
+                if (items[j].card_rating != null && items[j].card_rating.get_parent () != null) {
+                    items[j].card_rating.rating = src.rating;
+                    items[j].card_rating.queue_draw ();
+                }
+            }
+        }
+    }
+
     public bool handle_key_event (uint keyval) {
         int rnum = -1;
         if (keyval == Gdk.Key.@0 || keyval == Gdk.Key.KP_0) rnum = 0;
@@ -754,6 +768,7 @@ public class LighttableView : Box {
         foreach (var it in sel) {
             if (is_rej) it.toggle_rejected ();
             else it.apply_rating_shortcut (rnum);
+            sync_paired_rating_in_grid (it);
             if (it.card_rating != null && it.card_rating.get_parent () != null) {
                 it.card_rating.rating = it.rating;
                 it.card_rating.queue_draw ();
