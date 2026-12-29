@@ -375,3 +375,71 @@ void pl_mask_clear_path(PlModuleMask *m) { if (m) m->path_count = 0; }
 void pl_overlay_mask_rgba_to_bgra(uint8_t *bgra, const float *rgba, int w, int h, const PlModuleMask *m) {
     pl_overlay_mask_bgra(bgra, rgba, w, h, m);
 }
+
+
+void pl_blur_mask_map(float *map, int w, int h, float mask_blur, int ref_w, int ref_h) {
+    if (!map || w <= 1 || h <= 1 || mask_blur <= 0.01f) return;
+    int ref_edge = (ref_w > ref_h) ? ref_w : ref_h;
+    if (ref_edge < 64) ref_edge = (w > h) ? w : h;
+    int rad = (int)roundf(mask_blur * ((float)ref_edge / 1200.0f));
+    if (rad < 1) rad = 1;
+    if (rad > 180) rad = 180;
+
+    size_t n = (size_t)w * (size_t)h;
+    float *tmp = (float*)malloc(n * sizeof(float));
+    float *orig = (float*)malloc(n * sizeof(float));
+    if (!tmp || !orig) { free(tmp); free(orig); return; }
+    memcpy(orig, map, n * sizeof(float));
+
+    for (int pass = 0; pass < 2; pass++) {
+        #pragma omp parallel for
+        for (int y = 0; y < h; y++) {
+            float *row = map + (size_t)y * w;
+            float *dst = tmp + (size_t)y * w;
+            double acc = 0.0;
+            for (int x = -rad; x <= rad; x++) {
+                int cx = x < 0 ? 0 : (x >= w ? w - 1 : x);
+                acc += row[cx];
+            }
+            double inv = 1.0 / (double)(2 * rad + 1);
+            for (int x = 0; x < w; x++) {
+                dst[x] = (float)(acc * inv);
+                int x_rem = x - rad; if (x_rem < 0) x_rem = 0;
+                int x_add = x + rad + 1; if (x_add >= w) x_add = w - 1;
+                acc += (double)row[x_add] - (double)row[x_rem];
+            }
+        }
+        #pragma omp parallel for
+        for (int x = 0; x < w; x++) {
+            double acc = 0.0;
+            for (int y = -rad; y <= rad; y++) {
+                int cy = y < 0 ? 0 : (y >= h ? h - 1 : y);
+                acc += tmp[(size_t)cy * w + x];
+            }
+            double inv = 1.0 / (double)(2 * rad + 1);
+            for (int y = 0; y < h; y++) {
+                map[(size_t)y * w + x] = (float)(acc * inv);
+                int y_rem = y - rad; if (y_rem < 0) y_rem = 0;
+                int y_add = y + rad + 1; if (y_add >= h) y_add = h - 1;
+                acc += (double)tmp[(size_t)y_add * w + x] - (double)tmp[(size_t)y_rem * w + x];
+            }
+        }
+    }
+
+    float max_orig = 0.0f, max_blur = 0.0f;
+    for (size_t i = 0; i < n; i++) {
+        if (orig[i] > max_orig) max_orig = orig[i];
+        if (orig[i] > 0.25f && map[i] > max_blur) max_blur = map[i];
+    }
+    if (max_orig > 0.1f && max_blur > 0.02f && max_blur < max_orig * 0.96f) {
+        float gain = max_orig / max_blur;
+        if (gain > 8.0f) gain = 8.0f;
+        #pragma omp parallel for
+        for (size_t i = 0; i < n; i++) {
+            float v = map[i] * gain;
+            map[i] = (v > 1.0f) ? 1.0f : ((v < 0.0f) ? 0.0f : v);
+        }
+    }
+    free(tmp);
+    free(orig);
+}

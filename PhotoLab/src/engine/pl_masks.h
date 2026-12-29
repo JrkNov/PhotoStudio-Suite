@@ -15,4 +15,5 @@ void pl_mask_add_path_pt(PlModuleMask *m, float nx, float ny);
 void pl_mask_clear_path(PlModuleMask *m);
 void pl_overlay_mask_rgba_to_bgra(uint8_t *bgra, const float *rgba, int w, int h, const PlModuleMask *m);
 
+void pl_blur_mask_map(float *map, int w, int h, float mask_blur, int ref_w, int ref_h);
 #endif

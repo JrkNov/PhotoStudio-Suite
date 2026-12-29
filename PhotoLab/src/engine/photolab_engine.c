@@ -205,82 +205,28 @@ static inline float eval_mask_buf(const PlImageBuffer *src, const PlModuleMask *
 }
 
 static float* build_mask_for_buf(const PlImageBuffer *src, const float *work, int w, int h, const PlModuleMask *m) {
-    if (!src || !src->has_baked_geom) {
-        size_t np = (size_t)w * (size_t)h;
-        if (np > 250000ULL && w >= 64 && h >= 64 && m->mask_blur <= 0.0005f) {
-            int hw = (w + 1) / 2, hh = (h + 1) / 2;
-            float *map = (float*)malloc(np * sizeof(float)), *hmap = (float*)malloc((size_t)hw * (size_t)hh * sizeof(float));
-            if (map && hmap) {
-                int rx0 = src ? src->roi_x : 0, ry0 = src ? src->roi_y : 0, fw = (src && src->full_w > 0) ? src->full_w : w, fh = (src && src->full_h > 0) ? src->full_h : h;
-                #pragma omp parallel for collapse(2)
-                for (int hy = 0; hy < hh; hy++) for (int hx = 0; hx < hw; hx++) {
-                    int x = hx * 2 < w ? hx * 2 : w - 1, y = hy * 2 < h ? hy * 2 : h - 1;
-                    const float *px = work ? (work + ((size_t)y * w + x) * 4) : NULL;
-                    hmap[(size_t)hy * hw + hx] = pl_eval_mask_pixel(m, ((float)(rx0 + x) + 0.5f) / (float)fw, ((float)(ry0 + y) + 0.5f) / (float)fh, fw, fh, px ? px[0] : 0.0f, px ? px[1] : 0.0f, px ? px[2] : 0.0f);
-                }
-                #pragma omp parallel for collapse(2)
-                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                    float fx = (float)x * 0.5f, fy = (float)y * 0.5f; int x0 = (int)fx, y0 = (int)fy, x1 = x0 + 1 < hw ? x0 + 1 : x0, y1 = y0 + 1 < hh ? y0 + 1 : y0;
-                    float wx = fx - (float)x0, wy = fy - (float)y0;
-                    map[(size_t)y * w + x] = (hmap[(size_t)y0 * hw + x0] * (1.0f - wx) + hmap[(size_t)y0 * hw + x1] * wx) * (1.0f - wy) + (hmap[(size_t)y1 * hw + x0] * (1.0f - wx) + hmap[(size_t)y1 * hw + x1] * wx) * wy;
-                }
-                free(hmap); return map;
-            }
-            free(map); free(hmap);
-        }
-        return pl_build_blurred_mask_roi(work, w, h, src ? src->roi_x : 0, src ? src->roi_y : 0, src ? src->full_w : w, src ? src->full_h : h, m);
-    }
     size_t npix = (size_t)w * (size_t)h;
     float *map = (float*)malloc(npix * sizeof(float));
     if (!map) return NULL;
-    int fw = src->full_w > 0 ? src->full_w : w;
-    int fh = src->full_h > 0 ? src->full_h : h;
-    int rx0 = src->roi_x, ry0 = src->roi_y;
-    int ow = src->bake_orig_w > 0 ? src->bake_orig_w : fw;
-    int oh = src->bake_orig_h > 0 ? src->bake_orig_h : fh;
-    if (npix > 250000ULL && w >= 64 && h >= 64) {
-        int hw = (w + 1) / 2, hh = (h + 1) / 2;
-        float *hmap = (float*)malloc((size_t)hw * (size_t)hh * sizeof(float));
-        if (hmap) {
-            #pragma omp parallel for collapse(2)
-            for (int hy = 0; hy < hh; hy++) {
-                for (int hx = 0; hx < hw; hx++) {
-                    int x = hx * 2 < w ? hx * 2 : w - 1;
-                    int y = hy * 2 < h ? hy * 2 : h - 1;
-                    float u = ((float)(rx0 + x) + 0.5f) / (float)fw;
-                    float v = ((float)(ry0 + y) + 0.5f) / (float)fh;
-                    float sx, sy;
-                    pl_baked_to_sensor_norm(src, u, v, &sx, &sy);
-                    const float *px = work ? (work + ((size_t)y * w + x) * 4) : NULL;
-                    hmap[(size_t)hy * hw + hx] = pl_eval_mask_pixel(m, sx, sy, ow, oh, px ? px[0] : 0.0f, px ? px[1] : 0.0f, px ? px[2] : 0.0f);
-                }
-            }
-            #pragma omp parallel for collapse(2)
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    float fx = (float)x * 0.5f, fy = (float)y * 0.5f;
-                    int x0 = (int)fx, y0 = (int)fy;
-                    int x1 = x0 + 1 < hw ? x0 + 1 : x0, y1 = y0 + 1 < hh ? y0 + 1 : y0;
-                    float wx = fx - (float)x0, wy = fy - (float)y0;
-                    float v0 = hmap[(size_t)y0 * hw + x0] * (1.0f - wx) + hmap[(size_t)y0 * hw + x1] * wx;
-                    float v1 = hmap[(size_t)y1 * hw + x0] * (1.0f - wx) + hmap[(size_t)y1 * hw + x1] * wx;
-                    map[(size_t)y * w + x] = v0 * (1.0f - wy) + v1 * wy;
-                }
-            }
-            free(hmap);
-            return map;
-        }
-    }
+    int fw = (src && src->full_w > 0) ? src->full_w : w;
+    int fh = (src && src->full_h > 0) ? src->full_h : h;
+    int rx0 = src ? src->roi_x : 0, ry0 = src ? src->roi_y : 0;
+    int ow = (src && src->has_baked_geom && src->bake_orig_w > 0) ? src->bake_orig_w : fw;
+    int oh = (src && src->has_baked_geom && src->bake_orig_h > 0) ? src->bake_orig_h : fh;
+
     #pragma omp parallel for collapse(2)
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             float u = ((float)(rx0 + x) + 0.5f) / (float)fw;
             float v = ((float)(ry0 + y) + 0.5f) / (float)fh;
-            float sx, sy;
-            pl_baked_to_sensor_norm(src, u, v, &sx, &sy);
+            float sx = u, sy = v;
+            if (src && src->has_baked_geom) pl_baked_to_sensor_norm(src, u, v, &sx, &sy);
             const float *px = work ? (work + ((size_t)y * w + x) * 4) : NULL;
             map[(size_t)y * w + x] = pl_eval_mask_pixel(m, sx, sy, ow, oh, px ? px[0] : 0.0f, px ? px[1] : 0.0f, px ? px[2] : 0.0f);
         }
+    }
+    if (m->mask_blur > 0.01f) {
+        pl_blur_mask_map(map, w, h, m->mask_blur, ow, oh);
     }
     return map;
 }
@@ -719,7 +665,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.128 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.129 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1431,6 +1377,9 @@ static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w
         if (ok1 && ok2 && ok3) tone_on_gpu = true;
     }
     if (!tone_on_gpu) {
+        float *m_exp = (p->exp_enabled && p->exp_mask.mask_blur > 0.01f && (p->exp_mask.type != 0 || p->exp_mask.param_enabled != 0 || p->exp_mask.inverted != 0)) ? build_mask_for_buf(src, work, w, h, &p->exp_mask) : NULL;
+        float *m_agx = (p->agx_enabled && p->agx_mask.mask_blur > 0.01f && (p->agx_mask.type != 0 || p->agx_mask.param_enabled != 0 || p->agx_mask.inverted != 0)) ? build_mask_for_buf(src, work, w, h, &p->agx_mask) : NULL;
+        float *m_cb  = (p->cb_enabled  && p->cb_mask.mask_blur  > 0.01f && (p->cb_mask.type  != 0 || p->cb_mask.param_enabled  != 0 || p->cb_mask.inverted  != 0)) ? build_mask_for_buf(src, work, w, h, &p->cb_mask)  : NULL;
         if (pl_cl_end_frame(work, w, h)) { /* sincronizovano pro CPU fallback */ }
     float *exp_base_q = NULL;
     int qw = 0, qh = 0;
@@ -1466,7 +1415,7 @@ static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w
         float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
 
         if (p->exp_enabled) {
-            float mw = eval_mask_buf(src, &p->exp_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
+            float mw = m_exp ? m_exp[i] : eval_mask_buf(src, &p->exp_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
             if (mw > 0.001f) {
                 float er = fmaxf(0.0f, (r - p->exp_black) * ev_mul);
                 float eg = fmaxf(0.0f, (g - p->exp_black) * ev_mul);
@@ -1499,6 +1448,7 @@ static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w
         *(px + 0) = r; *(px + 1) = g; *(px + 2) = b;
     }
     free(exp_base_q);
+    free(m_exp);
 
     if (p->agx_enabled) {
         #pragma omp parallel for
@@ -1506,25 +1456,27 @@ static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w
             int x = (int)(i % w), y = (int)(i / w);
             float *px = work + i * 4;
             float r = *(px + 0), g = *(px + 1), b = *(px + 2);
-            float mw = eval_mask_buf(src, &p->agx_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), r, g, b);
+            float mw = m_agx ? m_agx[i] : eval_mask_buf(src, &p->agx_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), r, g, b);
             if (mw > 0.001f) {
                 pl_eval_tone_pixel_shared(px + 0, px + 1, px + 2, mw, 0,1,0,0,0, 1, p->agx_contrast, p->agx_white_ev, p->agx_black_ev, p->agx_punch, p->agx_shoulder, 0,0,0,0,0);
             }
         }
     }
 
+    free(m_agx);
     if (p->cb_enabled) {
         #pragma omp parallel for
         for (size_t i = 0; i < npix; i++) {
             int x = (int)(i % w), y = (int)(i / w);
             float *px = work + i * 4;
             float luma = 0.2126f * *(px + 0) + 0.7152f * *(px + 1) + 0.0722f * *(px + 2);
-            float mw = eval_mask_buf(src, &p->cb_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
+            float mw = m_cb ? m_cb[i] : eval_mask_buf(src, &p->cb_mask, (float)(rx_o + x) / (fw_o > 0 ? fw_o : w), (float)(ry_o + y) / (fh_o > 0 ? fh_o : h), (fw_o > 0 ? fw_o : w), (fh_o > 0 ? fh_o : h), *(px + 0), *(px + 1), *(px + 2));
             if (mw <= 0.001f) continue;
             pl_eval_tone_pixel_shared(px + 0, px + 1, px + 2, mw, 0,1,0,0,0, 0,0,0,0,0,0, 1, p->cb_vibrance, p->cb_saturation, p->cb_shadows_warm, p->cb_highlights_warm);
         }
     }
 
+        free(m_cb);
     }
     if (p->lc_enabled && fabsf(p->lc_amount) > 0.005f && p->ai_denoise_strength > -2.5f) {
         int rad = (int)clampf(p->lc_radius * ((float)w / 1400.0f), 4.0f, 180.0f);
@@ -1815,154 +1767,23 @@ static void apply_extra_layers_filtered_roi(const PlImageBuffer *src, float *wor
 
 
 void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, const PlParams *params, uint8_t *bgra, int w, int h) {
+    (void)params;
     if (!m || !bgra || w <= 0 || h <= 0) return;
     if (m->type == PL_MASK_NONE && !m->param_enabled && !m->inverted) return;
-    bool bk = (src && src->has_baked_geom);
-    float cx0 = bk ? src->bake_cx0 : ((params && params->crop_enabled) ? clampf(params->crop_x, 0.0f, 0.95f) : 0.0f);
-    float cy0 = bk ? src->bake_cy0 : ((params && params->crop_enabled) ? clampf(params->crop_y, 0.0f, 0.95f) : 0.0f);
-    float cw = bk ? src->bake_cw : ((params && params->crop_enabled) ? clampf(params->crop_w, 0.05f, 1.0f - cx0) : 1.0f);
-    float ch = bk ? src->bake_ch : ((params && params->crop_enabled) ? clampf(params->crop_h, 0.05f, 1.0f - cy0) : 1.0f);
-    int fw = (int)roundf((float)w / cw), fh = (int)roundf((float)h / ch);
-    float b_rot = bk ? src->bake_rot : (params ? params->rotate_deg : 0.0f);
-    float b_pv = bk ? src->bake_pv : (params ? params->persp_v : 0.0f);
-    float b_ph = bk ? src->bake_ph : (params ? params->persp_h : 0.0f);
-    bool has_geom = bk ? (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f)
-                       : (params && params->geom_enabled && (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f));
-    if (0 && !bk && !has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
-        int hw = w / 2, hh = h / 2;
-        bool needs_rgb = (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE);
-        float *half_rgba = needs_rgb ? (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float)) : NULL;
-        if (!needs_rgb || half_rgba) {
-            if (needs_rgb && half_rgba) {
-                int sw = src->width, sh = src->height;
-                float wb_r = 1.0f, wb_g = 1.0f, wb_b = 1.0f;
-                if (params && params->wb_enabled) {
-                    float ms = (1000000.0f / 5500.0f) - (1000000.0f / clampf(params->wb_temp, 1400.0f, 12000.0f));
-                    wb_r = clampf(powf(2.0f, ms / 135.0f), 0.05f, 16.0f); wb_b = clampf(powf(2.0f, -ms / 135.0f), 0.05f, 16.0f); wb_g = clampf(powf(2.0f, -params->wb_tint * 0.45f), 0.12f, 3.5f);
-                }
-                #pragma omp parallel for collapse(2)
-                for (int y = 0; y < hh; y++) for (int x = 0; x < hw; x++) {
-                    float nx = cx0 + ((float)x + 0.5f) / (float)hw * cw, ny = cy0 + ((float)y + 0.5f) / (float)hh * ch;
-                    int sx = (int)clampf(nx * (float)(sw - 1) + 0.5f, 0.0f, (float)(sw - 1)), sy = (int)clampf(ny * (float)(sh - 1) + 0.5f, 0.0f, (float)(sh - 1));
-                    const float *sp = src->rgba + ((size_t)sy * (size_t)sw + (size_t)sx) * 4; float *o = half_rgba + ((size_t)y * (size_t)hw + (size_t)x) * 4;
-                    o[0] = sp[0] * wb_r; o[1] = sp[1] * wb_g; o[2] = sp[2] * wb_b; o[3] = 1.0f;
-                }
-            }
-            float *hmap = pl_build_blurred_mask_roi(half_rgba, hw, hh, (int)roundf(cx0 * (fw/2)), (int)roundf(cy0 * (fh/2)), fw/2, fh/2, m);
-            free(half_rgba);
-            if (hmap) {
-                #pragma omp parallel for collapse(2)
-                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                    float a = hmap[(size_t)((y/2 < hh) ? y/2 : hh-1) * hw + ((x/2 < hw) ? x/2 : hw-1)] * 0.60f;
-                    if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
-                }
-                free(hmap);
-            }
-            return;
-        }
-    }
-    if (bk) {
-        int sw = src->width, sh = src->height;
-        int ow_full = src->bake_orig_w > 0 ? src->bake_orig_w : fw;
-        int oh_full = src->bake_orig_h > 0 ? src->bake_orig_h : fh;
-        float rad = has_geom ? (b_rot * (float)M_PI / 180.0f) : 0.0f;
-        float cos_a = cosf(rad), sin_a = sinf(rad);
-        float pv = has_geom ? b_pv * 0.35f : 0.0f, ph = has_geom ? b_ph * 0.35f : 0.0f;
-        float asp = (float)ow_full / (float)oh_full;
-        float auto_zoom = has_geom ? fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f)) : 1.0f;
-        float *bmap = (float*)malloc((size_t)w * (size_t)h * sizeof(float));
-        if (!bmap) return;
-        int step_s = ((size_t)w * (size_t)h > 250000ULL && w >= 64 && h >= 64) ? 2 : 1;
-        int gw = (w + step_s - 1) / step_s, gh = (h + step_s - 1) / step_s;
-        float *gmap = (float*)malloc((size_t)gw * (size_t)gh * sizeof(float));
-        if (!gmap) { free(bmap); return; }
-        #pragma omp parallel for collapse(2)
-        for (int gy = 0; gy < gh; gy++) for (int gx = 0; gx < gw; gx++) {
-            int x = gx * step_s < w ? gx * step_s : w - 1;
-            int y = gy * step_s < h ? gy * step_s : h - 1;
-            float nx = cx0 + ((float)x + 0.5f) / (float)w * cw, ny = cy0 + ((float)y + 0.5f) / (float)h * ch;
-            float dx = (nx - 0.5f) / auto_zoom, dy = (ny - 0.5f) / auto_zoom;
-            float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx);
-            dx /= denom; dy /= denom;
-            float rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)oh_full / (float)ow_full));
-            float ry = 0.5f + (dx * sin_a * ((float)ow_full / (float)oh_full) + dy * cos_a);
-            int sx = clampi((int)(((float)x / (float)w) * (sw - 1) + 0.5f), 0, sw - 1);
-            int sy = clampi((int)(((float)y / (float)h) * (sh - 1) + 0.5f), 0, sh - 1);
-            const float *sp = src->rgba + ((size_t)sy * sw + sx) * 4;
-            gmap[(size_t)gy * gw + gx] = pl_eval_mask_pixel(m, rx, ry, ow_full, oh_full, sp[0], sp[1], sp[2]);
-        }
-        if (step_s == 1) {
-            memcpy(bmap, gmap, (size_t)w * (size_t)h * sizeof(float));
-        } else {
-            #pragma omp parallel for collapse(2)
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                float fx = (float)x * 0.5f, fy = (float)y * 0.5f;
-                int x0 = (int)fx, y0 = (int)fy;
-                int x1 = x0 + 1 < gw ? x0 + 1 : x0, y1 = y0 + 1 < gh ? y0 + 1 : y0;
-                float wx = fx - (float)x0, wy = fy - (float)y0;
-                float v0 = gmap[(size_t)y0 * gw + x0] * (1.0f - wx) + gmap[(size_t)y0 * gw + x1] * wx;
-                float v1 = gmap[(size_t)y1 * gw + x0] * (1.0f - wx) + gmap[(size_t)y1 * gw + x1] * wx;
-                bmap[(size_t)y * w + x] = v0 * (1.0f - wy) + v1 * wy;
-            }
-        }
-        free(gmap);
-        if (m->mask_blur > 0.0005f) {
-            float sigma = m->mask_blur * (float)(w > h ? w : h) * 0.12f;
-            if (sigma > 0.4f) {
-                int rad_b = clampi((int)ceilf(sigma * 2.5f), 1, 96);
-                float *tmp_b = (float*)malloc((size_t)w * (size_t)h * sizeof(float));
-                float *ker = (float*)malloc((size_t)(2 * rad_b + 1) * sizeof(float));
-                if (tmp_b && ker) {
-                    float ksum = 0.0f;
-                    for (int k = -rad_b; k <= rad_b; k++) { ker[k + rad_b] = expf(-0.5f * (float)(k * k) / (sigma * sigma)); ksum += ker[k + rad_b]; }
-                    for (int k = 0; k <= 2 * rad_b; k++) ker[k] /= ksum;
-                    #pragma omp parallel for schedule(static)
-                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                        float acc = 0.0f;
-                        for (int k = -rad_b; k <= rad_b; k++) acc += bmap[(size_t)y * w + clampi(x + k, 0, w - 1)] * ker[k + rad_b];
-                        tmp_b[(size_t)y * w + x] = acc;
-                    }
-                    #pragma omp parallel for schedule(static)
-                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                        float acc = 0.0f;
-                        for (int k = -rad_b; k <= rad_b; k++) acc += tmp_b[(size_t)clampi(y + k, 0, h - 1) * w + x] * ker[k + rad_b];
-                        bmap[(size_t)y * w + x] = acc;
-                    }
-                }
-                free(tmp_b); free(ker);
-            }
-        }
-        #pragma omp parallel for collapse(2)
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-            float a = bmap[(size_t)y * w + x] * 0.60f;
-            if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
-        }
-        free(bmap);
-        return;
-    }
-    int sw = (src && src->rgba) ? src->width : fw, sh = (src && src->rgba) ? src->height : fh;
-    float *map = pl_build_blurred_mask_roi((src && src->rgba) ? src->rgba : NULL, sw, sh, 0, 0, sw, sh, m);
+    const float *w_ptr = (src && src->width == w && src->height == h) ? src->rgba : NULL;
+    float *map = build_mask_for_buf(src, w_ptr, w, h, m);
     if (!map) return;
-    float rad = has_geom ? (b_rot * (float)M_PI / 180.0f) : 0.0f;
-    float cos_a = cosf(rad), sin_a = sinf(rad);
-    float pv = has_geom ? b_pv * 0.35f : 0.0f, ph = has_geom ? b_ph * 0.35f : 0.0f;
-    float auto_zoom = 1.0f;
-    if (has_geom) {
-        float asp = (float)sw / (float)sh;
-        auto_zoom = fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f));
-    }
     #pragma omp parallel for collapse(2)
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        float nx = cx0 + ((float)x + 0.5f) / (float)w * cw, ny = cy0 + ((float)y + 0.5f) / (float)h * ch;
-        float dx = (nx - 0.5f) / auto_zoom, dy = (ny - 0.5f) / auto_zoom;
-        float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx);
-        dx /= denom; dy /= denom;
-        float rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)sh / (float)sw));
-        float ry = 0.5f + (dx * sin_a * ((float)sw / (float)sh) + dy * cos_a);
-        if (rx < 0.0f || rx >= 1.0f || ry < 0.0f || ry >= 1.0f) continue;
-        int sx = clampi((int)(rx * (sw - 1) + 0.5f), 0, sw - 1), sy = clampi((int)(ry * (sh - 1) + 0.5f), 0, sh - 1);
-        float a = map[(size_t)sy * sw + sx] * 0.60f;
-        if (a > 0.01f) { uint8_t *p = bgra + ((size_t)y * w + x) * 4; p[0] = (uint8_t)(p[0]*(1.0f-a)+25.0f*a); p[1] = (uint8_t)(p[1]*(1.0f-a)+215.0f*a); p[2] = (uint8_t)(p[2]*(1.0f-a)+255.0f*a); }
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            float a = map[(size_t)y * (size_t)w + (size_t)x] * 0.60f;
+            if (a > 0.01f) {
+                uint8_t *p = bgra + ((size_t)y * (size_t)w + (size_t)x) * 4;
+                p[0] = (uint8_t)(p[0] * (1.0f - a) + 25.0f * a);
+                p[1] = (uint8_t)(p[1] * (1.0f - a) + 215.0f * a);
+                p[2] = (uint8_t)(p[2] * (1.0f - a) + 255.0f * a);
+            }
+        }
     }
     free(map);
 }
