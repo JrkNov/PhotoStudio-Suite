@@ -33,17 +33,15 @@ namespace PhotoDenoise {
 
             int dot = path.last_index_of_char ('.');
             string stem = (dot > 0) ? path.substring (0, dot) : path;
-            string[] cands = { path + ".xmp", stem + ".xmp", stem + ".XMP", path };
+            string[] cands = { stem + ".xmp", stem + ".XMP", path + ".xmp", stem + ".jpg", stem + ".JPG", stem + ".jpeg", stem + ".JPEG", path };
             foreach (string c in cands) {
                 if (!FileUtils.test (c, FileTest.EXISTS)) continue;
                 try {
                     var meta = new GExiv2.Metadata ();
                     meta.open_path (c);
-                    if (meta.has_tag ("Xmp.xmp.Rating")) {
-                        this.rating = int.parse (meta.get_tag_string ("Xmp.xmp.Rating")).clamp (-1, 5);
-                        break;
-                    } else if (meta.has_tag ("Exif.Image.Rating")) {
-                        this.rating = int.parse (meta.get_tag_string ("Exif.Image.Rating")).clamp (-1, 5);
+                    string? rs = meta.has_tag ("Xmp.xmp.Rating") ? meta.get_tag_string ("Xmp.xmp.Rating") : (meta.has_tag ("Exif.Image.Rating") ? meta.get_tag_string ("Exif.Image.Rating") : null);
+                    if (rs != null && rs.strip () != "") {
+                        this.rating = int.parse (rs.strip ()).clamp (-1, 5);
                         break;
                     }
                 } catch (Error e) {}
@@ -85,10 +83,19 @@ namespace PhotoDenoise {
             }
 
             for (int i = 0; i < xmp_targets.length; i++) {
+                int ex_st = -1;
                 try {
                     string[] argv = { "exiv2", "-M", "set Xmp.xmp.Rating " + r_xmp.to_string (), xmp_targets[i] };
-                    Process.spawn_sync (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null);
-                } catch (Error e) {}
+                    Process.spawn_sync (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null, out ex_st);
+                } catch (Error e) { ex_st = -1; }
+                if (ex_st != 0) {
+                    try {
+                        var xm = new GExiv2.Metadata ();
+                        xm.open_path (xmp_targets[i]);
+                        xm.set_tag_string ("Xmp.xmp.Rating", r_xmp.to_string ());
+                        xm.save_file (xmp_targets[i]);
+                    } catch (Error e) {}
+                }
             }
 
             if (pair_jpg != null) {
