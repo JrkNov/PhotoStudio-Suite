@@ -29,6 +29,7 @@ public class LibraryGridView : Box {
     private HashTable<string, Gdk.Texture> mem_thumb_cache;
 
     public signal void selection_changed (MediaItem[] selected_items);
+    public signal void item_rating_clicked (MediaItem item, int new_rating);
     public signal void open_with_requested ();
     public signal void add_to_album_requested ();
     public signal void copy_to_folder_requested ();
@@ -216,6 +217,34 @@ public class LibraryGridView : Box {
             badges.set_draw_func ((area, cr, w, h) => {
                 draw_card_badges (cr, w, h, m);
             });
+            var star_click = badges.get_data<GestureClick?> ("star_click");
+            if (star_click == null) {
+                star_click = new GestureClick ();
+                star_click.set_button (1);
+                star_click.set_propagation_phase (PropagationPhase.CAPTURE);
+                badges.add_controller (star_click);
+                badges.set_data<GestureClick?> ("star_click", star_click);
+            }
+            badges.set_data<MediaItem?> ("bound_item", m);
+            if (!badges.get_data<bool> ("star_wired")) {
+                badges.set_data<bool> ("star_wired", true);
+                star_click.pressed.connect ((n_press, x, y) => {
+                    int w = badges.get_width ();
+                    int h = badges.get_height ();
+                    if (y < h - 24.0) return;
+                    double spacing = 15.0;
+                    double total_w = 4.0 * spacing;
+                    double start_x = w / 2.0 - total_w / 2.0;
+                    if (x < start_x - 10.0 || x > start_x + total_w + 10.0) return;
+                    int clicked_star = ((int) Math.round ((x - start_x) / spacing) + 1).clamp (1, 5);
+                    var it = badges.get_data<MediaItem?> ("bound_item");
+                    if (it != null) {
+                        star_click.set_state (EventSequenceState.CLAIMED);
+                        int next_r = (it.rating == clicked_star) ? 0 : clicked_star;
+                        item_rating_clicked (it, next_r);
+                    }
+                });
+            }
             badges.queue_draw ();
 
             lbl_name.set_markup (@"<span size='80%' weight='bold'>$(Markup.escape_text (m.get_display_filename ()))</span>");
@@ -1236,15 +1265,16 @@ public class LibraryGridView : Box {
             cr.fill ();
         }
 
-        if (m.rating > 0) {
-            double star_r = 6.5;
+        {
+            double star_r = 6.2;
             double spacing = 15.0;
-            double total_w = (m.rating - 1) * spacing;
+            double total_w = 4.0 * spacing;
             double start_x = w / 2.0 - total_w / 2.0;
             double cy = h - 12.0;
 
-            for (int i = 0; i < m.rating; i++) {
+            for (int i = 0; i < 5; i++) {
                 double cx = start_x + i * spacing;
+                bool active = (i < m.rating);
                 cr.new_path ();
                 for (int k = 0; k < 10; k++) {
                     double angle = -Math.PI / 2.0 + k * (Math.PI / 5.0);
@@ -1255,11 +1285,19 @@ public class LibraryGridView : Box {
                     else cr.line_to (px, py);
                 }
                 cr.close_path ();
-                cr.set_source_rgb (1.0, 0.84, 0.0);
-                cr.fill_preserve ();
-                cr.set_source_rgb (0.0, 0.0, 0.0);
-                cr.set_line_width (1.3);
-                cr.stroke ();
+                if (active) {
+                    cr.set_source_rgba (1.0, 0.84, 0.0, 0.98);
+                    cr.fill_preserve ();
+                    cr.set_source_rgba (0.0, 0.0, 0.0, 0.90);
+                    cr.set_line_width (1.2);
+                    cr.stroke ();
+                } else {
+                    cr.set_source_rgba (0.12, 0.12, 0.14, 0.45);
+                    cr.fill_preserve ();
+                    cr.set_source_rgba (1.0, 1.0, 1.0, 0.55);
+                    cr.set_line_width (1.0);
+                    cr.stroke ();
+                }
             }
         }
     }

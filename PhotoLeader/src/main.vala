@@ -661,6 +661,18 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         });
 
         detail_view.fullscreen_toggled.connect (() => toggle_fullscreen_mode ());
+        grid_view.item_rating_clicked.connect ((it, nr) => {
+            ignore_fs_until_us = get_monotonic_time () + 2000000;
+            it.rating = nr.clamp (0, 5);
+            var db = PhotoDatabase.get_default ();
+            db.update_rating (it.id, it.rating);
+            string[] flat_t;
+            string[] hier_t;
+            db.get_xmp_tag_arrays (it.id, out flat_t, out hier_t);
+            MetadataWriter.write_item_metadata (it, flat_t, hier_t);
+            if (it.badge_area != null) it.badge_area.queue_draw ();
+            update_inspector_info (grid_view.get_selected_items ());
+        });
         detail_view.rating_changed.connect ((item) => update_inspector_info (grid_view.get_selected_items ()));
         detail_view.open_with_requested.connect ((idx) => { grid_view.select_and_scroll_to (idx); open_selected_with_dialog (); });
         detail_view.add_to_album_requested.connect ((idx) => { grid_view.select_and_scroll_to (idx); add_selected_to_album_dialog (); });

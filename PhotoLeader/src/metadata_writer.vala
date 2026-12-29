@@ -14,19 +14,15 @@ public class MetadataWriter : Object {
             touch_file_mtime (m.jpeg_path);
         }
 
-        if (m.raw_path != null && FileUtils.test (m.raw_path + ".xmp", FileTest.EXISTS)) {
-            try {
-                string[] argv_dt = { "exiv2", "-M", "set Xmp.xmp.Rating " + m.rating.to_string (), m.raw_path + ".xmp" };
-                Process.spawn_sync (null, argv_dt, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null);
-            } catch (Error e) {}
-        }
-        if (AppConfig.get_default ().write_raw_xmp && m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
+        if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
             string xmp_path = Path.build_filename (m.folder_path, m.base_name + ".xmp");
-            write_raw_xmp (xmp_path, m, flat_tags, hier_tags);
+            if (AppConfig.get_default ().write_raw_xmp || FileUtils.test (xmp_path, FileTest.EXISTS)) {
+                write_raw_xmp (xmp_path, m, flat_tags, hier_tags);
+            }
             string dt_xmp_path = m.raw_path + ".xmp";
-            try {
-                File.new_for_path (xmp_path).copy (File.new_for_path (dt_xmp_path), FileCopyFlags.OVERWRITE);
-            } catch (Error e) {}
+            if (dt_xmp_path != xmp_path && FileUtils.test (dt_xmp_path, FileTest.EXISTS)) {
+                write_raw_xmp (dt_xmp_path, m, flat_tags, hier_tags);
+            }
         }
     }
 
@@ -68,7 +64,7 @@ public class MetadataWriter : Object {
                 Process.spawn_sync (null, ex_argv, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
             }
             if (!FileUtils.test (xmp_path, FileTest.EXISTS)) {
-                FileUtils.set_contents (xmp_path, "");
+                FileUtils.set_contents (xmp_path, "<?xpacket begin=\"\xef\xbb\xbf\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n");
             }
             string[] cmds = {
                 "-M", @"set Xmp.xmp.Rating $(m.rating)",

@@ -4,6 +4,7 @@ using Adw;
 public class DetailViewPage : Box {
     private Box top_bar;
     private Label lbl_title;
+    private Button[] star_btns = {};
     private Label lbl_exif;
     private ToggleButton btn_zoom_mode;
     private ToggleButton btn_exposure_mode;
@@ -145,6 +146,23 @@ public class DetailViewPage : Box {
 
         top_bar.append (btn_back);
         top_bar.append (info_box);
+        var stars_box = new Box (Orientation.HORIZONTAL, 0);
+        star_btns = new Button[5];
+        for (int i = 0; i < 5; i++) {
+            int r_val = i + 1;
+            var sb = new Button.with_label ("☆");
+            sb.focusable = false;
+            sb.add_css_class ("flat");
+            sb.add_css_class ("circular");
+            sb.clicked.connect (() => {
+                if (current_index >= 0 && current_index < items.length) {
+                    apply_quick_rating (items[current_index].rating == r_val ? 0 : r_val);
+                }
+            });
+            star_btns[i] = sb;
+            stars_box.append (sb);
+        }
+        top_bar.append (stars_box);
         top_bar.append (btn_zoom_mode);
         top_bar.append (btn_exposure_mode);
         top_bar.append (btn_reset);
@@ -333,6 +351,7 @@ public class DetailViewPage : Box {
         for (int s_i = 0; s_i < m.rating; s_i++) star_icons += "★";
         string stars = (m.rating > 0) ? @"   <span foreground='#F5C211' size='100%'>$star_icons</span>" : "";
         lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (m.get_display_filename ()))</b>$stars");
+        update_detail_stars ();
         lbl_exif.label = @"$(m.width) × $(m.height) px  ·  $(m.exif_summary)  ·  $(m.get_formatted_capture_date ())";
         if (details_revealer != null && details_revealer.reveal_child) update_details_panel ();
 
@@ -599,7 +618,13 @@ public class DetailViewPage : Box {
         for (int s_i = 0; s_i < m.rating; s_i++) star_icons += "★";
         string stars = (m.rating > 0) ? @"   <span foreground='#F5C211' size='100%'>$star_icons</span>" : "";
         lbl_title.set_markup (@"<b>[$(current_index + 1) / $(items.length)]  $(Markup.escape_text (m.get_display_filename ()))</b>$stars");
+        update_detail_stars ();
         if (details_revealer != null && details_revealer.reveal_child) update_details_panel ();
+    }
+
+    private void update_detail_stars () {
+        int r = (current_index >= 0 && current_index < items.length) ? items[current_index].rating : 0;
+        for (int i = 0; i < star_btns.length; i++) star_btns[i].label = (i < r) ? "★" : "☆";
     }
 
     private void update_details_panel () {
