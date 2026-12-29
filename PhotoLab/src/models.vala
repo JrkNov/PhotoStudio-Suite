@@ -438,29 +438,44 @@ public class LabItem : Object {
 
     public void read_rating () {
         this.rating = 0;
-        try {
-            var meta = new GExiv2.Metadata ();
-            if (!is_raw) {
-                meta.open_path (file_path);
-            } else {
-                string xmp = get_xmp_sidecar_path ();
-                if (!FileUtils.test (xmp, FileTest.EXISTS)) return;
-                meta.open_path (xmp);
+        string dir = Path.get_dirname (file_path);
+        string[] cands = is_raw
+            ? new string[] {
+                Path.build_filename (dir, base_name + ".xmp"),
+                Path.build_filename (dir, base_name + ".XMP"),
+                file_path + ".xmp",
+                Path.build_filename (dir, base_name + ".jpg"),
+                Path.build_filename (dir, base_name + ".JPG"),
+                Path.build_filename (dir, base_name + ".jpeg"),
+                Path.build_filename (dir, base_name + ".JPEG"),
+                file_path
             }
-            if (meta.has_tag ("Xmp.xmp.Rating")) {
-                string? rv = meta.try_get_tag_string ("Xmp.xmp.Rating");
-                if (rv != null && rv.strip () != "") {
-                    this.rating = int.parse (rv.strip ()).clamp (-1, 5);
-                    return;
+            : new string[] {
+                file_path,
+                Path.build_filename (dir, base_name + ".xmp"),
+                file_path + ".xmp"
+            };
+        foreach (string c in cands) {
+            if (!FileUtils.test (c, FileTest.EXISTS)) continue;
+            try {
+                var meta = new GExiv2.Metadata ();
+                meta.open_path (c);
+                if (meta.has_tag ("Xmp.xmp.Rating")) {
+                    string? rv = meta.try_get_tag_string ("Xmp.xmp.Rating");
+                    if (rv != null && rv.strip () != "") {
+                        this.rating = int.parse (rv.strip ()).clamp (-1, 5);
+                        return;
+                    }
                 }
-            }
-            if (meta.has_tag ("Exif.Image.Rating")) {
-                string? ev = meta.try_get_tag_string ("Exif.Image.Rating");
-                if (ev != null && ev.strip () != "") {
-                    this.rating = int.parse (ev.strip ()).clamp (0, 5);
+                if (meta.has_tag ("Exif.Image.Rating")) {
+                    string? ev = meta.try_get_tag_string ("Exif.Image.Rating");
+                    if (ev != null && ev.strip () != "") {
+                        this.rating = int.parse (ev.strip ()).clamp (0, 5);
+                        return;
+                    }
                 }
-            }
-        } catch (Error e) {}
+            } catch (Error e) {}
+        }
     }
 
     public void write_rating (int new_rating) {
