@@ -476,7 +476,26 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
         }
     }
     free(src_lens_tmp);
-    memcpy(dst->rgba_orig, dst->rgba, bytes);
+    if (src->rgba_orig) {
+        #pragma omp parallel for collapse(2)
+        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+            float u = ((float)x + 0.5f) / (float)cw, v = ((float)y + 0.5f) / (float)ch, sx, sy;
+            pl_baked_to_sensor_norm(dst, u, v, &sx, &sy);
+            float fx = sx * (float)(w - 1), fy = sy * (float)(h - 1);
+            float *dp = dst->rgba_orig + ((size_t)y * cw + x) * 4;
+            if (fx < 0.0f || fy < 0.0f || fx > (float)(w - 1) || fy > (float)(h - 1)) { dp[0] = dp[1] = dp[2] = 0.0f; dp[3] = 1.0f; }
+            else {
+                int x0 = (int)fx, y0 = (int)fy, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
+                float wx = fx - (float)x0, wy = fy - (float)y0;
+                const float *p00 = src->rgba_orig + ((size_t)y0 * w + x0) * 4, *p10 = src->rgba_orig + ((size_t)y0 * w + x1) * 4;
+                const float *p01 = src->rgba_orig + ((size_t)y1 * w + x0) * 4, *p11 = src->rgba_orig + ((size_t)y1 * w + x1) * 4;
+                for (int c = 0; c < 3; c++) dp[c] = (p00[c]*(1.0f-wx) + p10[c]*wx)*(1.0f-wy) + (p01[c]*(1.0f-wx) + p11[c]*wx)*wy;
+                dp[3] = 1.0f;
+            }
+        }
+    } else {
+        memcpy(dst->rgba_orig, dst->rgba, bytes);
+    }
     return dst;
 }
 
@@ -700,7 +719,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.112 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.113 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);

@@ -878,6 +878,7 @@ public class DarkroomView : Box {
             uint gn = load_gen;
             new Thread<void*> ("pl-ai-reload", () => {
                 var fb = PhotoLabEngine.ImageBuffer.load_with_params (pth, 0, eo, ref lp, false);
+                if (fb != null && reuse_orig && full_buf != null) fb.adopt_orig_from (full_buf);
                 PhotoLabEngine.ImageBuffer? hqb = null;
                 PhotoLabEngine.ImageBuffer? scb = null;
                 if (fb != null && my_ai_gen == ai_reload_gen && gn == load_gen) {
@@ -897,18 +898,30 @@ public class DarkroomView : Box {
                         }
                         return false;
                     }
-                    if (reuse_orig && full_buf != null) fb.adopt_orig_from (full_buf);
+                    invalidate_baked_geometry (false);
                     bool busy_ai = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                     if (full_buf != null) { if (busy_ai) retired_bufs += (owned) full_buf; else full_buf = null; }
                     if (hq_buf != null) { if (busy_ai) retired_bufs += (owned) hq_buf; else hq_buf = null; }
                     if (screen_buf != null) { if (busy_ai) retired_bufs += (owned) screen_buf; else screen_buf = null; }
+                    if (unbaked_screen_buf != null) { if (busy_ai) retired_bufs += (owned) unbaked_screen_buf; else unbaked_screen_buf = null; }
                     full_buf = (owned) fb;
                     hq_buf = (owned) hqb;
                     screen_buf = (owned) scb;
+                    if (screen_buf != null) unbaked_screen_buf = screen_buf.downsample (get_effective_preview_edge ());
                     proxy_buf = full_buf;
                     if (render_timer_id != 0) { Source.remove (render_timer_id); render_timer_id = 0; }
                     if (full_timer_id != 0) { Source.remove (full_timer_id); full_timer_id = 0; }
-                    if (zoom_level > 1.05 && !crop_overlay_active) { full_worker_dirty = true; trigger_full_res_worker (); } else { rerender_preview (); }
+                    bool has_g = (current_index >= 0 && current_index < items.length) &&
+                                 ((items[current_index].params.crop_enabled && (items[current_index].params.crop_w < 0.999f || items[current_index].params.crop_h < 0.999f || items[current_index].params.crop_x > 0.001f || items[current_index].params.crop_y > 0.001f)) ||
+                                  (items[current_index].params.geom_enabled && (Math.fabs (items[current_index].params.rotate_deg) > 0.01 || Math.fabs (items[current_index].params.persp_v) > 0.01 || Math.fabs (items[current_index].params.persp_h) > 0.01)));
+                    if (has_g) {
+                        rebuild_screen_buf_for_crop_async ();
+                    } else if (zoom_level > 1.05 && !crop_overlay_active) {
+                        full_worker_dirty = true;
+                        trigger_full_res_worker ();
+                    } else {
+                        rerender_preview ();
+                    }
                     if (ai_worker_pending) {
                         ai_worker_pending = false;
                         schedule_ai_reload (ai_pending_reuse);
