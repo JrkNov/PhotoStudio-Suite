@@ -206,6 +206,28 @@ static inline float eval_mask_buf(const PlImageBuffer *src, const PlModuleMask *
 
 static float* build_mask_for_buf(const PlImageBuffer *src, const float *work, int w, int h, const PlModuleMask *m) {
     if (!src || !src->has_baked_geom) {
+        size_t np = (size_t)w * (size_t)h;
+        if (np > 250000ULL && w >= 64 && h >= 64 && m->mask_blur <= 0.0005f) {
+            int hw = (w + 1) / 2, hh = (h + 1) / 2;
+            float *map = (float*)malloc(np * sizeof(float)), *hmap = (float*)malloc((size_t)hw * (size_t)hh * sizeof(float));
+            if (map && hmap) {
+                int rx0 = src ? src->roi_x : 0, ry0 = src ? src->roi_y : 0, fw = (src && src->full_w > 0) ? src->full_w : w, fh = (src && src->full_h > 0) ? src->full_h : h;
+                #pragma omp parallel for collapse(2)
+                for (int hy = 0; hy < hh; hy++) for (int hx = 0; hx < hw; hx++) {
+                    int x = hx * 2 < w ? hx * 2 : w - 1, y = hy * 2 < h ? hy * 2 : h - 1;
+                    const float *px = work ? (work + ((size_t)y * w + x) * 4) : NULL;
+                    hmap[(size_t)hy * hw + hx] = pl_eval_mask_pixel(m, ((float)(rx0 + x) + 0.5f) / (float)fw, ((float)(ry0 + y) + 0.5f) / (float)fh, fw, fh, px ? px[0] : 0.0f, px ? px[1] : 0.0f, px ? px[2] : 0.0f);
+                }
+                #pragma omp parallel for collapse(2)
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                    float fx = (float)x * 0.5f, fy = (float)y * 0.5f; int x0 = (int)fx, y0 = (int)fy, x1 = x0 + 1 < hw ? x0 + 1 : x0, y1 = y0 + 1 < hh ? y0 + 1 : y0;
+                    float wx = fx - (float)x0, wy = fy - (float)y0;
+                    map[(size_t)y * w + x] = (hmap[(size_t)y0 * hw + x0] * (1.0f - wx) + hmap[(size_t)y0 * hw + x1] * wx) * (1.0f - wy) + (hmap[(size_t)y1 * hw + x0] * (1.0f - wx) + hmap[(size_t)y1 * hw + x1] * wx) * wy;
+                }
+                free(hmap); return map;
+            }
+            free(map); free(hmap);
+        }
         return pl_build_blurred_mask_roi(work, w, h, src ? src->roi_x : 0, src ? src->roi_y : 0, src ? src->full_w : w, src ? src->full_h : h, m);
     }
     size_t npix = (size_t)w * (size_t)h;
@@ -678,7 +700,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v3.9.104 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v3.9.105 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1787,7 +1809,7 @@ void pl_preview_mask_overlay(const PlImageBuffer *src, const PlModuleMask *m, co
     float b_ph = bk ? src->bake_ph : (params ? params->persp_h : 0.0f);
     bool has_geom = bk ? (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f)
                        : (params && params->geom_enabled && (fabsf(b_rot) > 0.01f || fabsf(b_pv) > 0.001f || fabsf(b_ph) > 0.001f));
-    if (!bk && !has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
+    if (0 && !bk && !has_geom && (size_t)w * (size_t)h > 1200000ULL && src && src->rgba && src->width > 0 && src->height > 0) {
         int hw = w / 2, hh = h / 2;
         bool needs_rgb = (m->param_enabled != 0 || m->type == PL_MASK_LUMA_RANGE);
         float *half_rgba = needs_rgb ? (float*)malloc((size_t)hw * (size_t)hh * 4 * sizeof(float)) : NULL;
