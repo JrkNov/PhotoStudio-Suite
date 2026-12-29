@@ -246,7 +246,7 @@ namespace PhotoDenoise {
             var rw = new RatingWidget (item.rating);
             rw.halign = Gtk.Align.CENTER;
             rw.rating_changed.connect ((new_r) => {
-                item.rating = new_r;
+                item.save_rating_to_metadata (new_r);
                 if (filter_rating_dd.selected != 0) rebuild_grid ();
             });
 
@@ -348,13 +348,8 @@ namespace PhotoDenoise {
                 var rw = child.get_data<RatingWidget> ("rw");
                 if (item == null) continue;
 
-                if (is_rej) {
-                    item.rating = (item.rating == -1) ? 0 : -1;
-                } else if (rnum == 0) {
-                    item.rating = (item.rating == 0) ? 1 : 0;
-                } else {
-                    item.rating = rnum;
-                }
+                int next_r = is_rej ? ((item.rating == -1) ? 0 : -1) : ((rnum == 0) ? ((item.rating == 0) ? 1 : 0) : rnum);
+                item.save_rating_to_metadata (next_r);
 
                 if (rw != null) {
                     rw.rating = item.rating;

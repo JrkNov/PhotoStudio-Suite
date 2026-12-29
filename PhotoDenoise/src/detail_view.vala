@@ -225,7 +225,7 @@ namespace PhotoDenoise {
             rating_widget = new RatingWidget (0);
             rating_widget.rating_changed.connect ((nr) => {
                 if (current_item != null) {
-                    current_item.rating = nr;
+                    current_item.save_rating_to_metadata (nr);
                     main_win.lighttable_view.rebuild_grid ();
                 }
             });
@@ -607,13 +607,15 @@ namespace PhotoDenoise {
                 else if (keyval == Gdk.Key.@4 || keyval == Gdk.Key.KP_4) rnum = 4;
                 else if (keyval == Gdk.Key.@5 || keyval == Gdk.Key.KP_5) rnum = 5;
                 if (rnum != -1) {
-                    current_item.rating = (rnum == 0) ? (current_item.rating == 0 ? 1 : 0) : rnum;
+                    int next_r = (rnum == 0) ? (current_item.rating == 0 ? 1 : 0) : rnum;
+                    current_item.save_rating_to_metadata (next_r);
                     rating_widget.rating = current_item.rating;
                     main_win.lighttable_view.rebuild_grid ();
                     return true;
                 }
                 if (keyval == Gdk.Key.r || keyval == Gdk.Key.R) {
-                    current_item.rating = (current_item.rating == -1) ? 0 : -1;
+                    int next_r = (current_item.rating == -1) ? 0 : -1;
+                    current_item.save_rating_to_metadata (next_r);
                     rating_widget.rating = current_item.rating;
                     main_win.lighttable_view.rebuild_grid ();
                     return true;
