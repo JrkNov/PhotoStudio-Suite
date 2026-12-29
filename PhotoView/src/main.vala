@@ -64,6 +64,7 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
         var s1 = new Menu ();
         s1.append ("Open Photo... (Ctrl+O)", "win.open_file");
         s1.append ("Open Folder...", "win.open_folder");
+        s1.append ("Open With External Application...", "win.open_with_ext");
         s1.append ("Print Image... (Ctrl+P)", "win.print_image");
         menu.append_section (null, s1);
 
@@ -94,7 +95,7 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoViewHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoView";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoView", "photoview", "3.9.134", "Fast Standalone RAW, SVG & JPEG Image Viewer with Loupe & Slideshow."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoView", "photoview", "3.9.135", "Fast Standalone RAW, SVG & JPEG Image Viewer with Loupe & Slideshow."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -161,6 +162,13 @@ public class PhotoViewWindow : Adw.ApplicationWindow {
             if (target != "") launch_app ("photolab", target);
         });
         this.add_action (a_olab);
+
+        var a_owe = new SimpleAction ("open_with_ext", null);
+        a_owe.activate.connect (() => {
+            int ci = detail_view.get_current_index ();
+            if (ci >= 0 && ci < items.length) open_with_external (items[ci]);
+        });
+        this.add_action (a_owe);
 
         var a_op = new SimpleAction ("open_print", null);
         a_op.activate.connect (() => { if (current_folder != "") launch_app ("photoprint", current_folder); });
