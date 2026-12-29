@@ -21,6 +21,7 @@ public class DetailViewPage : Box {
     private Cairo.ImageSurface? current_surface = null;
     private Cairo.ImageSurface? prev_surface = null;
     private Cairo.ImageSurface? exposure_surface = null;
+    private PrintOperation? active_print_op = null;
 
     // Stav lupy
     private double zoom_level = 1.0;
@@ -343,6 +344,8 @@ public class DetailViewPage : Box {
             if (flat != null) print_pb = flat;
         }
         var op = new PrintOperation ();
+        active_print_op = op;
+        op.done.connect ((res) => { active_print_op = null; });
         op.set_job_name (job_title);
         op.set_use_full_page (false);
         op.set_allow_async (true);
@@ -371,7 +374,7 @@ public class DetailViewPage : Box {
         });
         try {
             op.run (PrintOperationAction.PRINT_DIALOG, this.get_root () as Gtk.Window);
-        } catch (Error e) {}
+        } catch (Error e) { active_print_op = null; }
     }
 
     public void start_slideshow (bool ken_burns) {
