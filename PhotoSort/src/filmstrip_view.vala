@@ -271,15 +271,28 @@ public class FilmstripView : Box {
     }
 
     private void read_exif_and_rating (PhotoPair p) {
-        if (p.jpeg_path == null) return;
+        string? xmp_p = p.find_existing_xmp_path ();
+        int xmp_rating = -1;
+        if (xmp_p != null) {
+            try {
+                var xm = new GExiv2.Metadata ();
+                xm.open_path (xmp_p);
+                long xr = xm.try_get_tag_long ("Xmp.xmp.Rating");
+                if (xr <= 0 && !xm.has_tag ("Xmp.xmp.Rating")) xr = xm.try_get_tag_long ("Exif.Image.Rating");
+                if (xr >= 0 && xr <= 5) xmp_rating = (int) xr;
+            } catch (Error e) {}
+        }
+        if (p.jpeg_path == null && p.raw_path == null) return;
         int w = 0, h = 0;
         Gdk.Pixbuf.get_file_info (p.jpeg_path, out w, out h);
         p.width = w;
         p.height = h;
 
+        string? meta_src = (p.raw_path != null && FileUtils.test (p.raw_path, FileTest.EXISTS)) ? p.raw_path : p.jpeg_path;
+        if (meta_src == null) { if (xmp_rating >= 0) p.rating = xmp_rating; return; }
         try {
             var meta = new GExiv2.Metadata ();
-            meta.open_path (p.jpeg_path);
+            meta.open_path (meta_src);
 
             var orient = meta.try_get_orientation ();
             if (orient == GExiv2.Orientation.ROT_90 || orient == GExiv2.Orientation.ROT_270) {
@@ -287,9 +300,13 @@ public class FilmstripView : Box {
                 p.height = w;
             }
 
-            long r = meta.try_get_tag_long ("Xmp.xmp.Rating");
-            if (r <= 0) r = meta.try_get_tag_long ("Exif.Image.Rating");
-            if (r > 0 && r <= 5) p.rating = (int) r;
+            if (xmp_rating >= 0) {
+                p.rating = xmp_rating;
+            } else {
+                long r = meta.try_get_tag_long ("Xmp.xmp.Rating");
+                if (r <= 0) r = meta.try_get_tag_long ("Exif.Image.Rating");
+                if (r > 0 && r <= 5) p.rating = (int) r;
+            }
 
             double focal = meta.try_get_focal_length ();
             double fnum = meta.try_get_fnumber ();
