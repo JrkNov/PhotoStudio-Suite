@@ -33,6 +33,7 @@ vala_deps = [
 executable(
     'photolab',
     'src/main.vala',
+  'src/about_dialog.vala',
     'src/models.vala',
     'src/lighttable_view.vala',
     'src/darkroom_view.vala',

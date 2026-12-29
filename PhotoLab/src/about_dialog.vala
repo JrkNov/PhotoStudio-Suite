@@ -1,0 +1,1 @@
+../../shared/about_dialog.vala

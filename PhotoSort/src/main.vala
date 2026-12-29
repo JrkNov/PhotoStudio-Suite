@@ -45,6 +45,10 @@ public class PhotoSortWindow : Adw.ApplicationWindow {
         var btn_help = new Button.from_icon_name ("help-browser-symbolic");
         btn_help.tooltip_text = "User Guide (F1)";
         btn_help.clicked.connect (() => { var hd = new PhotoSortHelpDialog (this); hd.present (); });
+        var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
+        btn_about_suite.tooltip_text = "About PhotoSort";
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoSort", "photosort", "3.9.130", "Fast RAW+JPEG Culling Studio with 1:1 Loupe & Non-Destructive XMP Rating Sync."));
+        header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
         var menu_btn = new MenuButton ();

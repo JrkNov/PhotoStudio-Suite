@@ -204,6 +204,10 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         var btn_help = new Button.from_icon_name ("help-browser-symbolic");
         btn_help.tooltip_text = "User Guide (F1)";
         btn_help.action_name = "win.show_help";
+        var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
+        btn_about_suite.tooltip_text = "About PhotoLeader";
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "3.9.130", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
         var menu_btn = new MenuButton ();

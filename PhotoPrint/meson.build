@@ -9,6 +9,7 @@ dependencies = [
 
 sources = files(
     'src/main.vala',
+  'src/about_dialog.vala',
     'src/config.vala',
     'src/grid_view.vala',
     'src/detail_view.vala',
