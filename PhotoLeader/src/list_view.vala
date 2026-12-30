@@ -62,7 +62,7 @@ public class LibraryListView : Box {
         add_num_col ("★", 58, (m) => (m.rating > 0) ? @"$(m.rating)★" : "—", (a, b) => { int c = a.rating - b.rating; return (c != 0) ? c : cmp_tie (a, b); });
         add_text_col ("Camera", 150, false, (m) => m.camera_model, (a, b) => { int c = strcmp (a.camera_model.down (), b.camera_model.down ()); return (c != 0) ? c : cmp_tie (a, b); });
         add_text_col ("Lens", 190, false, (m) => m.lens_model, (a, b) => { int c = strcmp (a.lens_model.down (), b.lens_model.down ()); return (c != 0) ? c : cmp_tie (a, b); });
-        add_text_col ("Tags", 210, false, (m) => get_tags_cell (m), (a, b) => { string ta = get_tags_cell (a), tb = get_tags_cell (b); if ((ta == "—") != (tb == "—")) return (ta == "—") ? 1 : -1; int c = strcmp (ta.down (), tb.down ()); return (c != 0) ? c : cmp_tie (a, b); });
+        add_text_col ("Tags", 210, false, (m) => get_tags_cell (m), (a, b) => { string ta = get_tags_cell (a), tb = get_tags_cell (b); if ((ta == "—") != (tb == "—")) return (ta == "—") ? 1 : -1; int c = ta.collate (tb); return (c != 0) ? c : cmp_tie (a, b); });
 
         var c_sorter = col_view.sorter as ColumnViewSorter;
         if (c_sorter != null) {

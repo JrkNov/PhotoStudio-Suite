@@ -1044,7 +1044,7 @@ public class PhotoDatabase : Object {
             string ta = map.lookup (ka) ?? "";
             string tb = map.lookup (kb) ?? "";
             if ((ta == "") != (tb == "")) return (ta == "") ? 1 : -1;
-            int c = strcmp (ta, tb);
+            int c = ta.collate (tb);
             if (c != 0) return c;
             if (a.capture_date != b.capture_date) {
                 if (a.capture_date == "") return 1;
