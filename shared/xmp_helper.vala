@@ -1,4 +1,31 @@
 namespace PhotoStudioMeta {
+    public static string clean_lang_prefix (string? raw) {
+        if (raw == null) return "";
+        string s = raw.strip ();
+        if (s.has_prefix ("lang=\"")) {
+            int q2 = s.index_of_char ('"', 6);
+            if (q2 > 6) s = s.substring (q2 + 1).strip ();
+        }
+        return s;
+    }
+
+    public static void set_author_tags_on_meta (GExiv2.Metadata m, string artist, string copyright, bool only_if_empty) {
+        string cur_a = clean_lang_prefix (m.try_get_tag_string ("Exif.Image.Artist") ?? m.try_get_tag_string ("Xmp.dc.creator"));
+        string cur_c = clean_lang_prefix (m.try_get_tag_string ("Exif.Image.Copyright") ?? m.try_get_tag_string ("Xmp.dc.rights"));
+        if (artist != "" && (!only_if_empty || cur_a == "")) {
+            m.try_set_tag_string ("Exif.Image.Artist", artist);
+            m.try_set_tag_multiple ("Xmp.dc.creator", new string[] { artist });
+            m.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
+            m.try_set_tag_string ("Iptc.Application2.Byline", artist);
+        }
+        if (copyright != "" && (!only_if_empty || cur_c == "")) {
+            m.try_set_tag_string ("Exif.Image.Copyright", copyright);
+            m.try_set_tag_string ("Xmp.dc.rights", "lang=\"x-default\" " + copyright);
+            m.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
+            m.try_set_tag_string ("Iptc.Application2.Copyright", copyright);
+        }
+    }
+
     public static void populate_xmp_from_sources (string xmp_path, string? raw_path, string? jpg_path, int rating) {
         try { GExiv2.Metadata.register_xmp_namespace ("http://ns." + "adobe.com" + "/lightroom/1.0/", "lr"); } catch (Error e) {}
         string?[] srcs = { jpg_path, raw_path };
@@ -6,8 +33,6 @@ namespace PhotoStudioMeta {
             var xm = new GExiv2.Metadata ();
             xm.open_path (xmp_path);
             string[] tags = {
-                "Exif.Image.Artist", "Exif.Image.Copyright", "Xmp.dc.creator", "Xmp.dc.rights",
-                "Iptc.Application2.Byline", "Iptc.Application2.Copyright",
                 "Exif.Photo.DateTimeOriginal", "Exif.Photo.DateTimeDigitized", "Exif.Image.DateTime",
                 "Exif.Image.Make", "Exif.Image.Model", "Exif.Photo.LensModel",
                 "Exif.Photo.ExposureTime", "Exif.Photo.FNumber", "Exif.Photo.ISOSpeedRatings", "Exif.Photo.FocalLength"
@@ -18,6 +43,9 @@ namespace PhotoStudioMeta {
                 try {
                     var sm = new GExiv2.Metadata ();
                     sm.open_path (sp);
+                    string a_v = clean_lang_prefix (sm.try_get_tag_string ("Exif.Image.Artist") ?? sm.try_get_tag_string ("Xmp.dc.creator") ?? sm.try_get_tag_string ("Iptc.Application2.Byline"));
+                    string c_v = clean_lang_prefix (sm.try_get_tag_string ("Exif.Image.Copyright") ?? sm.try_get_tag_string ("Xmp.dc.rights") ?? sm.try_get_tag_string ("Iptc.Application2.Copyright"));
+                    set_author_tags_on_meta (xm, a_v, c_v, true);
                     foreach (string t in tags) {
                         string? v = sm.try_get_tag_string (t);
                         if (v != null && v.strip () != "") xm.try_set_tag_string (t, v.strip ());
@@ -51,11 +79,9 @@ namespace PhotoStudioMeta {
         try {
             var sm = new GExiv2.Metadata (); sm.open_path (src_path);
             var dm = new GExiv2.Metadata (); dm.open_path (dst_path);
-            string[] tags = { "Exif.Image.Artist", "Exif.Image.Copyright", "Xmp.dc.creator", "Xmp.dc.rights", "Iptc.Application2.Byline", "Iptc.Application2.Copyright" };
-            foreach (string t in tags) {
-                string? v = sm.try_get_tag_string (t);
-                if (v != null && v.strip () != "") dm.try_set_tag_string (t, v.strip ());
-            }
+            string a_v = clean_lang_prefix (sm.try_get_tag_string ("Exif.Image.Artist") ?? sm.try_get_tag_string ("Xmp.dc.creator") ?? sm.try_get_tag_string ("Iptc.Application2.Byline"));
+            string c_v = clean_lang_prefix (sm.try_get_tag_string ("Exif.Image.Copyright") ?? sm.try_get_tag_string ("Xmp.dc.rights") ?? sm.try_get_tag_string ("Iptc.Application2.Copyright"));
+            set_author_tags_on_meta (dm, a_v, c_v, false);
             string[]? ikw = sm.try_get_tag_multiple ("Iptc.Application2.Keywords");
             if (ikw != null && ikw.length > 0) {
                 dm.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
@@ -72,20 +98,8 @@ namespace PhotoStudioAuthor {
         try {
             var m = new GExiv2.Metadata ();
             m.open_path (file_path);
-            bool chg = false;
-            if (artist != "" && (!only_if_empty || (m.try_get_tag_string ("Exif.Image.Artist") ?? "").strip () == "")) {
-                m.try_set_tag_string ("Exif.Image.Artist", artist);
-                m.try_set_tag_string ("Xmp.dc.creator", artist);
-                m.try_set_tag_string ("Iptc.Application2.Byline", artist);
-                chg = true;
-            }
-            if (copyright != "" && (!only_if_empty || (m.try_get_tag_string ("Exif.Image.Copyright") ?? "").strip () == "")) {
-                m.try_set_tag_string ("Exif.Image.Copyright", copyright);
-                m.try_set_tag_string ("Xmp.dc.rights", copyright);
-                m.try_set_tag_string ("Iptc.Application2.Copyright", copyright);
-                chg = true;
-            }
-            if (chg) m.save_file (file_path);
+            PhotoStudioMeta.set_author_tags_on_meta (m, PhotoStudioMeta.clean_lang_prefix (artist), PhotoStudioMeta.clean_lang_prefix (copyright), only_if_empty);
+            m.save_file (file_path);
         } catch (Error e) {}
     }
 }
