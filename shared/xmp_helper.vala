@@ -28,16 +28,17 @@ namespace PhotoStudioMeta {
 
     public static void fix_xmp_lang_alt (string file_path, string artist, string copyright) {
         if (file_path == "" || !FileUtils.test (file_path, FileTest.EXISTS)) return;
+        bool is_xmp = file_path.down ().has_suffix (".xmp");
         string[] cmds = {};
         if (artist != "") {
-            string ea = artist.replace ("\"", "\\\"");
             cmds += "-M"; cmds += "del Xmp.dc.creator";
-            cmds += "-M"; cmds += @"set Xmp.dc.creator XmpSeq \"$ea\"";
+            cmds += "-M"; cmds += "set Xmp.dc.creator " + artist;
         }
         if (copyright != "") {
-            string ec = copyright.replace ("\"", "\\\"");
             cmds += "-M"; cmds += "del Xmp.dc.rights";
-            cmds += "-M"; cmds += @"set Xmp.dc.rights LangAlt lang=\"x-default\" \"$ec\"";
+            if (is_xmp) {
+                cmds += "-M"; cmds += "set Xmp.dc.rights lang=\"x-default\" " + copyright;
+            }
         }
         if (cmds.length == 0) return;
         string[] argv = { "exiv2" };
