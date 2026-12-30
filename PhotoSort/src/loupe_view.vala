@@ -161,7 +161,7 @@ public class LoupeView : Box {
             index_changed (current_index);
         }
     }
-    public void apply_rating (int target_rating, bool is_zero_key) {
+    public void apply_rating (int target_rating, bool is_zero_key, bool toggle_same = false) {
         if (current_index < 0 || current_index >= pairs.length) return;
         var p = pairs[current_index];
 
@@ -169,7 +169,8 @@ public class LoupeView : Box {
             // Pokud fotka nemá hodnocení (0), stisk 0 nastaví 1 hvězdu; jinak vynuluje na 0
             p.rating = (p.rating == 0) ? 1 : 0;
         } else {
-            p.rating = target_rating.clamp (0, 5);
+            int clamped = target_rating.clamp (0, 5);
+            p.rating = (toggle_same && clamped > 0 && p.rating == clamped) ? 0 : clamped;
         }
 
         p.save_rating_to_metadata ();
@@ -235,7 +236,7 @@ public class LoupeView : Box {
         }
         int star = (int) ((click_x - 42.0) / 36.0) + 1;
         if (star >= 1 && star <= 5) {
-            apply_rating (star, false);
+            apply_rating (star, false, true);
         }
     }
 
