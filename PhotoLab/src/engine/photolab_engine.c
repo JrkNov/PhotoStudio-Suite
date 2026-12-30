@@ -691,7 +691,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v6.7.4 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v6.7.5 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1538,11 +1538,13 @@ static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
                     float pl = sqrtf(luma), pbl = sqrtf(fmaxf(bl_l, 0.0f));
                     float pdiff = pl - pbl;
-                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 14.0f);
-                    float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.10f, 0.0f, 1.0f);
+                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 52.0f);
+                    float sh_t = clampf((pl - 0.03f) / 0.14f, 0.0f, 1.0f);
+                    float sh_guard = sh_t * sh_t * (3.0f - 2.0f * sh_t);
+                    float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.15f, 0.0f, 1.0f);
                     float tone_guard = 4.0f * pl * (1.0f - pl);
-                    float soft_diff = tanhf(pdiff * 2.6f) * 0.14f * edge_suppress * hg;
-                    float npl = clampf(pl + soft_diff * (p->lc_amount * 1.15f) * (0.35f + 0.65f * tone_guard) * mw, 0.0f, 1.0f);
+                    float soft_diff = tanhf(pdiff * 2.4f) * 0.085f * edge_suppress * hg * sh_guard;
+                    float npl = clampf(pl + soft_diff * (p->lc_amount * 1.05f) * (0.30f + 0.70f * tone_guard) * mw, 0.0f, 1.0f);
                     float target_l = npl * npl;
                     float gain = clampf(target_l / luma, 0.50f, 2.0f);
                     *(px + 0) = clampf(r * gain, 0.0f, 1.0f);
@@ -1706,12 +1708,16 @@ static void apply_extra_layers_filtered_roi(const PlImageBuffer *src, float *wor
                     *(px + 2) = clampf(*(px + 2) + (*(bl + 2) - *(px + 2)) * blend, 0.0f, 1.0f);
                 } else if (luma > 0.008f) {
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
-                    float diff = luma - bl_l;
-                    float edge_suppress = expf(-(diff * diff) * 110.0f);
+                    float pl = sqrtf(luma), pbl = sqrtf(fmaxf(bl_l, 0.0f));
+                    float pdiff = pl - pbl;
+                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 52.0f);
+                    float sh_t = clampf((pl - 0.03f) / 0.14f, 0.0f, 1.0f);
+                    float sh_guard = sh_t * sh_t * (3.0f - 2.0f * sh_t);
                     float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.15f, 0.0f, 1.0f);
-                    float tone_guard = 4.0f * luma * (1.0f - luma);
-                    float soft_diff = tanhf(diff * 3.5f) * 0.11f * edge_suppress * hg;
-                    float delta = soft_diff * (L->p1 * 1.35f) * (0.35f + 0.65f * tone_guard);
+                    float tone_guard = 4.0f * pl * (1.0f - pl);
+                    float soft_diff = tanhf(pdiff * 2.4f) * 0.085f * edge_suppress * hg * sh_guard;
+                    float npl = clampf(pl + soft_diff * (L->p1 * 1.05f) * (0.30f + 0.70f * tone_guard), 0.0f, 1.0f);
+                    float delta = (npl * npl) - luma;
                     float target_l = clampf(luma + delta * mw, luma * 0.45f, fminf(1.0f, luma * 2.0f + 0.04f));
                     float gain = clampf(target_l / luma, 0.45f, 2.2f);
                     *(px + 0) = clampf(*(px + 0) * gain, 0.0f, 1.0f);
