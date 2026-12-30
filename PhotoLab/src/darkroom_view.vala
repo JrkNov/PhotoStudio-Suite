@@ -1801,6 +1801,7 @@ public class DarkroomView : Box {
     }
 
     private void rebuild_screen_buf_for_crop_async () {
+        is_dragging_slider = false;
         if (full_buf == null || current_index < 0 || current_index >= items.length) { rerender_preview (); return; }
         var p_snap = items[current_index].params;
         bool has_g = (p_snap.geom_enabled && (Math.fabs (p_snap.rotate_deg) > 0.01f || Math.fabs (p_snap.persp_v) > 0.001f || Math.fabs (p_snap.persp_h) > 0.001f));
@@ -2659,7 +2660,7 @@ public class DarkroomView : Box {
             }
             if (crop_drag_handle > 0) {
                 crop_drag_handle = 0;
-                if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); rebuild_module_panels (); }
+                if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); rebuild_module_panels (); rebuild_screen_buf_for_crop_async (); }
             }
         });
         canvas.add_controller (drag);
@@ -4339,7 +4340,7 @@ public class DarkroomView : Box {
             if (it.thumb_texture != null) pic.paintable = it.thumb_texture;
 
             btn.set_child (pic);
-            btn.tooltip_text = it.file_name;
+            btn.tooltip_text = (it.exif_tooltip != "") ? it.exif_tooltip : it.file_name;
             btn.clicked.connect (() => { load_index (idx); });
             filmstrip_box.append (btn);
             strip_buttons += btn;
