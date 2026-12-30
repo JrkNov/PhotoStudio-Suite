@@ -888,7 +888,7 @@ public class DarkroomView : Box {
                 }
                 Idle.add (() => {
                     ai_worker_running = false;
-                    if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
+
                     if (gn != load_gen || fb == null) {
                         if (ai_worker_pending) {
                             ai_worker_pending = false;
@@ -906,6 +906,7 @@ public class DarkroomView : Box {
                     if (screen_buf != null) { if (busy_ai) retired_bufs += (owned) screen_buf; else screen_buf = null; }
                     if (unbaked_screen_buf != null) { if (busy_ai) retired_bufs += (owned) unbaked_screen_buf; else unbaked_screen_buf = null; }
                     full_buf = (owned) fb;
+                    if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                     hq_buf = (owned) hqb;
                     screen_buf = (owned) scb;
                     if (screen_buf != null) unbaked_screen_buf = screen_buf.downsample (get_effective_preview_edge ());
@@ -1610,13 +1611,14 @@ public class DarkroomView : Box {
         raw_p.agx_enabled = false;
         if (current_index >= 0 && current_index < items.length) {
             var cur = items[current_index].params;
-            raw_p.crop_enabled = cur.crop_enabled;
+            bool bsrc_is_baked = (baked_full_buf != null && (bsrc == baked_full_buf || bsrc == screen_buf));
+            raw_p.crop_enabled = bsrc_is_baked ? false : cur.crop_enabled;
             raw_p.crop_x = cur.crop_x; raw_p.crop_y = cur.crop_y;
             raw_p.crop_w = cur.crop_w; raw_p.crop_h = cur.crop_h;
-            raw_p.geom_enabled = cur.geom_enabled;
+            raw_p.geom_enabled = bsrc_is_baked ? false : cur.geom_enabled;
             raw_p.rotate_deg = cur.rotate_deg;
             raw_p.persp_v = cur.persp_v; raw_p.persp_h = cur.persp_h;
-            raw_p.lens_enabled = cur.lens_enabled;
+            raw_p.lens_enabled = bsrc_is_baked ? false : cur.lens_enabled;
             raw_p.lens_tca = cur.lens_tca; raw_p.lens_vignetting = cur.lens_vignetting; raw_p.lens_distortion = cur.lens_distortion;
         } else {
             raw_p.lens_enabled = false;
