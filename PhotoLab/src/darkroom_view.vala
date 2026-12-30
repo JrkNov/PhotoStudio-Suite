@@ -1019,8 +1019,46 @@ public class DarkroomView : Box {
         if (!busy && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
     }
 
+    private void sync_cropped_filmstrip_thumb (int item_idx) {
+        if (rendered_surface == null || item_idx < 0 || item_idx >= items.length) return;
+        var it = items[item_idx];
+        int sw = rendered_surface.get_width ();
+        int sh = rendered_surface.get_height ();
+        if (sw <= 0 || sh <= 0) return;
+        double cx = (crop_overlay_active && it.params.crop_enabled) ? ((double) it.params.crop_x).clamp (0.0, 0.95) : 0.0;
+        double cy = (crop_overlay_active && it.params.crop_enabled) ? ((double) it.params.crop_y).clamp (0.0, 0.95) : 0.0;
+        double cw = (crop_overlay_active && it.params.crop_enabled) ? ((double) it.params.crop_w).clamp (0.05, 1.0 - cx) : 1.0;
+        double ch = (crop_overlay_active && it.params.crop_enabled) ? ((double) it.params.crop_h).clamp (0.05, 1.0 - cy) : 1.0;
+        double crop_w_px = sw * cw;
+        double crop_h_px = sh * ch;
+        double scale = double.min (240.0 / crop_w_px, 180.0 / crop_h_px);
+        int tw = int.max (1, (int) Math.round (crop_w_px * scale));
+        int th = int.max (1, (int) Math.round (crop_h_px * scale));
+        var small = new Cairo.ImageSurface (Cairo.Format.ARGB32, tw, th);
+        var cr = new Cairo.Context (small);
+        cr.scale ((double) tw / crop_w_px, (double) th / crop_h_px);
+        cr.set_source_surface (rendered_surface, -cx * sw, -cy * sh);
+        cr.paint ();
+        small.flush ();
+        int stride = small.get_stride ();
+        unowned uint8[] raw = small.get_data ();
+        uint8[] copy = new uint8[stride * th];
+        Memory.copy (copy, raw, stride * th);
+        var tex = new Gdk.MemoryTexture (tw, th, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes.take ((owned) copy), stride);
+        it.thumb_texture = tex;
+        if (item_idx < strip_buttons.length) {
+            var pic = strip_buttons[item_idx].get_child () as Picture;
+            if (pic != null) { pic.set_paintable (tex); pic.queue_draw (); }
+            strip_buttons[item_idx].queue_draw ();
+            if (filmstrip_box != null) filmstrip_box.queue_draw ();
+        }
+    }
+
     private void load_index (int idx) {
         if (idx < 0 || idx >= items.length) return;
+        if (current_index >= 0 && current_index < items.length && current_index != idx && crop_overlay_active && items[current_index].params.crop_enabled) {
+            sync_cropped_filmstrip_thumb (current_index);
+        }
         flush_pending_sidecar ();
         rendered_surface = null;
         roi_surface = null;
@@ -2660,7 +2698,7 @@ public class DarkroomView : Box {
             }
             if (crop_drag_handle > 0) {
                 crop_drag_handle = 0;
-                if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); rebuild_module_panels (); rebuild_screen_buf_for_crop_async (); }
+                if (current_index >= 0 && current_index < items.length) { items[current_index].is_edited = true; items[current_index].save_sidecar (); sync_cropped_filmstrip_thumb (current_index); rebuild_module_panels (); rebuild_screen_buf_for_crop_async (); }
             }
         });
         canvas.add_controller (drag);
