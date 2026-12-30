@@ -691,6 +691,7 @@ public class LighttableView : Box {
             FileUtils.unlink (it.get_cached_thumb_path ());
             updated += it;
         }
+        rebuild_grid ();
         render_thumbs_async (updated);
         lbl_status.label = @"Pasted style to $(updated.length) photo(s).";
     }
