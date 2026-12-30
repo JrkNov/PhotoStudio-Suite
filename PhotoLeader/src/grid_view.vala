@@ -305,7 +305,12 @@ public class LibraryGridView : Box {
             }
         });
 
+        var gcss = new CssProvider ();
+        gcss.load_from_string ("gridview.photoleader-grid > child:focus { outline: none; }");
+        var gdisp = Gdk.Display.get_default ();
+        if (gdisp != null) Gtk.StyleContext.add_provider_for_display (gdisp, gcss, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         grid_view = new Gtk.GridView (selection_model, factory);
+        grid_view.add_css_class ("photoleader-grid");
         grid_view.min_columns = 2;
         grid_view.max_columns = 25;
         grid_view.single_click_activate = false;

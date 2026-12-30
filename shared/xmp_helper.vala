@@ -100,6 +100,7 @@ namespace PhotoStudioAuthor {
             m.open_path (file_path);
             PhotoStudioMeta.set_author_tags_on_meta (m, PhotoStudioMeta.clean_lang_prefix (artist), PhotoStudioMeta.clean_lang_prefix (copyright), only_if_empty);
             m.save_file (file_path);
+            try { File.new_for_path (file_path).set_attribute_uint64 (FileAttribute.TIME_MODIFIED, (uint64) new DateTime.now_utc ().to_unix (), FileQueryInfoFlags.NONE); } catch (Error e2) {}
         } catch (Error e) {}
     }
 }
