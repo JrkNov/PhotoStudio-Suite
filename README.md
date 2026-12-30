@@ -2,7 +2,7 @@
 
 **A fast, native Linux photography workflow suite built with Vala, GTK4, libadwaita, C/OpenMP, OpenCL, and ONNX Runtime.**
 
-*Complete end-to-end workflow from camera SD card import and culling to neural RAW denoising, scene-referred color grading, asset management, fullscreen presentation, and borderless/bordered photo printing.*
+*Complete end-to-end workflow from camera SD card import and culling to neural RAW denoising, scene-referred color grading, asset management, fullscreen presentation, and photo printing.*
 
 ---
 
