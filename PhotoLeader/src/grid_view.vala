@@ -19,6 +19,7 @@ public class LibraryGridView : Box {
 
     private MediaItem[] items = {};
     private uint load_generation = 0;
+    public bool is_scanning = false;
     public int64 pending_select_photo_id = 0;
     public int pending_select_index = -1;
     private static Mutex exiv_mutex = Mutex ();
@@ -528,6 +529,7 @@ public class LibraryGridView : Box {
         progress_bar.visible = true;
         progress_bar.fraction = 0.2;
 
+        is_scanning = true;
         new Thread<void> ("leader-scanner", () => {
             var db = PhotoDatabase.get_default ();
             MediaItem[] cached_items = recursive
@@ -542,11 +544,12 @@ public class LibraryGridView : Box {
             if (!force_disk_sync && any_in_db.length > 0) {
                 feed_items_to_ui (cached_items, current_gen, "No photos matching filter in this folder.");
                 if (recursive) {
-                    // U rekurzivniho stromu (70 000+ fotek) disk nebudime, dokud uzivatel nestiskne F5
+                    is_scanning = false;
                     return;
                 }
                 // U konkretni otevrene slozky potichu dosynchronizujeme disk na pozadi (automaticke F5 bez cekani)
                 sync_folder_to_db (folder_path, current_gen);
+                is_scanning = false;
                 if (current_gen != load_generation) return;
                 MediaItem[] fresh_items = db.query_folder (folder_path, min_rating, only_unrated);
                 bool paths_changed = (fresh_items.length != cached_items.length);
@@ -632,6 +635,7 @@ public class LibraryGridView : Box {
                 ? db.get_folder_items_recursive (folder_path, min_rating, only_unrated)
                 : db.query_folder (folder_path, min_rating, only_unrated);
 
+            is_scanning = false;
             feed_items_to_ui (fresh_items, current_gen, "No photos matching filter in this folder.");
         });
     }

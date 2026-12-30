@@ -208,7 +208,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.10.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.10.1", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -1507,7 +1507,8 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 if (!is_img) return;
 
                 if (dir_monitor_debounce_id > 0) Source.remove (dir_monitor_debounce_id);
-                dir_monitor_debounce_id = Timeout.add (1800, () => {
+                dir_monitor_debounce_id = Timeout.add (2500, () => {
+                    if (grid_view.is_scanning) return true;
                     dir_monitor_debounce_id = 0;
                     if (current_folder == folder_path && current_album_id == 0) {
                         reload_current_view ();
