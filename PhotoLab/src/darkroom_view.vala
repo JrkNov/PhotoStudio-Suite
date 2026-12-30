@@ -873,7 +873,7 @@ public class DarkroomView : Box {
             var cur = items[current_index];
             cur.sync_layers_to_params ();
             PhotoLabEngine.Params lp = cur.params;
-            if (reuse_orig && full_buf != null) lp.ai_denoise_strength = -1.0f;
+            if (reuse_orig && full_buf != null) lp.ai_denoise_strength = 2.0f;
             int eo = cur.resolve_effective_orientation ();
             string pth = cur.file_path;
             uint gn = load_gen;
@@ -888,7 +888,7 @@ public class DarkroomView : Box {
                 }
                 Idle.add (() => {
                     ai_worker_running = false;
-                    if (!any_workers_active () && retired_bufs.length > 0) retired_bufs = {};
+                    if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                     if (gn != load_gen || fb == null) {
                         if (ai_worker_pending) {
                             ai_worker_pending = false;
@@ -1016,7 +1016,7 @@ public class DarkroomView : Box {
         if (hq_buf != null) { if (busy) retired_bufs += (owned) hq_buf; else hq_buf = null; }
         if (screen_buf != null) { if (busy) retired_bufs += (owned) screen_buf; else screen_buf = null; }
         if (unbaked_screen_buf != null) { if (busy) retired_bufs += (owned) unbaked_screen_buf; else unbaked_screen_buf = null; }
-        if (!busy && retired_bufs.length > 0) retired_bufs = {};
+        if (!busy && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
     }
 
     private void load_index (int idx) {
@@ -1148,7 +1148,7 @@ public class DarkroomView : Box {
                         AtomicInt.dec_and_test (ref active_full_loads);
                         uint ai_g_snap = ai_reload_gen;
                         Idle.add (() => {
-                            if (!any_workers_active () && retired_bufs.length > 0) retired_bufs = {};
+                            if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                             if (my_gen != load_gen || ai_g_snap != ai_reload_gen) { fb = null; sc_bg = null; return false; }
                             bool busy_fl = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                             if (full_buf != null) { if (busy_fl) retired_bufs += (owned) full_buf; else full_buf = null; }
@@ -1362,7 +1362,7 @@ public class DarkroomView : Box {
                 var fb = PhotoLabEngine.ImageBuffer.load_with_params (pthz, 0, eoz, ref lpz, false);
                 AtomicInt.dec_and_test (ref active_full_loads);
                 Idle.add (() => {
-                    if (!any_workers_active () && retired_bufs.length > 0) retired_bufs = {};
+                    if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                     if (gnz == load_gen && fb != null) {
                         bool busy_od = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0);
                         if (full_buf != null) { if (busy_od) retired_bufs += (owned) full_buf; else full_buf = null; }
@@ -1821,7 +1821,7 @@ public class DarkroomView : Box {
                 bool busy = (preview_worker_busy || full_worker_busy || ai_worker_running || AtomicInt.get (ref active_fast_loads) > 0 || AtomicInt.get (ref active_full_loads) > 0 || AtomicInt.get (ref active_bake_jobs) > 0);
                 if (g_snap != load_gen || b_snap != baked_gen) {
                     if (busy) { if (bk != null) retired_bufs += (owned) bk; if (sc_new != null) retired_bufs += (owned) sc_new; }
-                    if (!busy && retired_bufs.length > 0) retired_bufs = {};
+                    if (!busy && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                     finish_smooth_busy_bar ();
                     return false;
                 }
@@ -1835,7 +1835,7 @@ public class DarkroomView : Box {
                     screen_buf = null;
                 }
                 if (zoom_level <= 1.05) proxy_buf = (screen_buf != null) ? screen_buf : ((baked_full_buf != null) ? baked_full_buf : full_buf);
-                if (!busy && retired_bufs.length > 0) retired_bufs = {};
+                if (!busy && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                 finish_smooth_busy_bar ();
                 if (zoom_level > 1.05 && !crop_overlay_active) { ++bg_render_gen; trigger_full_res_worker (); }
                 else rerender_preview ();
@@ -1907,7 +1907,7 @@ public class DarkroomView : Box {
                 }
                 Idle.add (() => {
                     preview_worker_busy = false;
-                    if (!any_workers_active () && retired_bufs.length > 0) retired_bufs = {};
+                    if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                     if (ok && ow > 0 && oh > 0 && pgen == preview_render_gen) {
                         roi_active = false; roi_x = 0; roi_y = 0; roi_surface = null;
                         update_histogram_from_bgra (clean_h ?? w_bgra, ow * oh);
@@ -2010,7 +2010,7 @@ public class DarkroomView : Box {
             AtomicInt.dec_and_test (ref active_full_loads);
             Idle.add (() => {
                 full_worker_busy = false;
-                if (!any_workers_active () && retired_bufs.length > 0) retired_bufs = {};
+                if (!any_workers_active () && retired_bufs.length > 0) { retired_bufs = {}; PhotoLabEngine.trim_heap (); }
                 if (ok_f && gen == bg_render_gen && current_index >= 0 && current_index < items.length) {
                     var fsurf = new Cairo.ImageSurface (Cairo.Format.ARGB32, fow, foh);
                     Memory.copy (fsurf.get_data (), fbgra, fow * foh * 4);

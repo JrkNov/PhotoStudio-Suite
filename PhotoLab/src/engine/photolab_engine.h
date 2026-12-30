@@ -156,6 +156,7 @@ void pl_adopt_orig_buffer(PlImageBuffer *dst, PlImageBuffer *src);
 void pl_free_image(PlImageBuffer *buf);
 void pl_set_cache_max_mpix(int mpix);
 void pl_release_gpu_cache(void);
+void pl_trim_heap(void);
 void pl_init_memory_tuning(void);
 int pl_image_width(const PlImageBuffer *buf);
 int pl_image_height(const PlImageBuffer *buf);

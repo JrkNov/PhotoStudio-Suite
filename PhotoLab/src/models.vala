@@ -148,6 +148,8 @@ namespace PhotoLabEngine {
 
     [CCode (cname = "pl_release_gpu_cache")]
     public extern static void release_gpu_cache ();
+    [CCode (cname = "pl_trim_heap")]
+    public extern static void trim_heap ();
     [CCode (cname = "pl_init_memory_tuning")]
     public extern static void init_memory_tuning ();
 
