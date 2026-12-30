@@ -1723,13 +1723,14 @@ public class DarkroomView : Box {
         var tex = new Gdk.MemoryTexture (tw, th, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes.take ((owned) copy), stride);
         it.thumb_texture = tex;
         for (int si = 0; si < items.length && si < strip_buttons.length; si++) {
-            if (items[si] == it) {
+            if (si == current_index || items[si] == it || items[si].file_path == it.file_path) {
                 var pic = strip_buttons[si].get_child () as Picture;
                 if (pic != null) {
-                    pic.paintable = tex;
+                    pic.set_paintable (tex);
                     pic.queue_draw ();
                 }
                 strip_buttons[si].queue_draw ();
+                if (filmstrip_box != null) filmstrip_box.queue_draw ();
                 break;
             }
         }
