@@ -207,7 +207,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.5.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.5.1", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -845,7 +845,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         var e_cop = new Entry () { text = cfg.copyright_text, placeholder_text = "e.g. © 2026 Jiří Novotný. All rights reserved." };
         var btn_s = new Button.with_label ("Save Settings") { halign = Align.END };
         btn_s.add_css_class ("suggested-action");
-        btn_s.clicked.connect (() => { cfg.artist_name = e_art.text.strip (); cfg.copyright_text = e_cop.text.strip (); cfg.save (); toast_overlay.add_toast (new Adw.Toast ("Default Author & Copyright saved.")); dlg.close (); });
+        btn_s.clicked.connect (() => { cfg.artist_name = e_art.text.strip (); cfg.copyright_text = e_cop.text.strip (); cfg.save (); toast_overlay.add_toast (new Adw.Toast ("Default Artist and Copyright saved.")); dlg.close (); });
         box.append (lbl); box.append (new Label ("Default Artist:") { xalign = 0.0f }); box.append (e_art); box.append (new Label ("Default Copyright:") { xalign = 0.0f }); box.append (e_cop); box.append (btn_s);
         outer.append (box); dlg.child = outer; dlg.present (this);
     }
