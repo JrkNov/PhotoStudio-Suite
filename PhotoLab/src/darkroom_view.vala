@@ -2802,7 +2802,9 @@ public class DarkroomView : Box {
         wheel.scroll.connect ((dx, dy) => {
             double d = (dy.abs () > dx.abs ()) ? -dy : dx;
             double wheel_step = step;
-            if (label != "Hue Center" && label != "Hue Width" && label != "Exposure (EV)" && label != "Highlights" && label != "Shadows" && label != "Black Point") {
+            if (label == "Rotation (deg)") {
+                wheel_step = 0.5;
+            } else if (label != "Hue Center" && label != "Hue Width" && label != "Exposure (EV)" && label != "Highlights" && label != "Shadows" && label != "Black Point") {
                 double target_step = (max - min) / 40.0;
                 double mult = double.max (1.0, Math.round (target_step / step));
                 wheel_step = mult * step;

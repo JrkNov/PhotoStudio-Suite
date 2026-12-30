@@ -145,7 +145,7 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoLabHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLab";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLab", "photolab", "6.7.1", "32-bit Linear Scene-Referred RAW & JPEG Editor with OpenCL GPU & AI Sensor Denoise."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLab", "photolab", "6.7.2", "32-bit Linear Scene-Referred RAW & JPEG Editor with OpenCL GPU & AI Sensor Denoise."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -301,6 +301,7 @@ public class PhotoLabApp : Adw.Application {
     }
 
     public static int main (string[] args) {
+        Intl.setlocale (LocaleCategory.NUMERIC, "C");
         PhotoLabEngine.init_memory_tuning ();
         var app = new PhotoLabApp ();
         return app.run (args);
