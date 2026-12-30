@@ -74,6 +74,7 @@ public class LibraryListView : Box {
                 if (scol == tracked_cols[2]) table_sort_changed (asc ? 0 : 1);
                 else if (scol == tracked_cols[0] && asc) table_sort_changed (2);
                 else if (scol == tracked_cols[9] && !asc) table_sort_changed (3);
+                else if (scol == tracked_cols[12] && asc) table_sort_changed (4);
             });
         }
         sync_sort_from_config ();
