@@ -183,6 +183,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         var meta_section = new Menu ();
         meta_section.append ("Write XMP Sidecars for RAW", "win.write_raw_xmp");
         meta_section.append ("Import Embedded Tags When Scanning", "win.import_embedded_tags");
+        meta_section.append ("Author & Copyright Settings...", "win.author_settings");
         menu.append_section ("Metadata", meta_section);
 
         var backup_section = new Menu ();
@@ -206,7 +207,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.4.2", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.5.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -832,6 +833,23 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         ((Gtk.Widget) this).add_controller (win_keys);
     }
 
+    private void show_author_settings_dialog () {
+        var cfg = AppConfig.get_default ();
+        var dlg = new Adw.Dialog () { title = "Default Author & Copyright", content_width = 420 };
+        var outer = new Box (Orientation.VERTICAL, 0);
+        outer.append (new Adw.HeaderBar ());
+        var box = new Box (Orientation.VERTICAL, 10) { margin_top = 16, margin_bottom = 16, margin_start = 16, margin_end = 16 };
+        var lbl = new Label ("Used by Import Wizard (optional) and 'Fill Mine' in the Metadata Inspector.") { wrap = true, xalign = 0.0f };
+        lbl.add_css_class ("dim-label");
+        var e_art = new Entry () { text = cfg.artist_name, placeholder_text = "Artist / Photographer name..." };
+        var e_cop = new Entry () { text = cfg.copyright_text, placeholder_text = "e.g. © 2026 Jiří Novotný. All rights reserved." };
+        var btn_s = new Button.with_label ("Save Settings") { halign = Align.END };
+        btn_s.add_css_class ("suggested-action");
+        btn_s.clicked.connect (() => { cfg.artist_name = e_art.text.strip (); cfg.copyright_text = e_cop.text.strip (); cfg.save (); toast_overlay.add_toast (new Adw.Toast ("Default Author & Copyright saved.")); dlg.close (); });
+        box.append (lbl); box.append (new Label ("Default Artist:") { xalign = 0.0f }); box.append (e_art); box.append (new Label ("Default Copyright:") { xalign = 0.0f }); box.append (e_cop); box.append (btn_s);
+        outer.append (box); dlg.child = outer; dlg.present (this);
+    }
+
     private void toggle_fullscreen_mode () {
         if (this.fullscreened) { this.unfullscreen (); header_bar.visible = true; }
         else { this.fullscreen (); header_bar.visible = false; }
@@ -1307,6 +1325,10 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         var sort_act = new SimpleAction ("run_photosort", null);
         sort_act.activate.connect (() => launch_photosort ());
         this.add_action (sort_act);
+
+        var auth_act = new SimpleAction ("author_settings", null);
+        auth_act.activate.connect (() => show_author_settings_dialog ());
+        this.add_action (auth_act);
 
         var help_act = new SimpleAction ("show_help", null);
         help_act.activate.connect (() => new HelpDialog (this).present ());
