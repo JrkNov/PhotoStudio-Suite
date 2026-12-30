@@ -253,6 +253,7 @@ public class PhotoDatabase : Object {
             m.tag_count = stmt.column_int (15);
             results += m;
         }
+        if (AppConfig.get_default ().sort_mode == 4) sort_items_by_leaf_tags (ref results);
         return results;
     }
 
@@ -324,6 +325,7 @@ public class PhotoDatabase : Object {
             m.tag_count = stmt.column_int (15);
             results += m;
         }
+        if (AppConfig.get_default ().sort_mode == 4) sort_items_by_leaf_tags (ref results);
         return results;
     }
 
@@ -452,6 +454,7 @@ public class PhotoDatabase : Object {
             m.tag_count = stmt.column_int (15);
             results += m;
         }
+        if (AppConfig.get_default ().sort_mode == 4) sort_items_by_leaf_tags (ref results);
         return results;
     }
 
@@ -673,6 +676,7 @@ public class PhotoDatabase : Object {
             m.tag_count = stmt.column_int (15);
             results += m;
         }
+        if (AppConfig.get_default ().sort_mode == 4) sort_items_by_leaf_tags (ref results);
         return results;
     }
 
@@ -1022,6 +1026,38 @@ public class PhotoDatabase : Object {
         return ids;
     }
 
+    public void sort_items_by_leaf_tags (ref MediaItem[] items) {
+        if (items.length <= 1) return;
+        var map = new HashTable<int64?, string> (int64_hash, int64_equal);
+        foreach (var m in items) {
+            if (m.tag_count > 0) {
+                string tip;
+                string s = get_photo_leaf_tags_summary (m.id, out tip);
+                int64? k = m.id;
+                map.insert (k, (s == "—") ? "" : s.down ());
+            }
+        }
+        var ga = new GenericArray<MediaItem> ();
+        foreach (var m in items) ga.add (m);
+        ga.sort_with_data ((a, b) => {
+            int64? ka = a.id; int64? kb = b.id;
+            string ta = map.lookup (ka) ?? "";
+            string tb = map.lookup (kb) ?? "";
+            if ((ta == "") != (tb == "")) return (ta == "") ? 1 : -1;
+            int c = strcmp (ta, tb);
+            if (c != 0) return c;
+            if (a.capture_date != b.capture_date) {
+                if (a.capture_date == "") return 1;
+                if (b.capture_date == "") return -1;
+                return strcmp (a.capture_date, b.capture_date);
+            }
+            return strcmp (a.base_name.down (), b.base_name.down ());
+        });
+        MediaItem[] out_arr = new MediaItem[ga.length];
+        for (int i = 0; i < ga.length; i++) out_arr[i] = ga[i];
+        items = out_arr;
+    }
+
     public string get_photo_leaf_tags_summary (int64 photo_id, out string full_tooltip) {
         full_tooltip = "";
         int64[] assigned = get_photo_tag_ids (photo_id);
@@ -1167,6 +1203,7 @@ public class PhotoDatabase : Object {
             m.tag_count = stmt.column_int (15);
             results += m;
         }
+        if (AppConfig.get_default ().sort_mode == 4) sort_items_by_leaf_tags (ref results);
         return results;
     }
 

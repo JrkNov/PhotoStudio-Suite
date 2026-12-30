@@ -496,10 +496,11 @@ public class LibrarySidebarView : Box {
             "Capture Date (Oldest First)",
             "Capture Date (Newest First)",
             "Filename (A–Z)",
-            "Rating (Highest First)"
+            "Rating (Highest First)",
+            "Tags (A–Z)"
         };
         drop_sort = new DropDown.from_strings (sort_modes);
-        int saved_sort = AppConfig.get_default ().sort_mode.clamp (0, 3);
+        int saved_sort = AppConfig.get_default ().sort_mode.clamp (0, 4);
         drop_sort.set_selected ((uint) saved_sort);
         drop_sort.notify["selected"].connect (() => {
             var c = AppConfig.get_default ();
