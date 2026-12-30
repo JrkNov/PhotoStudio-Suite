@@ -589,6 +589,7 @@ public class ImportDialog : Adw.Window {
         box.append (chk_eject_after);
         box.append (chk_skip_dups);
         box.append (chk_lower_ext);
+        box.append (chk_fill_author);
         box.append (lbl_preview);
         box.append (lbl_status);
         box.append (progress_bar);
