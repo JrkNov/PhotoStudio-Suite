@@ -24,6 +24,7 @@ public class TagAndMetaPanel : Box {
     public signal void metadata_modified ();
     public signal void tags_structure_changed ();
     public signal void batch_progress (int done, int total, string label);
+    public signal void author_save_requested (string artist, string copyright);
 
     private static string strip_accents_lower (string input) {
         string norm = input.normalize (-1, NormalizeMode.NFD);
@@ -244,6 +245,27 @@ public class TagAndMetaPanel : Box {
         this.append (gps_row);
         this.append (new Separator (Orientation.HORIZONTAL));
 
+        var lbl_au = new Label ("<b>Author &amp; Copyright</b>") { use_markup = true, xalign = 0.0f };
+        entry_artist = new Entry () { placeholder_text = "Artist / Photographer..." };
+        entry_copyright = new Entry () { placeholder_text = "Copyright notice..." };
+        var au_row = new Box (Orientation.HORIZONTAL, 6);
+        var btn_fm = new Button.with_label ("Fill Mine") { tooltip_text = "Fill from Author & Copyright Settings" };
+        btn_fm.clicked.connect (() => {
+            var c = AppConfig.get_default ();
+            if (c.artist_name.strip () != "") entry_artist.text = c.artist_name.strip ();
+            if (c.copyright_text.strip () != "") entry_copyright.text = c.copyright_text.strip ();
+        });
+        var btn_sa = new Button.with_label ("Save Author") { hexpand = true };
+        btn_sa.add_css_class ("suggested-action");
+        btn_sa.clicked.connect (() => author_save_requested (entry_artist.text.strip (), entry_copyright.text.strip ()));
+        au_row.append (btn_fm);
+        au_row.append (btn_sa);
+        this.append (lbl_au);
+        this.append (entry_artist);
+        this.append (entry_copyright);
+        this.append (au_row);
+        this.append (new Separator (Orientation.HORIZONTAL));
+
         var lbl_tree = new Label ("<b>Hierarchical Tags Tree</b>");
         lbl_tree.use_markup = true;
         lbl_tree.halign = Align.START;
@@ -256,6 +278,21 @@ public class TagAndMetaPanel : Box {
 
     public void set_selection (MediaItem[] items) {
         this.current_selection = items;
+        if (items.length == 0) {
+            entry_artist.text = ""; entry_copyright.text = "";
+        } else if (items.length == 1) {
+            string av = "", cv = "";
+            string?[] cands = { items[0].jpeg_path, Path.build_filename (items[0].folder_path, items[0].base_name + ".xmp"), items[0].raw_path };
+            foreach (string? cp in cands) {
+                if (cp == null || cp == "" || !FileUtils.test (cp, FileTest.EXISTS)) continue;
+                try {
+                    var gm = new GExiv2.Metadata (); gm.open_path (cp);
+                    if (av == "") av = PhotoStudioMeta.clean_lang_prefix (gm.try_get_tag_string ("Exif.Image.Artist") ?? gm.try_get_tag_string ("Xmp.dc.creator"));
+                    if (cv == "") cv = PhotoStudioMeta.clean_lang_prefix (gm.try_get_tag_string ("Exif.Image.Copyright") ?? gm.try_get_tag_string ("Xmp.dc.rights"));
+                } catch (Error e) {}
+            }
+            entry_artist.text = av; entry_copyright.text = cv;
+        }
         MediaItem? gps_donor = null;
         foreach (var it in items) {
             if (it.has_gps) { gps_donor = it; break; }

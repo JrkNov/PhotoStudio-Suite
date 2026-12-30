@@ -207,7 +207,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.5.2", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.5.3", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -559,6 +559,23 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             reload_current_view ();
         });
 
+        tag_meta_panel.author_save_requested.connect ((artist, copyright) => {
+            var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
+            if (sel.length == 0) return;
+            ignore_fs_until_us = get_monotonic_time () + 2000000;
+            foreach (var item in sel) {
+                if (item.jpeg_path != null && FileUtils.test (item.jpeg_path, FileTest.EXISTS)) PhotoStudioAuthor.write_to_file (item.jpeg_path, artist, copyright, false);
+                string sxmp = Path.build_filename (item.folder_path, item.base_name + ".xmp");
+                if (item.raw_path != null && !FileUtils.test (sxmp, FileTest.EXISTS)) {
+                    try { FileUtils.set_contents (sxmp, "<?xpacket begin=\"\xef\xbb\xbf\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://w3.org\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://adobe.com\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n"); } catch (Error e) {}
+                    PhotoStudioMeta.populate_xmp_from_sources (sxmp, item.raw_path, item.jpeg_path, item.rating);
+                }
+                if (FileUtils.test (sxmp, FileTest.EXISTS)) PhotoStudioAuthor.write_to_file (sxmp, artist, copyright, false);
+                if (item.raw_path != null && FileUtils.test (item.raw_path + ".xmp", FileTest.EXISTS)) PhotoStudioAuthor.write_to_file (item.raw_path + ".xmp", artist, copyright, false);
+            }
+            update_inspector_info (sel);
+            toast_overlay.add_toast (new Adw.Toast (@"Artist and Copyright saved to $(sel.length) item(s)."));
+        });
         tag_meta_panel.tags_structure_changed.connect (() => sync_tag_scope_counts ());
         tag_meta_panel.batch_progress.connect ((done, total, msg) => { ignore_fs_until_us = get_monotonic_time () + 1500000; grid_view.set_external_progress (done, total, msg); });
         tag_meta_panel.metadata_modified.connect (() => {
