@@ -345,6 +345,10 @@ public class DetailViewPage : Box {
                     drawing_area.queue_draw ();
                 }
                 return true;
+            } else if (!btn_zoom_mode.active && zoom_level <= 1.0 && (keyval == Gdk.Key.Left || keyval == Gdk.Key.Right)) {
+                if (keyval == Gdk.Key.Right && current_index + 1 < items.length) load_index (current_index + 1);
+                else if (keyval == Gdk.Key.Left && current_index > 0) load_index (current_index - 1);
+                return true;
             } else if (keyval == Gdk.Key.Left || keyval == Gdk.Key.Right || keyval == Gdk.Key.Up || keyval == Gdk.Key.Down) {
                 double step = 35.0 * zoom_level;
                 if (keyval == Gdk.Key.Left) pan_x += step;

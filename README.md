@@ -1,4 +1,4 @@
-# PhotoStudio Suite (v3.9.135)
+# PhotoStudio Suite (v6.1.0)
 
 **A fast, native Linux photography workflow suite built with Vala, GTK4, libadwaita, C/OpenMP, OpenCL, and ONNX Runtime.**
 
@@ -59,6 +59,12 @@
 
 ---
 
+## Versioning Policy (`MAJOR.MINOR.PATCH`)
+
+- **MAJOR (`6`)**: Represents the **6 integrated applications** in PhotoStudio Suite. Incremented only when a new standalone application is added to the suite.
+- **MINOR**: Incremented when user-facing features, UI controls, or workflow enhancements are added (resets `PATCH` to `0`).
+- **PATCH**: Incremented for internal bug fixes, thread-safety hardening, and performance optimizations without UI changes.
+
 ## Build & Debian Package Installation
 
 ### Dependencies (Debian 12 / Ubuntu 24.04+)
@@ -68,8 +74,8 @@ sudo apt install build-essential meson ninja-build valac pkg-config libgtk-4-dev
 
 ### Build .deb Package & Install
 ```bash
-./build-suite.sh 3.9.135
-sudo dpkg -i photostudio-suite_3.9.135_amd64.deb
+./build-suite.sh 6.1.0
+sudo dpkg -i photostudio-suite_6.1.0_amd64.deb
 ```
 
 ---

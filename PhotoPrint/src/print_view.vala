@@ -348,9 +348,10 @@ public class PrintViewPage : Box {
         cr.restore ();
     }
     private void execute_print () {
-        if (queue_items.length == 0) return;
+        if (queue_items.length == 0 || active_print_op != null) return;
 
         var op = new PrintOperation ();
+        op.set_allow_async (true);
         op.job_name = "PhotoPrint - Photo Print Job";
         op.use_full_page = (job.layout_style == "Fill");
         op.n_pages = queue_items.length;
@@ -369,10 +370,10 @@ public class PrintViewPage : Box {
 
         op.begin_print.connect ((context) => {
             btn_print.sensitive = false;
+            btn_exclude.sensitive = false;
             print_progress.visible = true;
             print_progress.fraction = 0.0;
             print_progress.text = @"Preparing print job (0 / $(queue_items.length))...";
-            while (GLib.MainContext.default ().iteration (false)) {}
         });
 
         op.done.connect ((res) => {
@@ -395,7 +396,6 @@ public class PrintViewPage : Box {
             double frac = (double) (page_nr + 1) / (double) queue_items.length;
             print_progress.fraction = frac;
             print_progress.text = @"Sending page $(page_nr + 1) / $(queue_items.length): $(item.file_name)";
-            while (GLib.MainContext.default ().iteration (false)) {}
             var cr = context.get_cairo_context ();
 
             double p_w = context.get_width ();
@@ -451,6 +451,7 @@ public class PrintViewPage : Box {
 
         try {
             var parent = this.get_root () as Gtk.Window;
+            active_print_op = op;
             op.run (PrintOperationAction.PRINT_DIALOG, parent);
         } catch (Error e) {
             active_print_op = null;

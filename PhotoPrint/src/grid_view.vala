@@ -52,6 +52,7 @@ public class GridViewPage : Box {
     private GenericArray<PhotoItem> items = new GenericArray<PhotoItem> ();
     private int selected_index = -1;
     private uint load_generation = 0;
+    private Mutex exiv_mutex = Mutex ();
     private string cache_base_dir;
 
     public signal void open_detail_requested (GenericArray<PhotoItem> all_items, int index);
@@ -362,6 +363,7 @@ public class GridViewPage : Box {
     }
 
     private void extract_metadata_bg (string file_path, LoadedThumbData data) {
+        exiv_mutex.lock ();
         int w = 0, h = 0;
         Gdk.Pixbuf.get_file_info (file_path, out w, out h);
         data.width = w;
@@ -402,6 +404,8 @@ public class GridViewPage : Box {
             }
         } catch (Error e) {
             // PNG nebo obrázek bez EXIFu
+        } finally {
+            exiv_mutex.unlock ();
         }
     }
 

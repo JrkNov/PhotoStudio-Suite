@@ -54,7 +54,7 @@ public class PhotoPrintWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoPrintHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoPrint";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoPrint", "photoprint", "3.9.135", "1:1 Borderless Photo Print & Sheet Layout Studio with EXIF/Date Overlays."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoPrint", "photoprint", "6.1.0", "1:1 Borderless Photo Print & Sheet Layout Studio with EXIF/Date Overlays."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
