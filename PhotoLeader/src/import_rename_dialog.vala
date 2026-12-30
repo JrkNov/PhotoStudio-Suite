@@ -944,7 +944,7 @@ public class ImportDialog : Adw.Window {
                 if (any_copied) { if (fill_author) { var acfg = AppConfig.get_default ();
                         string a_n = acfg.artist_name.strip (), c_t = acfg.copyright_text.strip ();
                         if (a_n != "" || c_t != "") {
-                            foreach (string ext in new string[] { "jpg", "JPG", "jpeg", "JPEG", "xmp", "XMP" }) {
+                            foreach (string ext in new string[] { "jpg", "JPG", "jpeg", "JPEG", "xmp", "XMP", "cr3.xmp", "CR3.xmp", "nef.xmp", "arw.xmp", "dng.xmp" }) {
                                 PhotoStudioAuthor.write_to_file (Path.build_filename (target_dir, resolved_base + "." + ext), a_n, c_t, true);
                             }
                         } } imported++; seq_counter++; }
