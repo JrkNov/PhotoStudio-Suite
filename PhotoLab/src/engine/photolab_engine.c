@@ -350,6 +350,32 @@ PlImageBuffer* pl_load_image_oriented(const char *path, int max_long_edge, int e
 
 static void apply_lensfun(float *rgba, int w, int h, const PlImageBuffer *meta_src, const PlParams *p);
 
+static inline float pl_calc_exact_auto_zoom(float cos_a, float sin_a, float pv, float ph, int w, int h) {
+    float asp = (h > 0) ? ((float)w / (float)h) : 1.5f;
+    float inv_asp = (w > 0) ? ((float)h / (float)w) : (1.0f / 1.5f);
+    float abs_s = fabsf(sin_a), abs_c = fabsf(cos_a);
+    float z = fmaxf(1.0f, fmaxf(abs_c + abs_s / asp, abs_c + abs_s * asp));
+    float lim_x = 0.5f - (w > 8 ? 2.5f / (float)w : 0.0f);
+    float lim_y = 0.5f - (h > 8 ? 2.5f / (float)h : 0.0f);
+    float corners[4][2] = { {-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f} };
+    for (int iter = 0; iter < 3; iter++) {
+        float req = 1.0f;
+        for (int c = 0; c < 4; c++) {
+            float dx = corners[c][0] / z;
+            float dy = corners[c][1] / z;
+            float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx);
+            dx /= denom; dy /= denom;
+            float ox = fabsf(dx * cos_a - dy * sin_a * inv_asp);
+            float oy = fabsf(dx * sin_a * asp + dy * cos_a);
+            if (ox > lim_x) req = fmaxf(req, ox / lim_x);
+            if (oy > lim_y) req = fmaxf(req, oy / lim_y);
+        }
+        if (req <= 1.0001f) break;
+        z *= req;
+    }
+    return z;
+}
+
 PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params) {
     if (!src || !src->rgba || !params) return NULL;
     int w = src->width, h = src->height;
@@ -399,8 +425,8 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
         for (int y = 0; y < ch; y++) memcpy(dst->rgba + (size_t)y * cw * 4, src_work + ((size_t)(cy0 + y) * w + cx0) * 4, (size_t)cw * 4 * sizeof(float));
     } else {
         float rad = params->rotate_deg * (float)M_PI / 180.0f, cos_a = cosf(rad), sin_a = sinf(rad);
-        float pv = params->persp_v * 0.35f, ph = params->persp_h * 0.35f, asp = (float)w / (float)h;
-        float auto_zoom = fmaxf(1.0f, fmaxf(fabsf(cos_a) + fabsf(sin_a) / asp, fabsf(cos_a) + fabsf(sin_a) * asp) * (1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f));
+        float pv = params->persp_v * 0.35f, ph = params->persp_h * 0.35f;
+        float auto_zoom = pl_calc_exact_auto_zoom(cos_a, sin_a, pv, ph, w, h);
         #pragma omp parallel for collapse(2) schedule(static)
         for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
             float nx = ((float)(cx0 + x) + 0.5f) / (float)w, ny = ((float)(cy0 + y) + 0.5f) / (float)h;
@@ -408,7 +434,7 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
             float denom = fmaxf(0.25f, 1.0f + pv * dy + ph * dx); dx /= denom; dy /= denom;
             float rx = 0.5f + (dx * cos_a - dy * sin_a * ((float)h / (float)w)), ry = 0.5f + (dx * sin_a * ((float)w / (float)h) + dy * cos_a);
             float *dp = dst->rgba + ((size_t)y * cw + x) * 4;
-            if (rx < 0.0f || rx >= 1.0f || ry < 0.0f || ry >= 1.0f) { dp[0] = dp[1] = dp[2] = 0.0f; dp[3] = 1.0f; }
+            if (rx < -0.005f || rx > 1.005f || ry < -0.005f || ry > 1.005f) { dp[0] = dp[1] = dp[2] = 0.0f; dp[3] = 1.0f; }
             else {
                 float fx = rx * (float)(w - 1), fy = ry * (float)(h - 1);
                 int x0 = clampi((int)floorf(fx), 0, w - 1), y0 = clampi((int)floorf(fy), 0, h - 1);
@@ -665,7 +691,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v6.7.2 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v6.7.3 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1878,14 +1904,7 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
 
     bool active_geom = (params->geom_enabled && (fabsf(params->rotate_deg) > 0.01f || fabsf(params->persp_v) > 0.001f || fabsf(params->persp_h) > 0.001f));
     /* Automaticky zoom pri natoceni/perspektive, aby v rozich nevznikaly cerne trojuhelniky */
-    float auto_zoom = 1.0f;
-    if (active_geom) {
-        float abs_s = fabsf(sin_a), abs_c = fabsf(cos_a);
-        float asp = (float)w / (float)h;
-        float rot_zoom = fmaxf(abs_c + abs_s / asp, abs_c + abs_s * asp);
-        float persp_zoom = 1.0f + (fabsf(pv) + fabsf(ph)) * 0.45f;
-        auto_zoom = fmaxf(1.0f, rot_zoom * persp_zoom);
-    }
+    float auto_zoom = active_geom ? pl_calc_exact_auto_zoom(cos_a, sin_a, pv, ph, w, h) : 1.0f;
 
     if (!active_geom) {
         #pragma omp parallel for collapse(2)
@@ -1921,12 +1940,12 @@ static bool process_to_bgra_ex(const PlImageBuffer *src, const PlParams *params,
             float ry = 0.5f + (dx * sin_a * ((float)w / (float)h) + dy * cos_a);
 
             uint8_t *dst = out_bgra + ((size_t)y * dw + x) * 4;
-            if (rx < 0.0f || rx >= 1.0f || ry < 0.0f || ry >= 1.0f) {
+            if (rx < -0.005f || rx > 1.005f || ry < -0.005f || ry > 1.005f) {
                 *(dst + 0) = 18; *(dst + 1) = 18; *(dst + 2) = 18; *(dst + 3) = 255;
             } else {
                 /* Subpixelova bilinearni interpolace bez zubatych hran */
-                float fx = rx * (w - 1);
-                float fy = ry * (h - 1);
+                float fx = clampf(rx, 0.0f, 1.0f) * (w - 1);
+                float fy = clampf(ry, 0.0f, 1.0f) * (h - 1);
                 int x0 = (int)fx, y0 = (int)fy;
                 int x1 = (x0 + 1 < w) ? x0 + 1 : x0;
                 int y1 = (y0 + 1 < h) ? y0 + 1 : y0;
