@@ -449,6 +449,16 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
     }
     free(src_lens_tmp);
     if (src->rgba_orig) {
+        float *orig_work = src->rgba_orig;
+        float *orig_lens_tmp = NULL;
+        if (dst->lens_baked) {
+            orig_lens_tmp = (float*)malloc(src_bytes);
+            if (orig_lens_tmp) {
+                memcpy(orig_lens_tmp, src->rgba_orig, src_bytes);
+                apply_lensfun(orig_lens_tmp, w, h, src, params);
+                orig_work = orig_lens_tmp;
+            }
+        }
         #pragma omp parallel for collapse(2)
         for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
             float u = ((float)x + 0.5f) / (float)cw, v = ((float)y + 0.5f) / (float)ch, sx, sy;
@@ -459,12 +469,13 @@ PlImageBuffer *pl_bake_geometry(const PlImageBuffer *src, const PlParams *params
             else {
                 int x0 = (int)fx, y0 = (int)fy, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
                 float wx = fx - (float)x0, wy = fy - (float)y0;
-                const float *p00 = src->rgba_orig + ((size_t)y0 * w + x0) * 4, *p10 = src->rgba_orig + ((size_t)y0 * w + x1) * 4;
-                const float *p01 = src->rgba_orig + ((size_t)y1 * w + x0) * 4, *p11 = src->rgba_orig + ((size_t)y1 * w + x1) * 4;
+                const float *p00 = orig_work + ((size_t)y0 * w + x0) * 4, *p10 = orig_work + ((size_t)y0 * w + x1) * 4;
+                const float *p01 = orig_work + ((size_t)y1 * w + x0) * 4, *p11 = orig_work + ((size_t)y1 * w + x1) * 4;
                 for (int c = 0; c < 3; c++) dp[c] = (p00[c]*(1.0f-wx) + p10[c]*wx)*(1.0f-wy) + (p01[c]*(1.0f-wx) + p11[c]*wx)*wy;
                 dp[3] = 1.0f;
             }
         }
+        free(orig_lens_tmp);
     } else {
         memcpy(dst->rgba_orig, dst->rgba, bytes);
     }
@@ -569,10 +580,6 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
             libraw_close(raw);
             return NULL;
         }
-        if (params && !is_export && params->ai_denoise_mode == 2) {
-            raw->params.half_size = 0;
-            raw->params.user_qual = 2;
-        }
         if (params && (params->ai_denoise_strength > 0.001f || params->ai_denoise_strength < -0.5f) &&
             ((is_export && params->ai_denoise_mode >= 1) || (!is_export && params->ai_denoise_mode == 2))) {
             char onnx_p[1024];
@@ -643,7 +650,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
         if (res_buf && !is_export && params && params->ai_denoise_mode == 2 && params->ai_denoise_detail >= -0.5f) {
             /* rgba_orig se nacte jen pokud jeste neexistuje (pri zmene Detail se preda z predchoziho bufferu) */
             if (params->ai_denoise_strength >= -0.5f && params->ai_denoise_strength <= 1.5f) {
-                PlParams p0 = *params; p0.ai_denoise_mode = 2; p0.ai_denoise_strength = -2.0f;
+                PlParams p0 = *params; p0.ai_denoise_mode = 0;
                 PlImageBuffer *ob = pl_load_image_internal(path, max_long_edge, &p0, false);
                 if (ob && ob->width == res_buf->width && ob->height == res_buf->height) { res_buf->rgba_orig = ob->rgba; ob->rgba = NULL; }
                 if (ob) { pl_free_image(ob); free(ob); }
@@ -695,7 +702,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v6.8.4 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v6.8.5 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
