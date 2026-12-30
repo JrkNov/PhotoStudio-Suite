@@ -643,7 +643,7 @@ static PlImageBuffer* pl_load_image_internal(const char *path, int max_long_edge
         if (res_buf && !is_export && params && params->ai_denoise_mode == 2 && params->ai_denoise_detail >= -0.5f) {
             /* rgba_orig se nacte jen pokud jeste neexistuje (pri zmene Detail se preda z predchoziho bufferu) */
             if (params->ai_denoise_strength >= -0.5f) {
-                PlParams p0 = *params; p0.ai_denoise_mode = 2; p0.ai_denoise_strength = 0.0f;
+                PlParams p0 = *params; p0.ai_denoise_mode = 2; p0.ai_denoise_strength = -2.0f;
                 PlImageBuffer *ob = pl_load_image_internal(path, max_long_edge, &p0, false);
                 if (ob && ob->width == res_buf->width && ob->height == res_buf->height) { res_buf->rgba_orig = ob->rgba; ob->rgba = NULL; }
                 if (ob) { pl_free_image(ob); free(ob); }
@@ -695,7 +695,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v6.8.1 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v6.8.2 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
