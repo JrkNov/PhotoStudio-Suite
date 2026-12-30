@@ -145,7 +145,7 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
         btn_help.clicked.connect (() => { var hd = new PhotoLabHelpDialog (this); hd.present (); });
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLab";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLab", "photolab", "6.7.6", "32-bit Linear Scene-Referred RAW & JPEG Editor with OpenCL GPU & AI Sensor Denoise."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLab", "photolab", "6.8.0", "32-bit Linear Scene-Referred RAW & JPEG Editor with OpenCL GPU & AI Sensor Denoise."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -210,6 +210,10 @@ public class PhotoLabWindow : Adw.ApplicationWindow {
                 return darkroom.handle_key_event (keyval, state);
             }
             if (view_stack.visible_child_name == "lighttable") {
+                if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 && (keyval == Gdk.Key.a || keyval == Gdk.Key.A)) {
+                    lighttable.select_all_items ();
+                    return true;
+                }
                 return lighttable.handle_key_event (keyval);
             }
             return false;

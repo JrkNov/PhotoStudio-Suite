@@ -171,6 +171,7 @@ public class LighttableView : Box {
     }
 
     public LabItem[] get_all_items () { return items; }
+    public void select_all_items () { grid.select_all (); grid.grab_focus (); }
 
     public void load_folder (string dir_path, string? auto_open_file = null) {
         current_folder = dir_path;
