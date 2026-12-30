@@ -20,10 +20,30 @@ namespace PhotoStudioMeta {
         }
         if (copyright != "" && (!only_if_empty || cur_c == "")) {
             m.try_set_tag_string ("Exif.Image.Copyright", copyright);
-            m.try_set_tag_string ("Xmp.dc.rights", "lang=\"x-default\" " + copyright);
+            m.try_set_tag_string ("Xmp.dc.rights", copyright);
             m.try_set_tag_string ("Iptc.Envelope.CharacterSet", "\x1b%G");
             m.try_set_tag_string ("Iptc.Application2.Copyright", copyright);
         }
+    }
+
+    public static void fix_xmp_lang_alt (string file_path, string artist, string copyright) {
+        if (file_path == "" || !FileUtils.test (file_path, FileTest.EXISTS)) return;
+        string[] cmds = {};
+        if (artist != "") {
+            string ea = artist.replace ("\"", "\\\"");
+            cmds += "-M"; cmds += "del Xmp.dc.creator";
+            cmds += "-M"; cmds += @"set Xmp.dc.creator XmpSeq \"$ea\"";
+        }
+        if (copyright != "") {
+            string ec = copyright.replace ("\"", "\\\"");
+            cmds += "-M"; cmds += "del Xmp.dc.rights";
+            cmds += "-M"; cmds += @"set Xmp.dc.rights LangAlt lang=\"x-default\" \"$ec\"";
+        }
+        if (cmds.length == 0) return;
+        string[] argv = { "exiv2" };
+        foreach (string c in cmds) argv += c;
+        argv += file_path;
+        try { Process.spawn_sync (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null, null, null); } catch (Error e) {}
     }
 
     public static void populate_xmp_from_sources (string xmp_path, string? raw_path, string? jpg_path, int rating) {
@@ -71,6 +91,9 @@ namespace PhotoStudioMeta {
             xm.try_set_tag_string ("Xmp.xmp.Rating", rating.to_string ());
             if (rating >= 0) xm.try_set_tag_string ("Exif.Image.Rating", rating.to_string ());
             xm.save_file (xmp_path);
+            string fa = clean_lang_prefix (xm.try_get_tag_string ("Exif.Image.Artist") ?? xm.try_get_tag_string ("Xmp.dc.creator"));
+            string fc = clean_lang_prefix (xm.try_get_tag_string ("Exif.Image.Copyright") ?? xm.try_get_tag_string ("Xmp.dc.rights"));
+            fix_xmp_lang_alt (xmp_path, fa, fc);
         } catch (Error e) {}
     }
 
@@ -88,6 +111,7 @@ namespace PhotoStudioMeta {
                 dm.try_set_tag_multiple ("Iptc.Application2.Keywords", ikw);
             }
             dm.save_file (dst_path);
+            fix_xmp_lang_alt (dst_path, a_v, c_v);
         } catch (Error e) {}
     }
 }
@@ -100,6 +124,7 @@ namespace PhotoStudioAuthor {
             m.open_path (file_path);
             PhotoStudioMeta.set_author_tags_on_meta (m, PhotoStudioMeta.clean_lang_prefix (artist), PhotoStudioMeta.clean_lang_prefix (copyright), only_if_empty);
             m.save_file (file_path);
+            PhotoStudioMeta.fix_xmp_lang_alt (file_path, PhotoStudioMeta.clean_lang_prefix (artist), PhotoStudioMeta.clean_lang_prefix (copyright));
             try { File.new_for_path (file_path).set_attribute_uint64 (FileAttribute.TIME_MODIFIED, (uint64) new DateTime.now_utc ().to_unix (), FileQueryInfoFlags.NONE); } catch (Error e2) {}
         } catch (Error e) {}
     }
