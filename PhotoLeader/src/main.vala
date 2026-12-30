@@ -208,7 +208,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.10.2", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.10.3", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -1087,6 +1087,9 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
                 if (move_single_file (m.jpeg_path, dst)) {
                     new_jpg = dst;
                     if (FileUtils.test (m.jpeg_path + ".photolab.json", FileTest.EXISTS)) move_single_file (m.jpeg_path + ".photolab.json", dst + ".photolab.json");
+                    if (FileUtils.test (m.jpeg_path + ".xmp", FileTest.EXISTS)) move_single_file (m.jpeg_path + ".xmp", dst + ".xmp");
+                    string jx = Path.build_filename (m.folder_path, stem + ".xmp");
+                    if (FileUtils.test (jx, FileTest.EXISTS)) move_single_file (jx, Path.build_filename (m.folder_path, new_stem + ".xmp"));
                 }
             }
             if (m.raw_path != null && FileUtils.test (m.raw_path, FileTest.EXISTS)) {
