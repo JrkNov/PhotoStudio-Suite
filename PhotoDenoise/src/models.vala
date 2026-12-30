@@ -78,6 +78,7 @@ namespace PhotoDenoise {
                 try {
                     string empty_xmp = "<?xpacket begin=\"\xef\xbb\xbf\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\n   <xmp:Rating>" + r_xmp.to_string () + "</xmp:Rating>\n  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n";
                     FileUtils.set_contents (std_xmp, empty_xmp);
+                    PhotoStudioMeta.populate_xmp_from_sources (std_xmp, path, pair_jpg, r_xmp);
                     xmp_targets.add (std_xmp);
                 } catch (Error e) {}
             }

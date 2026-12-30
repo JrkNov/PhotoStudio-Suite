@@ -315,6 +315,7 @@ namespace PhotoDenoise {
                 }
 
                 dst_meta.save_file (dst_dng);
+                PhotoStudioMeta.copy_authorship_and_iptc (src_raw, dst_dng);
             } catch (Error e) {
                 warning ("Metadata copy warning for %s: %s", dst_dng, e.message);
             }

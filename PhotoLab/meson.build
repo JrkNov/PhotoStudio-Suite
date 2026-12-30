@@ -34,6 +34,7 @@ executable(
     'photolab',
     'src/main.vala',
   'src/about_dialog.vala',
+  'src/xmp_helper.vala',
     'src/models.vala',
     'src/lighttable_view.vala',
     'src/darkroom_view.vala',

@@ -337,6 +337,7 @@ public class ImportDialog : Adw.Window {
     private DropDown drop_album;
     private CheckButton chk_skip_dups;
     private CheckButton chk_lower_ext;
+    private CheckButton chk_fill_author;
     private CheckButton chk_date_subfolder;
     private CheckButton chk_eject_after;
     private Label lbl_preview;
@@ -522,6 +523,8 @@ public class ImportDialog : Adw.Window {
 
         chk_lower_ext = new CheckButton.with_label ("Convert extensions to lowercase (.jpg, .cr3)");
         chk_lower_ext.active = true;
+        chk_fill_author = new CheckButton.with_label ("Fill empty Artist & Copyright from settings");
+        chk_fill_author.active = false;
 
         lbl_preview = new Label ("");
         lbl_preview.halign = Align.START;
@@ -711,6 +714,7 @@ public class ImportDialog : Adw.Window {
                 } catch (Error e2) {}
             }
             xm.save_file (xmp_path);
+            PhotoStudioMeta.populate_xmp_from_sources (xmp_path, dst_raw_path, null, 0);
         } catch (Error e1) {}
     }
 
@@ -801,6 +805,7 @@ public class ImportDialog : Adw.Window {
         bool use_date_sub = chk_date_subfolder.active;
         bool skip_dups = chk_skip_dups.active;
         bool lower_ext = chk_lower_ext.active;
+        bool fill_author = chk_fill_author.active;
         // Seradit soubory podle nazvu/poradi na karte
         for (int a = 0; a < pair_keys.length - 1; a++) {
             for (int b = a + 1; b < pair_keys.length; b++) {
@@ -936,7 +941,13 @@ public class ImportDialog : Adw.Window {
                     } catch (Error e) {}
                 }
 
-                if (any_copied) { imported++; seq_counter++; }
+                if (any_copied) { if (fill_author) { var acfg = AppConfig.get_default ();
+                        string a_n = acfg.artist_name.strip (), c_t = acfg.copyright_text.strip ();
+                        if (a_n != "" || c_t != "") {
+                            foreach (string ext in new string[] { "jpg", "JPG", "jpeg", "JPEG", "xmp", "XMP" }) {
+                                PhotoStudioAuthor.write_to_file (Path.build_filename (target_dir, resolved_base + "." + ext), a_n, c_t, true);
+                            }
+                        } } imported++; seq_counter++; }
             }
 
             string final_dir = last_target_dir;

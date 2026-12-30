@@ -65,6 +65,7 @@ public class MetadataWriter : Object {
             }
             if (!FileUtils.test (xmp_path, FileTest.EXISTS)) {
                 FileUtils.set_contents (xmp_path, "<?xpacket begin=\"\xef\xbb\xbf\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"/>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>\n");
+                PhotoStudioMeta.populate_xmp_from_sources (xmp_path, m.raw_path, m.jpeg_path, m.rating);
             }
             string[] cmds = {
                 "-M", @"set Xmp.xmp.Rating $(m.rating)",

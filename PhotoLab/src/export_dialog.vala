@@ -563,6 +563,7 @@ public class ExportDialog : Adw.Window {
             }
             tm.try_set_tag_long ("Xmp.xmp.Rating", it.rating);
             tm.save_file (dst_path);
+            PhotoStudioMeta.copy_authorship_and_iptc (it.file_path, dst_path);
         } catch (Error e) {}
     }
 

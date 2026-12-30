@@ -6,6 +6,8 @@ public class TagAndMetaPanel : Box {
     public Box assigned_header_box { get; private set; }
     private FlowBox pills_box;
     private Entry entry_new_tag;
+    private Entry entry_artist;
+    private Entry entry_copyright;
     private string[] all_tag_paths = {};
     private Popover tag_ac_popover;
     private ListBox tag_ac_list;

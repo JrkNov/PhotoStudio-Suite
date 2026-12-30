@@ -13,6 +13,7 @@ dependencies = [
 sources = files(
     'src/main.vala',
   'src/about_dialog.vala',
+  'src/xmp_helper.vala',
     'src/config.vala',
     'src/models.vala',
     'src/filmstrip_view.vala',

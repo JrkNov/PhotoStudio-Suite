@@ -44,6 +44,7 @@ engine_dep = declare_dependency(
 executable('photodenoise',
   'src/main.vala',
   'src/about_dialog.vala',
+  'src/xmp_helper.vala',
   'src/help_dialog.vala',
   'src/models.vala',
   'src/lighttable_view.vala',
