@@ -67,6 +67,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private MiniMapPanel mini_map_panel;
     private TagAndMetaPanel tag_meta_panel;
     private Picture inspector_pic;
+    private Button[] insp_star_btns = {};
     private uint inspector_gen = 0;
     private float inspector_ratio = 1.5f;
     private int last_insp_w = 0;
@@ -207,7 +208,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.6.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.7.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -448,7 +449,33 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_print.add_css_class ("suggested-action");
         btn_print.clicked.connect (() => launch_photoprint ());
 
+        var insp_stars_box = new Box (Orientation.HORIZONTAL, 2);
+        insp_stars_box.halign = Align.CENTER;
+        var btn_clr_r = new Button.with_label ("×");
+        btn_clr_r.add_css_class ("flat");
+        btn_clr_r.add_css_class ("circular");
+        btn_clr_r.tooltip_text = "Clear Rating (0 ★) for Selected";
+        btn_clr_r.clicked.connect (() => apply_batch_rating (0));
+        insp_stars_box.append (btn_clr_r);
+
+        insp_star_btns = new Button[5];
+        for (int i = 0; i < 5; i++) {
+            int r_val = i + 1;
+            var sb = new Button.with_label ("☆");
+            sb.add_css_class ("flat");
+            sb.add_css_class ("circular");
+            sb.tooltip_text = @"Rate Selected $r_val ★";
+            sb.clicked.connect (() => {
+                var sel = (view_stack != null && view_stack.visible_child_name == "list") ? list_view.get_selected_items () : grid_view.get_selected_items ();
+                if (sel.length == 1 && sel[0].rating == r_val) apply_batch_rating (0);
+                else apply_batch_rating (r_val);
+            });
+            insp_star_btns[i] = sb;
+            insp_stars_box.append (sb);
+        }
+
         box.append (inspector_pic);
+        box.append (insp_stars_box);
         box.append (lbl_insp_title);
         box.append (lbl_insp_meta);
         box.append (exp_insp_exif);
@@ -1200,7 +1227,27 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         return (lines.length > 0) ? string.joinv ("\n", lines.data) : "No extended EXIF metadata found.";
     }
 
+    private void update_inspector_stars (MediaItem[] sel_items) {
+        if (insp_star_btns.length < 5) return;
+        int show_r = 0;
+        if (sel_items.length == 1) {
+            show_r = sel_items[0].rating;
+        } else if (sel_items.length > 1) {
+            int first_r = sel_items[0].rating;
+            bool all_same = true;
+            foreach (var it in sel_items) if (it.rating != first_r) { all_same = false; break; }
+            if (all_same) show_r = first_r;
+        }
+        for (int i = 0; i < 5; i++) {
+            var lbl = insp_star_btns[i].get_child () as Label;
+            if (lbl == null) { lbl = new Label (""); insp_star_btns[i].set_child (lbl); }
+            if (i < show_r) lbl.set_markup ("<span foreground='#F5C211' size='120%'>★</span>");
+            else lbl.set_markup ("<span alpha='55%' size='120%'>☆</span>");
+        }
+    }
+
     private void update_inspector_info (MediaItem[] sel_items) {
+        update_inspector_stars (sel_items);
         if (sel_items.length == 0) {
             inspector_pic.set_paintable (null);
             lbl_insp_title.set_markup ("<b>No selection</b>");
