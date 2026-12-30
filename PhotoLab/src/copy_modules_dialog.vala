@@ -3,6 +3,8 @@ using Adw;
 
 public class StyleClipboard : Object {
     public static LabItem? source_item = null;
+    public static bool[]? copied_mods = null;
+    public static bool copied_masks = false;
 
     public static void apply_to_item (LabItem src, LabItem dst, bool[] mods, bool include_masks) {
         src.sync_layers_to_params ();
@@ -119,7 +121,7 @@ public class StyleClipboard : Object {
 public class CopyModulesDialog : Adw.Window {
     public signal void applied (bool[] mods, bool include_masks);
 
-    public CopyModulesDialog (Gtk.Window parent, string title, string action_label) {
+    public CopyModulesDialog (Gtk.Window parent, string title, string action_label, bool is_paste = false) {
         this.transient_for = parent;
         this.modal = true;
         this.default_width = 720;
@@ -157,19 +159,34 @@ public class CopyModulesDialog : Adw.Window {
         };
 
         var src = StyleClipboard.source_item;
-        bool[] defaults = {
-            src != null ? src.params.ai_denoise_mode > 0 : false,
-            src != null ? src.params.exp_enabled : true,
-            src != null ? src.params.agx_enabled : true,
-            src != null ? src.params.wb_enabled : true,
-            src != null ? src.params.cb_enabled : true,
-            src != null ? src.params.crop_enabled : false,
-            src != null ? src.params.geom_enabled : false,
-            src != null ? src.params.lc_enabled : true,
-            src != null ? src.params.denoise_enabled : true,
-            src != null ? src.params.sharp_enabled : true,
-            src != null ? src.params.lens_enabled : false
+        if (src != null) src.sync_layers_to_params ();
+        bool[] src_used = {
+            src != null && src.params.ai_denoise_mode > 0,
+            src != null && src.params.exp_enabled,
+            src != null && src.params.agx_enabled,
+            src != null && src.params.wb_enabled,
+            src != null && src.params.cb_enabled,
+            src != null && src.params.crop_enabled,
+            src != null && src.params.geom_enabled,
+            src != null && src.params.lc_enabled,
+            src != null && src.params.denoise_enabled,
+            src != null && src.params.sharp_enabled,
+            src != null && src.params.lens_enabled
         };
+        if (src != null) {
+            foreach (var L in src.extra_layers) {
+                if (!L.enabled) continue;
+                int mi = (L.kind == 1) ? 1 : (L.kind == 2) ? 2 : (L.kind == 3) ? 7 : (L.kind == 4) ? 8 : (L.kind == 6) ? 4 : 9;
+                src_used[mi] = true;
+            }
+        }
+        bool[] defaults = (is_paste && StyleClipboard.copied_mods != null && StyleClipboard.copied_mods.length == 11) ? StyleClipboard.copied_mods : src_used;
+        bool has_any_mask = false;
+        if (src != null) {
+            PhotoLabEngine.ModuleMask[] ms = { src.params.exp_mask, src.params.agx_mask, src.params.cb_mask, src.params.lc_mask, src.params.denoise_mask, src.params.sharp_mask };
+            foreach (var mm in ms) if (mm.type != 0 || mm.param_enabled || mm.inverted) has_any_mask = true;
+            foreach (var L in src.extra_layers) if (L.enabled && (L.mask.type != 0 || L.mask.param_enabled || L.mask.inverted)) has_any_mask = true;
+        }
 
         CheckButton[] checks = new CheckButton[11];
         for (int pos = 0; pos < 11; pos++) {
@@ -192,7 +209,7 @@ public class CopyModulesDialog : Adw.Window {
         var mask_row = new Adw.ActionRow ();
         mask_row.title = "Include Local Masks";
         var chk_masks = new CheckButton ();
-        chk_masks.active = true;
+        chk_masks.active = is_paste ? StyleClipboard.copied_masks : has_any_mask;
         chk_masks.valign = Align.CENTER;
         mask_row.add_suffix (chk_masks);
         mask_row.activatable_widget = chk_masks;

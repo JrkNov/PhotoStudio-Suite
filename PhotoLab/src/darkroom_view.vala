@@ -1778,9 +1778,12 @@ public class DarkroomView : Box {
     private void selective_copy_modules () {
         if (current_index < 0 || current_index >= items.length) return;
         var src = items[current_index];
-        var dlg = new CopyModulesDialog (this.get_root () as Gtk.Window, "Selective Copy Modules (Ctrl+Shift+C)", "Copy Selected");
+        StyleClipboard.source_item = src;
+        var dlg = new CopyModulesDialog (this.get_root () as Gtk.Window, "Selective Copy Modules (Ctrl+Shift+C)", "Copy Selected", false);
         dlg.applied.connect ((mods, masks) => {
             StyleClipboard.source_item = src;
+            StyleClipboard.copied_mods = mods;
+            StyleClipboard.copied_masks = masks;
         });
         dlg.present ();
     }
@@ -1790,7 +1793,7 @@ public class DarkroomView : Box {
         var src = StyleClipboard.source_item;
         if (src == null) return;
         var dst = items[current_index];
-        var dlg = new CopyModulesDialog (this.get_root () as Gtk.Window, "Selective Paste Modules (Ctrl+Shift+V)", "Paste Selected");
+        var dlg = new CopyModulesDialog (this.get_root () as Gtk.Window, "Selective Paste Modules (Ctrl+Shift+V)", "Paste Selected", true);
         dlg.applied.connect ((mods, masks) => {
             StyleClipboard.apply_to_item (src, dst, mods, masks);
             sync_crop_state_from_item (dst);
