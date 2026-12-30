@@ -307,6 +307,7 @@ public class DetailViewPage : Box {
         drawing_area.add_controller (click);
 
         var keys = new EventControllerKey ();
+        keys.set_propagation_phase (PropagationPhase.CAPTURE);
         keys.key_pressed.connect ((keyval, keycode, state) => {
             if (keyval == Gdk.Key.Escape) {
                 back_requested (current_index);
@@ -345,7 +346,7 @@ public class DetailViewPage : Box {
                     drawing_area.queue_draw ();
                 }
                 return true;
-            } else if (!btn_zoom_mode.active && zoom_level <= 1.0 && (keyval == Gdk.Key.Left || keyval == Gdk.Key.Right)) {
+            } else if (zoom_level <= 1.0 && (keyval == Gdk.Key.Left || keyval == Gdk.Key.Right)) {
                 if (keyval == Gdk.Key.Right && current_index + 1 < items.length) load_index (current_index + 1);
                 else if (keyval == Gdk.Key.Left && current_index > 0) load_index (current_index - 1);
                 return true;
