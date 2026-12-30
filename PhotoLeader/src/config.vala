@@ -20,7 +20,7 @@ public class AppConfig : Object {
     public bool import_embedded_tags { get; set; default = false; }
     public int slideshow_seconds { get; set; default = 3; }
     public string[] rename_presets { get; set; }
-    public int[] list_col_widths = { 230, 78, 160, 68, 82, 90, 76, 108, 82, 58, 150, 190 };
+    public int[] list_col_widths = { 230, 78, 160, 68, 82, 90, 76, 108, 82, 58, 150, 190, 210 };
 
     private string config_path;
 

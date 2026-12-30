@@ -1022,6 +1022,33 @@ public class PhotoDatabase : Object {
         return ids;
     }
 
+    public string get_photo_leaf_tags_summary (int64 photo_id, out string full_tooltip) {
+        full_tooltip = "";
+        int64[] assigned = get_photo_tag_ids (photo_id);
+        if (assigned.length == 0) return "—";
+        var all_nodes = get_tag_tree_flat ();
+        PhotoDatabase.TagNode[] matched = {};
+        foreach (var node in all_nodes) {
+            if (node.id in assigned) matched += node;
+        }
+        if (matched.length == 0) return "—";
+        string[] leaves = {};
+        string[] fulls = {};
+        foreach (var node in matched) {
+            bool has_child = false;
+            string pref = node.full_path + "/";
+            foreach (var other in matched) {
+                if (other.id != node.id && other.full_path.has_prefix (pref)) { has_child = true; break; }
+            }
+            if (!has_child) {
+                leaves += node.name;
+                fulls += node.full_path.replace ("/", " / ");
+            }
+        }
+        full_tooltip = string.joinv ("\n", fulls);
+        return (leaves.length > 0) ? string.joinv (", ", leaves) : "—";
+    }
+
     public void get_xmp_tag_arrays (int64 photo_id, out string[] flat_tags, out string[] hier_tags) {
         string[] local_flat = {};
         string[] local_hier = {};

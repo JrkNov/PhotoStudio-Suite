@@ -62,6 +62,7 @@ public class LibraryListView : Box {
         add_num_col ("★", 58, (m) => (m.rating > 0) ? @"$(m.rating)★" : "—", (a, b) => { int c = a.rating - b.rating; return (c != 0) ? c : cmp_tie (a, b); });
         add_text_col ("Camera", 150, false, (m) => m.camera_model, (a, b) => { int c = strcmp (a.camera_model.down (), b.camera_model.down ()); return (c != 0) ? c : cmp_tie (a, b); });
         add_text_col ("Lens", 190, false, (m) => m.lens_model, (a, b) => { int c = strcmp (a.lens_model.down (), b.lens_model.down ()); return (c != 0) ? c : cmp_tie (a, b); });
+        add_text_col ("Tags", 210, false, (m) => get_tags_cell (m), (a, b) => { int c = strcmp (get_tags_cell (a).down (), get_tags_cell (b).down ()); return (c != 0) ? c : cmp_tie (a, b); });
 
         var c_sorter = col_view.sorter as ColumnViewSorter;
         if (c_sorter != null) {
@@ -178,6 +179,18 @@ public class LibraryListView : Box {
         else col_view.sort_by_column (tracked_cols[2], SortType.ASCENDING);
         syncing_sort = false;
     }
+    private HashTable<int64?, string> tag_cell_cache = new HashTable<int64?, string> (int64_hash, int64_equal);
+    private string get_tags_cell (MediaItem m) {
+        if (m.tag_count <= 0) return "—";
+        int64? k = m.id;
+        string? cached = tag_cell_cache.lookup (k);
+        if (cached != null) return cached;
+        string tip;
+        string res = PhotoDatabase.get_default ().get_photo_leaf_tags_summary (m.id, out tip);
+        tag_cell_cache.insert (k, res);
+        return res;
+    }
+
     private static string[] split_exif (MediaItem m) { return (m.exif_summary == "") ? new string[0] : m.exif_summary.split ("·"); }
     private static string extract_iso_str (MediaItem m) { foreach (string p in split_exif (m)) { string t = p.strip (); if (t.has_prefix ("ISO")) return t.replace ("ISO", "").strip (); } return "—"; }
     private static int extract_iso_num (MediaItem m) { string s = extract_iso_str (m); return (s == "—") ? 0 : int.parse (s); }
@@ -193,7 +206,7 @@ public class LibraryListView : Box {
     public void set_items (MediaItem[] items, MediaItem[]? keep_selection = null) {
         double saved_v = (scroll != null) ? scroll.vadjustment.value : 0.0;
         bool restore_v = (pending_select_index >= 0 && saved_v > 0.0);
-        internal_select = true; store.remove_all ();
+        tag_cell_cache.remove_all (); internal_select = true; store.remove_all ();
         if (items.length > 0) { Object[] objs = new Object[items.length]; for (int i = 0; i < items.length; i++) objs[i] = items[i]; store.splice (0, 0, objs); }
         uint n = sort_model.get_n_items (); bool any_sel = false;
         if (keep_selection != null && keep_selection.length > 0) {
@@ -235,5 +248,5 @@ public class LibraryListView : Box {
     public MediaItem[] get_selected_items () { var bs = selection.get_selection (); MediaItem[] res = {}; if (bs.get_size () == 0) return res; var iter = BitsetIter (); uint pos; if (iter.init_first (bs, out pos)) do { var it = sort_model.get_item (pos) as MediaItem; if (it != null) res += it; } while (iter.next (out pos)); return res; }
     public void select_all () { selection.select_all (); }
     public void clear_selection () { selection.unselect_all (); }
-    public void refresh_visible () { uint n = sort_model.get_n_items (); if (n > 0) sort_model.items_changed (0, n, n); update_status (); }
+    public void refresh_visible () { tag_cell_cache.remove_all (); uint n = sort_model.get_n_items (); if (n > 0) sort_model.items_changed (0, n, n); update_status (); }
 }
