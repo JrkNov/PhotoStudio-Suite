@@ -66,7 +66,7 @@ static const char *CL_SPATIAL_SRC =
 "            float diff_p = fabs(sqrt(fmax(r, 0.0f)) - sqrt(fmax(bl.x, 0.0f))) + fabs(sqrt(fmax(g, 0.0f)) - sqrt(fmax(bl.y, 0.0f))) + fabs(sqrt(fmax(b, 0.0f)) - sqrt(fmax(bl.z, 0.0f))); float edge_keep = 1.0f / (1.0f + (diff_p * diff_p) * 18.0f); float bld = 0.82f * (1.0f - native_exp(p1 * 0.85f)) * edge_keep * mw;\n"
 "            img[idx] = (float4)(r + (bl.x - r) * bld, g + (bl.y - g) * bld, b + (bl.z - b) * bld, px.w);\n"
 "        } else if (luma > 0.004f) {\n"
-"            float pl = sqrt(luma), pbl = sqrt(fmax(bl_l, 0.0f)); float pdiff = pl - pbl, es = 1.0f / (1.0f + (pdiff * pdiff) * 52.0f);\n"
+"            float pl = sqrt(luma), pbl = sqrt(fmax(bl_l, 0.0f)); float pdiff = pl - pbl, es = 1.0f / (1.0f + (pdiff * pdiff) * 115.0f);\n"
 "            float sh_t = clampf_sp((pl - 0.03f) / 0.14f, 0.0f, 1.0f), sh_g = sh_t * sh_t * (3.0f - 2.0f * sh_t);\n"
 "            float hg = clampf_sp(1.0f - fmax(luma, bl_l) * 1.15f, 0.0f, 1.0f);\n"
 "            float tg = 4.0f * pl * (1.0f - pl), sd = tanh(pdiff * 2.4f) * 0.085f * es * hg * sh_g;\n"

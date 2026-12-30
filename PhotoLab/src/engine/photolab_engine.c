@@ -691,7 +691,7 @@ static void pl_crash_handler(int sig) {
         snprintf(path, sizeof(path), "%s/crash.log", dir);
         FILE *f = fopen(path, "w");
         if (f) {
-            fprintf(f, "PhotoLab v6.7.5 crash signal: %d\n", sig);
+            fprintf(f, "PhotoLab v6.7.6 crash signal: %d\n", sig);
             fflush(f);
             void *bt[64];
             int n = backtrace(bt, 64);
@@ -1538,7 +1538,7 @@ static void run_tone_and_detail_roi(const PlImageBuffer *src, float *work, int w
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
                     float pl = sqrtf(luma), pbl = sqrtf(fmaxf(bl_l, 0.0f));
                     float pdiff = pl - pbl;
-                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 52.0f);
+                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 115.0f);
                     float sh_t = clampf((pl - 0.03f) / 0.14f, 0.0f, 1.0f);
                     float sh_guard = sh_t * sh_t * (3.0f - 2.0f * sh_t);
                     float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.15f, 0.0f, 1.0f);
@@ -1710,7 +1710,7 @@ static void apply_extra_layers_filtered_roi(const PlImageBuffer *src, float *wor
                     float bl_l = 0.2126f * *(bl + 0) + 0.7152f * *(bl + 1) + 0.0722f * *(bl + 2);
                     float pl = sqrtf(luma), pbl = sqrtf(fmaxf(bl_l, 0.0f));
                     float pdiff = pl - pbl;
-                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 52.0f);
+                    float edge_suppress = 1.0f / (1.0f + (pdiff * pdiff) * 115.0f);
                     float sh_t = clampf((pl - 0.03f) / 0.14f, 0.0f, 1.0f);
                     float sh_guard = sh_t * sh_t * (3.0f - 2.0f * sh_t);
                     float hg = clampf(1.0f - fmaxf(luma, bl_l) * 1.15f, 0.0f, 1.0f);
