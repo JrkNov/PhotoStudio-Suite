@@ -83,6 +83,15 @@ public class AppConfig : Object {
         save ();
     }
 
+    public void move_favorite_folder (int index, int delta) {
+        int target = index + delta;
+        if (index < 0 || index >= favorite_folders.length || target < 0 || target >= favorite_folders.length) return;
+        string tmp = favorite_folders[index];
+        favorite_folders[index] = favorite_folders[target];
+        favorite_folders[target] = tmp;
+        save ();
+    }
+
     public void remove_favorite_folder (string folder_path) {
         string[] updated = {};
         foreach (string f in favorite_folders) if (f != folder_path) updated += f;

@@ -216,7 +216,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.11.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.11.1", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -2572,7 +2572,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             cfg.save ();
             sidebar_view.set_root_folder (target_dir);
         }
-        sidebar_view.select_folder (target_dir);
+        sidebar_view.collapse_all_except (target_dir);
         open_folder (target_dir);
     }
 
@@ -2616,8 +2616,10 @@ Open a folder and click Add above.");
             empty_lbl.margin_top = 6; empty_lbl.margin_bottom = 6;
             box.append (empty_lbl);
         } else {
-            foreach (string fp in cfg.favorite_folders) {
-                var row = new Box (Orientation.HORIZONTAL, 4);
+            for (int i = 0; i < cfg.favorite_folders.length; i++) {
+                int idx = i;
+                string fp = cfg.favorite_folders[i];
+                var row = new Box (Orientation.HORIZONTAL, 2);
                 var open_b = new Button ();
                 open_b.add_css_class ("flat"); open_b.hexpand = true;
                 var vb = new Box (Orientation.VERTICAL, 1);
@@ -2630,11 +2632,23 @@ Open a folder and click Add above.");
                 open_b.set_child (vb);
                 open_b.clicked.connect (() => { pop.popdown (); open_favorite_path (fp); });
 
+                var up_b = new Button.from_icon_name ("go-up-symbolic");
+                up_b.add_css_class ("flat"); up_b.add_css_class ("circular");
+                up_b.valign = Align.CENTER; up_b.tooltip_text = "Move Up";
+                up_b.sensitive = (idx > 0);
+                up_b.clicked.connect (() => { cfg.move_favorite_folder (idx, -1); refresh_favorites_ui (); });
+
+                var dn_b = new Button.from_icon_name ("go-down-symbolic");
+                dn_b.add_css_class ("flat"); dn_b.add_css_class ("circular");
+                dn_b.valign = Align.CENTER; dn_b.tooltip_text = "Move Down";
+                dn_b.sensitive = (idx + 1 < cfg.favorite_folders.length);
+                dn_b.clicked.connect (() => { cfg.move_favorite_folder (idx, 1); refresh_favorites_ui (); });
+
                 var del_b = new Button.from_icon_name ("window-close-symbolic");
                 del_b.add_css_class ("flat"); del_b.add_css_class ("circular");
                 del_b.valign = Align.CENTER; del_b.tooltip_text = "Remove from Favorites";
                 del_b.clicked.connect (() => { cfg.remove_favorite_folder (fp); refresh_favorites_ui (); });
-                row.append (open_b); row.append (del_b);
+                row.append (open_b); row.append (up_b); row.append (dn_b); row.append (del_b);
                 box.append (row);
             }
         }

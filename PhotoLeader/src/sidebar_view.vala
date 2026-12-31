@@ -579,6 +579,20 @@ public class LibrarySidebarView : Box {
         rebuild_folder_tree ();
     }
 
+    public void collapse_all_except (string target_path) {
+        expanded_dirs.remove_all ();
+        if (root_folder != "") expanded_dirs.insert (root_folder, true);
+        if (root_folder != "" && target_path.has_prefix (root_folder + "/")) {
+            string cur = Path.get_dirname (target_path);
+            while (cur != "" && cur != "/" && cur != root_folder && cur.has_prefix (root_folder)) {
+                expanded_dirs.insert (cur, true);
+                cur = Path.get_dirname (cur);
+            }
+        }
+        selected_folder = target_path;
+        rebuild_folder_tree ();
+    }
+
     public void select_folder (string target_path) {
         if (target_path == "") return;
         bool need_rebuild = false;
