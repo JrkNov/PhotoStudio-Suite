@@ -80,6 +80,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private Adw.ToastOverlay toast_overlay;
     private Button btn_eject_media;
     private MenuButton fav_menu_btn;
+    private Popover? fav_popover = null;
     private Menu fav_submenu = new Menu ();
     private VolumeMonitor? vol_monitor = null;
 
@@ -216,7 +217,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.11.1", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.11.2", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -2567,12 +2568,9 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
             refresh_favorites_ui ();
             return;
         }
-        if (cfg.library_root == "" || !target_dir.has_prefix (cfg.library_root)) {
-            cfg.library_root = target_dir;
-            cfg.save ();
-            sidebar_view.set_root_folder (target_dir);
-        }
-        sidebar_view.collapse_all_except (target_dir);
+        cfg.library_root = target_dir;
+        cfg.save ();
+        sidebar_view.set_root_folder (target_dir);
         open_folder (target_dir);
     }
 
@@ -2597,7 +2595,11 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         fav_submenu.append_section (null, list_sec);
 
         if (fav_menu_btn == null) return;
-        var pop = new Popover ();
+        if (fav_popover == null) {
+            fav_popover = new Popover ();
+            fav_menu_btn.popover = fav_popover;
+        }
+        var pop = fav_popover;
         var box = new Box (Orientation.VERTICAL, 4);
         box.margin_top = 8; box.margin_bottom = 8; box.margin_start = 8; box.margin_end = 8;
 
@@ -2653,7 +2655,6 @@ Open a folder and click Add above.");
             }
         }
         pop.set_child (box);
-        fav_menu_btn.popover = pop;
     }
 
     private void open_folder_dialog () {
