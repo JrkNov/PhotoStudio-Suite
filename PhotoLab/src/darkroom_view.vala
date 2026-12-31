@@ -4170,8 +4170,14 @@ public class DarkroomView : Box {
         nx = 0.5; ny = 0.5;
         double dx, dy, disp_w, disp_h;
         if (!get_canvas_image_rect (out dx, out dy, out disp_w, out disp_h)) return;
-        double u = ((wx - dx) / disp_w).clamp (-0.5, 1.5);
-        double v = ((wy - dy) / disp_h).clamp (-0.5, 1.5);
+        double lo = -0.5, hi = 1.5;
+        if (!crop_overlay_active && active_mask_module > 0 && current_index >= 0 && current_index < items.length) {
+            var am = get_active_mask (items[current_index]);
+            if (am.type == 1 || am.type == 5) { lo = 0.0; hi = 1.0; }
+            else if (am.type == 3) { lo = -0.15; hi = 1.15; }
+        }
+        double u = ((wx - dx) / disp_w).clamp (lo, hi);
+        double v = ((wy - dy) / disp_h).clamp (lo, hi);
         if (!crop_overlay_active && current_index >= 0 && current_index < items.length) {
             var it = items[current_index];
             if (it.params.crop_enabled) {
