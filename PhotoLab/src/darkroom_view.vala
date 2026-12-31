@@ -3573,7 +3573,6 @@ public class DarkroomView : Box {
             } else if (k == 4) {
                 b_ex.append (make_slider_row ("Luma Denoise", 0.0, 1.0, 0.02, it.extra_layers[idx].p1, (v) => { it.extra_layers[idx].p1 = (float) v; }));
                 b_ex.append (make_slider_row ("Chroma Denoise", 0.0, 1.0, 0.02, it.extra_layers[idx].p2, (v) => { it.extra_layers[idx].p2 = (float) v; }));
-                b_ex.append (make_slider_row ("Shadow Blotches", 0.0, 1.0, 0.02, it.extra_layers[idx].p3, (v) => { it.extra_layers[idx].p3 = (float) v; }));
             } else if (k == 5) {
                 b_ex.append (make_slider_row ("Amount", 0.0, 2.0, 0.05, it.extra_layers[idx].p1, (v) => { it.extra_layers[idx].p1 = (float) v; }));
                 b_ex.append (make_slider_row ("Radius (px)", 0.5, 4.0, 0.1, it.extra_layers[idx].p2, (v) => { it.extra_layers[idx].p2 = (float) v; }));
