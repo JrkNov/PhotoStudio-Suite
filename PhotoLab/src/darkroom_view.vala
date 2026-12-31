@@ -4174,7 +4174,7 @@ public class DarkroomView : Box {
         if (!crop_overlay_active && active_mask_module > 0 && current_index >= 0 && current_index < items.length) {
             var am = get_active_mask (items[current_index]);
             if (am.type == 1 || am.type == 5) { lo = 0.0; hi = 1.0; }
-            else if (am.type == 3) { lo = -0.15; hi = 1.15; }
+            else if (am.type == 3) { double bm = double.min (0.04, (double) brush_cursor_r * 0.6); lo = -bm; hi = 1.0 + bm; }
         }
         double u = ((wx - dx) / disp_w).clamp (lo, hi);
         double v = ((wy - dy) / disp_h).clamp (lo, hi);
