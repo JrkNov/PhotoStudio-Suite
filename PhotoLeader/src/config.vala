@@ -5,6 +5,7 @@ public class AppConfig : Object {
 
     public string theme { get; set; default = "system"; }
     public string library_root { get; set; default = ""; }
+    public string[] favorite_folders { get; set; default = {}; }
     public string last_folder { get; set; default = ""; }
     public string last_import_dest { get; set; default = ""; }
     public string last_import_src { get; set; default = ""; }
@@ -71,6 +72,24 @@ public class AppConfig : Object {
         }
     }
 
+    public void add_favorite_folder (string folder_path) {
+        string clean = folder_path.strip ();
+        if (clean == "" || !FileUtils.test (clean, FileTest.IS_DIR)) return;
+        string[] updated = { clean };
+        for (int i = 0; i < favorite_folders.length && updated.length < 10; i++) {
+            if (favorite_folders[i] != clean && FileUtils.test (favorite_folders[i], FileTest.IS_DIR)) updated += favorite_folders[i];
+        }
+        favorite_folders = updated;
+        save ();
+    }
+
+    public void remove_favorite_folder (string folder_path) {
+        string[] updated = {};
+        foreach (string f in favorite_folders) if (f != folder_path) updated += f;
+        favorite_folders = updated;
+        save ();
+    }
+
     public void load () {
         if (!FileUtils.test (config_path, FileTest.EXISTS)) return;
         try {
@@ -81,6 +100,7 @@ public class AppConfig : Object {
                 var obj = root.get_object ();
                 if (obj.has_member ("theme")) theme = obj.get_string_member ("theme");
                 if (obj.has_member ("library_root")) library_root = obj.get_string_member ("library_root");
+                if (obj.has_member ("favorite_folders")) { var fa = obj.get_array_member ("favorite_folders"); string[] fl = {}; for (uint i = 0; i < fa.get_length () && fl.length < 10; i++) { string fp = fa.get_string_element (i); if (fp != "" && FileUtils.test (fp, FileTest.IS_DIR)) fl += fp; } favorite_folders = fl; }
                 if (obj.has_member ("last_folder")) last_folder = obj.get_string_member ("last_folder");
                 if (obj.has_member ("last_import_dest")) last_import_dest = obj.get_string_member ("last_import_dest");
                 if (obj.has_member ("last_work_dir")) last_work_dir = obj.get_string_member ("last_work_dir");
@@ -123,6 +143,10 @@ public class AppConfig : Object {
             builder.add_string_value (theme);
             builder.set_member_name ("library_root");
             builder.add_string_value (library_root);
+            builder.set_member_name ("favorite_folders");
+            builder.begin_array ();
+            foreach (string ff in favorite_folders) builder.add_string_value (ff);
+            builder.end_array ();
             builder.set_member_name ("last_folder");
             builder.add_string_value (last_folder);
             builder.set_member_name ("last_import_dest");

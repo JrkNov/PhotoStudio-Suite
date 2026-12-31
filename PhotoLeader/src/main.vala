@@ -79,6 +79,8 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     private Button btn_remove_from_album;
     private Adw.ToastOverlay toast_overlay;
     private Button btn_eject_media;
+    private MenuButton fav_menu_btn;
+    private Menu fav_submenu = new Menu ();
     private VolumeMonitor? vol_monitor = null;
 
     private string current_folder = "";
@@ -120,6 +122,11 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_open.tooltip_text = "Open Folder into Catalog";
         btn_open.clicked.connect (() => open_folder_dialog ());
         header_bar.pack_start (btn_open);
+
+        fav_menu_btn = new MenuButton ();
+        fav_menu_btn.icon_name = "starred-symbolic";
+        fav_menu_btn.tooltip_text = "Favorite Folders (up to 10)";
+        header_bar.pack_start (fav_menu_btn);
 
         var btn_import = new Button.with_label ("Import");
         btn_import.tooltip_text = "Import & Rename Photos from Card or Folder";
@@ -165,39 +172,40 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
 
         var file_section = new Menu ();
         file_section.append ("Open Folder...", "win.open_folder");
+        file_section.append_submenu ("Favorite Folders", fav_submenu);
         file_section.append ("Import from Card / Folder...", "win.import_photos");
         file_section.append ("Batch Rename Photos...", "win.batch_rename");
-                file_section.append ("Develop in PhotoLab", "win.run_photolab");
-                file_section.append ("Cull Current Folder in PhotoSort", "win.run_photosort");
-        
-        file_section.append ("Print Selected... (Ctrl+P)", "win.system_print");
-        file_section.append ("Print Selected in PhotoPrint", "win.run_photoprint");
-        file_section.append ("Clean Missing Files from Catalog", "win.clean_missing");
         menu.append_section (null, file_section);
 
-        var theme_section = new Menu ();
-        theme_section.append ("System Theme", "app.theme('system')");
-        theme_section.append ("Light Theme", "app.theme('light')");
-        theme_section.append ("Dark Theme", "app.theme('dark')");
-        menu.append_section ("Application Theme", theme_section);
+        var sub_sec = new Menu ();
+        var wf_sub = new Menu ();
+        wf_sub.append ("Develop in PhotoLab", "win.run_photolab");
+        wf_sub.append ("Cull Current Folder in PhotoSort", "win.run_photosort");
+        wf_sub.append ("Print Selected... (Ctrl+P)", "win.system_print");
+        wf_sub.append ("Print Selected in PhotoPrint", "win.run_photoprint");
+        sub_sec.append_submenu ("Workflow & External Tools", wf_sub);
 
-        var meta_section = new Menu ();
-        meta_section.append ("Write XMP Sidecars for RAW", "win.write_raw_xmp");
-        meta_section.append ("Import Embedded Tags When Scanning", "win.import_embedded_tags");
-        meta_section.append ("Author & Copyright Settings...", "win.author_settings");
-        menu.append_section ("Metadata", meta_section);
+        var meta_sub = new Menu ();
+        meta_sub.append ("Write XMP Sidecars for RAW", "win.write_raw_xmp");
+        meta_sub.append ("Import Embedded Tags When Scanning", "win.import_embedded_tags");
+        meta_sub.append ("Author & Copyright Settings...", "win.author_settings");
+        sub_sec.append_submenu ("Metadata & Author", meta_sub);
 
-        var backup_section = new Menu ();
-        backup_section.append ("Backup Catalog Now", "win.backup_now");
-        backup_section.append ("Set Backup Folder...", "win.set_backup_dir");
-        backup_section.append ("Restore Catalog from Backup...", "win.restore_backup");
-        backup_section.append ("Verify & Clean Missing Files...", "win.clean_missing");
-        menu.append_section ("Catalog Backup", backup_section);
+        var bkp_sub = new Menu ();
+        bkp_sub.append ("Backup Catalog Now", "win.backup_now");
+        bkp_sub.append ("Set Backup Folder...", "win.set_backup_dir");
+        bkp_sub.append ("Restore Catalog from Backup...", "win.restore_backup");
+        bkp_sub.append ("Clean Missing Files from Catalog", "win.clean_missing");
+        sub_sec.append_submenu ("Catalog & Backup", bkp_sub);
 
-        var detail_section = new Menu ();
-        detail_section.append ("Toggle Info Bar in Detail (I)", "win.toggle_detail_info");
-        detail_section.append ("Toggle Details Panel in Detail (D)", "win.toggle_detail_sidebar");
-        menu.append_section ("Detail & Slideshow", detail_section);
+        var view_sub = new Menu ();
+        view_sub.append ("System Theme", "app.theme('system')");
+        view_sub.append ("Light Theme", "app.theme('light')");
+        view_sub.append ("Dark Theme", "app.theme('dark')");
+        view_sub.append ("Toggle Info Bar in Detail (I)", "win.toggle_detail_info");
+        view_sub.append ("Toggle Details Panel in Detail (D)", "win.toggle_detail_sidebar");
+        sub_sec.append_submenu ("Appearance & Detail View", view_sub);
+        menu.append_section (null, sub_sec);
 
         var help_section = new Menu ();
         help_section.append ("User Guide & Help (F1)", "win.show_help");
@@ -208,7 +216,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         btn_help.action_name = "win.show_help";
         var btn_about_suite = new Button.from_icon_name ("help-about-symbolic");
         btn_about_suite.tooltip_text = "About PhotoLeader";
-        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.10.3", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
+        btn_about_suite.clicked.connect (() => PhotoStudioAbout.show (this, "PhotoLeader", "photoleader", "6.11.0", "DAM Photo Catalog, SD Card Importer, Metadata & GPS Map Manager."));
         header_bar.pack_end (btn_about_suite);
         header_bar.pack_end (btn_help);
 
@@ -1394,6 +1402,23 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         open_act.activate.connect (() => open_folder_dialog ());
         this.add_action (open_act);
 
+        var act_add_fav = new SimpleAction ("add_fav_folder", null);
+        act_add_fav.activate.connect (() => {
+            if (current_folder != "" && FileUtils.test (current_folder, FileTest.IS_DIR)) {
+                AppConfig.get_default ().add_favorite_folder (current_folder);
+                refresh_favorites_ui ();
+            }
+        });
+        this.add_action (act_add_fav);
+
+        var act_open_fav = new SimpleAction ("open_fav_folder", VariantType.INT32);
+        act_open_fav.activate.connect ((param) => {
+            int idx = param.get_int32 ();
+            var favs = AppConfig.get_default ().favorite_folders;
+            if (idx >= 0 && idx < favs.length) open_favorite_path (favs[idx]);
+        });
+        this.add_action (act_open_fav);
+
         var imp_act = new SimpleAction ("import_photos", null);
         imp_act.activate.connect (() => open_import_dialog ());
         this.add_action (imp_act);
@@ -1534,6 +1559,7 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
     public void open_folder (string folder_path) {
         if (!FileUtils.test (folder_path, FileTest.IS_DIR)) return;
         current_folder = folder_path;
+        refresh_favorites_ui ();
         current_album_id = 0;
         sidebar_view.select_folder (folder_path);
         watch_current_folder (folder_path);
@@ -2532,6 +2558,88 @@ public class PhotoLeaderWindow : Adw.ApplicationWindow {
         if (copied > 0) {
             try { Process.spawn_async (null, { "photoprint", temp_dir }, null, SpawnFlags.SEARCH_PATH, null, null); } catch (Error e) {}
         }
+    }
+
+    private void open_favorite_path (string target_dir) {
+        var cfg = AppConfig.get_default ();
+        if (!FileUtils.test (target_dir, FileTest.IS_DIR)) {
+            cfg.remove_favorite_folder (target_dir);
+            refresh_favorites_ui ();
+            return;
+        }
+        if (cfg.library_root == "" || !target_dir.has_prefix (cfg.library_root)) {
+            cfg.library_root = target_dir;
+            cfg.save ();
+            sidebar_view.set_root_folder (target_dir);
+        }
+        sidebar_view.select_folder (target_dir);
+        open_folder (target_dir);
+    }
+
+    private void refresh_favorites_ui () {
+        var cfg = AppConfig.get_default ();
+        fav_submenu.remove_all ();
+        var add_sec = new Menu ();
+        add_sec.append ("★ Add Current Folder to Favorites", "win.add_fav_folder");
+        fav_submenu.append_section (null, add_sec);
+
+        var list_sec = new Menu ();
+        if (cfg.favorite_folders.length == 0) {
+            list_sec.append ("(No favorite folders yet)", "win.noop_fav");
+        } else {
+            for (int i = 0; i < cfg.favorite_folders.length; i++) {
+                string fp = cfg.favorite_folders[i];
+                var item = new MenuItem (@"$(Path.get_basename (fp))  —  $fp", null);
+                item.set_action_and_target_value ("win.open_fav_folder", new Variant.int32 (i));
+                list_sec.append_item (item);
+            }
+        }
+        fav_submenu.append_section (null, list_sec);
+
+        if (fav_menu_btn == null) return;
+        var pop = new Popover ();
+        var box = new Box (Orientation.VERTICAL, 4);
+        box.margin_top = 8; box.margin_bottom = 8; box.margin_start = 8; box.margin_end = 8;
+
+        bool can_add = (current_folder != "" && FileUtils.test (current_folder, FileTest.IS_DIR) && !(current_folder in cfg.favorite_folders) && cfg.favorite_folders.length < 10);
+        var btn_add = new Button.with_label (cfg.favorite_folders.length >= 10 ? "Favorites Full (10 / 10)" : "★ Add Current Folder to Favorites");
+        btn_add.add_css_class ("flat");
+        btn_add.sensitive = can_add;
+        btn_add.clicked.connect (() => { pop.popdown (); cfg.add_favorite_folder (current_folder); refresh_favorites_ui (); });
+        box.append (btn_add);
+        box.append (new Separator (Orientation.HORIZONTAL));
+
+        if (cfg.favorite_folders.length == 0) {
+            var empty_lbl = new Label ("No favorite folders saved yet.
+Open a folder and click Add above.");
+            empty_lbl.add_css_class ("dim-label");
+            empty_lbl.margin_top = 6; empty_lbl.margin_bottom = 6;
+            box.append (empty_lbl);
+        } else {
+            foreach (string fp in cfg.favorite_folders) {
+                var row = new Box (Orientation.HORIZONTAL, 4);
+                var open_b = new Button ();
+                open_b.add_css_class ("flat"); open_b.hexpand = true;
+                var vb = new Box (Orientation.VERTICAL, 1);
+                var t_lbl = new Label (Path.get_basename (fp));
+                t_lbl.xalign = 0.0f; t_lbl.add_css_class ("heading");
+                var p_lbl = new Label (fp);
+                p_lbl.xalign = 0.0f; p_lbl.add_css_class ("dim-label"); p_lbl.add_css_class ("caption");
+                p_lbl.ellipsize = Pango.EllipsizeMode.START; p_lbl.max_width_chars = 42;
+                vb.append (t_lbl); vb.append (p_lbl);
+                open_b.set_child (vb);
+                open_b.clicked.connect (() => { pop.popdown (); open_favorite_path (fp); });
+
+                var del_b = new Button.from_icon_name ("window-close-symbolic");
+                del_b.add_css_class ("flat"); del_b.add_css_class ("circular");
+                del_b.valign = Align.CENTER; del_b.tooltip_text = "Remove from Favorites";
+                del_b.clicked.connect (() => { cfg.remove_favorite_folder (fp); refresh_favorites_ui (); });
+                row.append (open_b); row.append (del_b);
+                box.append (row);
+            }
+        }
+        pop.set_child (box);
+        fav_menu_btn.popover = pop;
     }
 
     private void open_folder_dialog () {
